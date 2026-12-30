@@ -1,4 +1,4 @@
-// 재료, 기술 강화, 레이드. 묶음 이름을 주면 그것만: craft all10 flow
+// 재료, 기술 강화, 레이드. 묶음 이름을 주면 그것만: craft first5 last5 flow
 import { G, key } from './env.mjs';
 const S = G.S, { raid: R, craft: C, boss: Q, stats: X, combat: K, foes: F, events: E, tag: T } = G.mods, only = process.argv[2], on = (x) => !only || only === x;
 G.pause(true);
@@ -25,7 +25,8 @@ if (on('craft')) {
   let bad = 0; for (let i = 0; i < 5; i++) for (let n = 0; n < 10; n++) for (const [m, q] of C.cost(i, n)) if (!(q > 0) || !C.MAT[m]) bad++;
   ok('강화 재료 표에 빈 값이 없음', !bad); X.wipe();
 }
-if (on('all10')) for (let k = 0; k < 10; k++) {
+for (let k = 0; k < 10; k++) {
+  if (!on(k < 5 ? 'first5' : 'last5')) continue;
   G.setChar(k % 5); G.start(); run(0.2); S.hpMax = S.hp = 1e6; G.view = 0;
   const nm = Q.BOSS[k].ko, won = X.me().won[k], used = new Set(); let core = X.me().mat[8], nan = 0, out = 0;
   R.request(0, 'now', k); await R.ready(); run(6.6);
@@ -43,11 +44,15 @@ if (on('flow')) {
   hp = R.B.hp; F.strike({ x: R.B.p.x + 30, y: 1, z: R.B.p.z }, { x: -1, y: 0, z: 0 }, 3, 7, 10, {}); ok('먼 타격은 맞지 않음', R.B.hp === hp);
   // 실제 조작처럼 때리면서 이길 수 있는지: 평타와 기술만 쓰는 초보 영웅
   S.hp = S.hpMax; let t = 0, falls = 0, down = false;
-  t = run(420, () => { if (S.down > 0 && !down) falls++; down = S.down > 0; const b = R.B, dx = b.p.x - S.p.x, dz = b.p.z - S.p.z, l = Math.hypot(dx, dz); G.cam.yaw = Math.atan2(dx, dz); if (!S.fight) G.setSwing(false); const danger = b.act && b.at > b.w * 0.45 && b.at < b.w && !(b.down > 0); key('KeyW', !danger && l > b.rad + 1.6); key('KeyS', danger && l < 9); if (danger) { if (S.ground && Math.random() < 0.08) K.dodge(); } else if (l < b.rad + 3) { K.attack(); if (Math.random() < 0.05) K.useSkill((Math.random() * 4) | 0); } return R.RAID.st !== 'fight'; });
+  t = run(420, () => { if (S.down > 0 && !down) falls++; down = S.down > 0; const b = R.B, dx = b.p.x - S.p.x, dz = b.p.z - S.p.z, l = Math.hypot(dx, dz); G.cam.yaw = Math.atan2(dx, dz); if (!S.fight) G.setSwing(false); const danger = b.act && b.at > b.w * 0.45 && b.at < b.w && !(b.down > 0); key('KeyW', !danger && l > b.rad + 1.6); key('KeyS', danger && l < 9); if (danger) { if (S.ground && Math.random() < 0.08) K.dodge(); } else if (l < b.rad + 3) { K.attack(); if (Math.random() < 0.05) K.useSkill((Math.random() * 4) | 0); } R.RAID.falls = 0; return R.RAID.st !== 'fight'; });
   key('KeyW', false); key('KeyS', false);
-  ok('레벨 1 혼자서 이길 수 있는 난이도', R.RAID.ok && t > 60 && t < 420, `${t.toFixed(0)}초, 쓰러짐 ${falls}번, 파괴 ${R.RAID.wreck.toFixed(0)}%, 남은 체력 ${((R.B.hp / m) * 100).toFixed(0)}%`);
-  run(7); const law = E.law[R.RAID.z];
-  R.request(0, 'now', 9); run(6.6); R.RAID.wreck = 99.99; run(1); ok('파괴도가 차면 실패하고 치안이 떨어짐', R.RAID.st === 'end' && !R.RAID.ok && E.law[R.RAID.z] < 70); run(7); ok('실패 뒤 정리', R.RAID.st === 'off' && !G.boss);
+  ok('레벨 1 혼자서 이길 수 있는 난이도', R.RAID.ok && falls < 5 && t > 60 && t < 420, `${t.toFixed(0)}초, 쓰러짐 ${falls}번, 파괴 ${R.RAID.wreck.toFixed(0)}%, 남은 체력 ${((R.B.hp / m) * 100).toFixed(0)}%`);
+  run(7);
+  R.request(0, 'now', 9); run(6.6); const law = E.law[R.RAID.z]; R.RAID.wreck = 99.99; run(1); ok('파괴도가 차면 실패하고 치안이 떨어짐', R.RAID.st === 'end' && !R.RAID.ok && E.law[R.RAID.z] < law - 20); run(7); ok('실패 뒤 정리', R.RAID.st === 'off' && !G.boss);
+  R.request(0, 'now', 9); run(6.6); const law3 = E.law[R.RAID.z], left = [];
+  for (let i = 0; i < 3; i++) { Object.assign(S, { iv: 0, gasp: 0, down: 0, hp: 50 }); K.hurt(1e6, R.B.p); left.push(R.RAID.falls + R.RAID.st); if (i < 2) run(4); }
+  ok('합쳐서 세 번 쓰러지면 실패', left.join() === '1fight,2fight,3end' && !R.RAID.ok && E.law[R.RAID.z] < law3, left.join()); run(8);
+  R.request(0, 'now', 0); ok('다음 레이드는 기회가 다시 세 번', R.RAID.falls === 0); R.stopRaid();
   G.start(); R.request(0, 'now', 1); run(2); G.start(); ok('다시 시작하면 레이드도 치워짐', R.RAID.st === 'off'); T.startTag(); R.request(0, 'now', 1); ok('술래잡기 중에는 시작되지 않음', R.RAID.st === 'off'); T.stopTag();
 }
 process.exit();

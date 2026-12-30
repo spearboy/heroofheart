@@ -65,10 +65,10 @@ bake.pack(parts, SIZE); bake.pack(face, SKIN)
 kit.reset(); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 12 if FAST else 48; sc.world = bpy.data.worlds.new('w'); sc.world.light_settings.distance = .14
 
 def ao(group, size, others):
-    """차폐: 원본 부품에 굽고, 사본과 나머지 물체는 가리는 역할만 한다"""
+    """차폐: 원본 부품에 굽고, 사본과 나머지 물체는 가리는 역할만 한다. C.LOOSE(이름 머리말들)는 흔들리는 것이라 멀리 띄워 몸에 그늘을 남기지 않는다"""
     img = bpy.data.images.new('ao', size, size, float_buffer=True); m = bpy.data.materials.new('ao'); m.use_nodes = True; nd = m.node_tree.nodes.new('ShaderNodeTexImage'); nd.image = img; m.node_tree.nodes.active = nd; ob = []
     def ob_of(L, nm):
-        off = np.cumsum([0] + [len(p.V) for p in L]); V = np.concatenate([p.V for p in L]); F = np.concatenate([p.F + o for p, o in zip(L, off)]); px = np.concatenate([getattr(p, 'px', np.zeros((len(p.V), 2))) for p in L]) / size; px[:, 1] = 1 - px[:, 1]
+        off = np.cumsum([0] + [len(p.V) for p in L]); V = np.concatenate([p.V + [0, 9. * p.name.startswith(getattr(C, 'LOOSE', ())), 0] for p in L]); F = np.concatenate([p.F + o for p, o in zip(L, off)]); px = np.concatenate([getattr(p, 'px', np.zeros((len(p.V), 2))) for p in L]) / size; px[:, 1] = 1 - px[:, 1]
         o = kit.obj(nm, V, F, m, px[F.ravel()]); o.data.polygons.foreach_set('use_smooth', [True] * len(F)); ob.append(o); return o     # 법선은 실제 면에서 구한다. 세밀한 법선을 쓰면 광선이 면 안쪽으로 샌다
     prim = [p for p in group if not p.mirror and p.mat != 'chain'] + [p for p in group if not p.mirror and p.mat == 'chain']; t = ob_of(prim, 'target'); rest = [p for p in group if p.mirror] + others
     if rest: ob_of(rest, 'rest')
@@ -89,7 +89,9 @@ def compose(group, size, others, tag):
         elif mt == 'strap': q = mats.strap(t)
         elif mt in ('suit', 'glove'): q = getattr(mats, mt)(t, B, **({'tint': getattr(C, mt.upper())} if hasattr(C, mt.upper()) else {}))
         elif mt == 'skin':
-            r = np.linalg.norm(t['P'] * [1, 1, 1] - np.where(t['P'][:, :1] > 0, b.eye, b.eye * [-1, 1, 1]), axis=1); t['lid'] = ss(.0182, .0164, r); a = np.arctan2(abs(t['P'][:, 0]), t['P'][:, 2] - .03); hl = np.interp(a, [0, .55, .95, 1.35, 1.6, 2.1, pi], [.708, .712, .690, .640, .640, .605, .570]); t['scalp'] = ss(-.004, .010, t['P'][:, 1] - hl + (noise(t['P'], 320) - .5) * .012); q = mats.skin(t, b, C.HAIR, **getattr(C, 'SKIN', {}))
+            e0 = b.eye
+            if hasattr(C, 'BONES'): dv = [0, .6394, .1219] - e0 * [0, 1, 1]; t['P'] = t['P'] + dv; b.eye = e0 + dv      # 눈썹, 입술, 머리선은 애셔의 눈 높이가 기준이라 빌런 얼굴을 그 자리로 옮겨 칠한다
+            r = np.linalg.norm(t['P'] * [1, 1, 1] - np.where(t['P'][:, :1] > 0, b.eye, b.eye * [-1, 1, 1]), axis=1); t['lid'] = ss(.0182, .0164, r); a = np.arctan2(abs(t['P'][:, 0]), t['P'][:, 2] - .03); hl = np.interp(a, [0, .55, .95, 1.35, 1.6, 2.1, pi], [.708, .712, .690, .640, .640, .605, .570]); t['scalp'] = ss(-.004, .010, t['P'][:, 1] - hl + (noise(t['P'], 320) - .5) * .012); q = mats.skin(t, b, C.HAIR, **getattr(C, 'SKIN', {})); b.eye = e0
         elif mt == 'eye': q = mats.eye(t, C.IRIS)
         else: q = C.material(mt, t, mats)
         for k, v in q.items(): out[k][m] = v

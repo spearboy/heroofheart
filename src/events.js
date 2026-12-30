@@ -18,6 +18,7 @@ import { hitFx } from './combat.js';
 import { Slots } from './pool.js';
 import { forEvent, forFoe, loot } from './craft.js';
 import { RAID, raidPin } from './raid.js';
+import { beamMat } from './orbs.js';
 
 export const law = new Array(16).fill(70); // 구역별 치안 0~100
 export const lawHere = () => law[zoneAt(S.p.x, S.p.z)];
@@ -325,8 +326,8 @@ export function initEvents() {
   scene.add(m, h);
   beams = Array.from({ length: 4 }, () => {
     const q = new THREE.Group(),
-      mt = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    q.add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 130, 10, 1, true).translate(0, 65, 0), mt), new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.07, 6, 30).rotateX(PI / 2), mt));
+      ring = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    q.add(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 130, 18, 1, true).translate(0, 65, 0), beamMat(0xffffff, 130)), new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.05, 6, 48).rotateX(PI / 2), ring));
     q.visible = false;
     scene.add(q);
     return q;
@@ -338,7 +339,8 @@ function marks() {
     b.visible = !!e;
     if (!e) return;
     b.position.copy(e.p);
-    b.children[0].material.color.set(KIND[e.k].c);
+    b.children[0].material.uniforms.c.value.set(KIND[e.k].c);
+    b.children[1].material.color.set(KIND[e.k].c);
     b.children[1].scale.setScalar(e.k === 'patrol' ? 3.2 : 1 + sin(G.clock * 4) * 0.12);
   });
 }

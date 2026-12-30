@@ -409,10 +409,24 @@ function want(c, x, z) {
     if (d > 1 && d < 24 && e < (q.axis === c.axis ? 1.9 : 3.4)) stopAt(Math.max(0, d - 6.2));
   }
   for (const h of walkers.heroes || []) see(h.p, h.p.y - HH);
+  if (G.raidP) {
+    // 레이드가 벌어지는 거리로는 들어가지 않는다
+    const d = (G.raidP.x - x) * (c.axis ? c.dir : 0) + (G.raidP.z - z) * (c.axis ? 0 : c.dir);
+    if (d > 0 && Math.abs(c.axis ? G.raidP.z - z : G.raidP.x - x) < 26) stopAt(Math.max(0, d - 34));
+  }
   for (const p of walkers.list) see(p, 0);
   return w;
 }
 cars.forEach((c) => (c.home = c.lane));
+// 레이드가 시작될 자리를 비운다
+export const clearCars = (p, r) => {
+  for (const c of cars) {
+    const t = c.b.translation();
+    if (c.off || c.evc || Math.hypot(t.x - p.x, t.z - p.z) > r) continue;
+    park(c, true);
+    c.nap = 8;
+  }
+};
 function drive(dt) {
   const busyN = COUNT * (1 - 0.6 * night()) * (1 - 0.2 * W.rain); // 밤에는 차가 줄어든다
   for (const c of cars) {

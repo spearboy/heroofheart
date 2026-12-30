@@ -427,7 +427,7 @@ const shaftMat = new THREE.ShaderMaterial({
   uniforms: { k: { value: 0 } },
   vertexShader: `varying vec3 n,e;varying float y;void main(){vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);n=normalMatrix*normal;e=p.xyz;y=-position.y/5.1;gl_Position=projectionMatrix*p;}`,
   fragmentShader: `varying vec3 n,e;varying float y;uniform float k;void main(){float f=abs(dot(normalize(n),normalize(e)));f*=f;
-gl_FragColor=vec4(vec3(1.,.72,.38)*f*f*k*pow(1.-y,1.6)*smoothstep(0.,.04,y)*smoothstep(1.5,7.,-e.z),1.);}`,
+gl_FragColor=vec4(vec3(1.,.72,.38)*f*f*k*pow(max(0.,1.-y),1.6)*smoothstep(0.,.04,y)*smoothstep(1.5,7.,-e.z),1.);}`,
   transparent: true,
   blending: THREE.AdditiveBlending,
   depthWrite: false,

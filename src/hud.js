@@ -8,7 +8,7 @@ import { label } from './time.js';
 import { keyName as key } from './input.js';
 import { TAG, seat, watched } from './tag.js';
 import { MAT, MAXUP, cost, gain5, lack, matIcon, skillAt, upgrade } from './craft.js';
-import { B, RAID, ask, lobbyText, raidLv } from './raid.js';
+import { B, LIVES, RAID, ask, lobbyText, raidLv } from './raid.js';
 import { BOSS } from './boss.js';
 import { skillIcons } from './ui.js';
 import { net } from './net.js';
@@ -96,7 +96,7 @@ function raidPage() {
       lv = raidLv(pick);
     return `<div class="boss" style="--b:#${q.c.toString(16).padStart(6, '0')};--pic:var(--b${pick})"><i></i><span><small>${q.sub}</small><b>${q.ko}</b><small>레벨 ${lv}   격파 ${me().won[pick]}번</small></span></div><p>${q.text}</p><p>공격  ${q.atk.map((a) => a.ko).join(', ')}\n체력이 절반 아래로 내려가면  ${q.last.ko}</p><p>보상  ${matIcon(8)} ${MAT[8][0]}${lv >= 10 ? `  ${matIcon(9)} ${MAT[9][0]}` : ''}  ${q.fav.filter((m) => m < 8).map((m) => `${matIcon(m)} ${MAT[m][0]}`).join('  ')}</p><div><kbd>${key('Digit1')}</kbd><b>바로 시작</b><span>혼자 싸웁니다</span></div>${net.live ? `<div><kbd>${key('Digit2')}</kbd><b>함께할 사람 모으기</b><span>방 사람들이 ${key('KeyJ')} 키로 참가합니다. 최대 5명</span></div>` : '<p>함께 하기 방에서는 최대 5명까지 모아 시작할 수 있습니다</p>'}<p><kbd>${key('KeyA')}</kbd> 목록으로</p>`;
   }
-  return `<p>검은 심장회의 간부들입니다. 도시 파괴도가 가득 차기 전에 쓰러뜨리세요</p>${BOSS.slice(page * 5, page * 5 + 5)
+  return `<p>검은 심장회의 간부들입니다. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다</p>${BOSS.slice(page * 5, page * 5 + 5)
     .map((q, i) => `<div class="foe" style="--b:#${q.c.toString(16).padStart(6, '0')};--pic:var(--b${page * 5 + i})"><kbd>${key('Digit' + (i + 1))}</kbd><i></i><b>${q.ko}</b><span>${q.sub}</span><em>${me().won[page * 5 + i] ? '격파  ' : ''}레벨 ${raidLv(page * 5 + i)}</em></div>`)
     .join('')}<p><kbd>${key('KeyW')}</kbd><kbd>${key('KeyS')}</kbd> ${page ? '앞' : '다음'} 다섯 명 (${page + 1}/2)</p>`;
 }
@@ -181,6 +181,7 @@ export function updateHud(dt) {
     bar('bh', u);
     bar('bg', u);
     bar('bwi', RAID.wreck / 100);
+    once('bf', LIVES - RAID.falls, (n) => ($('bf').innerHTML = Array.from({ length: LIVES }, (_, i) => `<svg viewBox="0 0 24 24"${i < n ? '' : ' class="off"'}><path d="M12 21 3 12V6l4-3 5 4 5-4 4 3v6z"/></svg>`).join('')));
     once('bwn', RAID.wreck > 70, (v) => $('bw').classList.toggle('low', v));
     txt('bp', B.down > 0 ? '빈틈' : B.ph > 1 ? '폭주' : '');
   }

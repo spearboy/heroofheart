@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node test/html.mjs && node test/htmlweb.mjs && node test/base.mjs && node test/world.mjs && node test/traffic.mjs && node test/people.mjs && node test/peopleSkin.mjs && node test/life.mjs && node test/move.mjs && node test/gait.mjs && node test/model.mjs && node test/fight.mjs && node test/ui.mjs && node test/raid.mjs && node test/net.mjs && node test/room.mjs && node test/lag.mjs"
+    "test": "node build.mjs && node test/html.mjs && node test/htmlweb.mjs && node test/base.mjs && node test/world.mjs && node test/traffic.mjs && node test/people.mjs && node test/peopleSkin.mjs && node test/life.mjs && node test/move.mjs && node test/smooth.mjs && node test/gait.mjs && node test/model.mjs && node test/fight.mjs && node test/ui.mjs && node test/raid.mjs && node test/net.mjs && node test/room.mjs && node test/lag.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

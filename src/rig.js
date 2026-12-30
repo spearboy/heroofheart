@@ -1,6 +1,7 @@
 import { cloth, metal } from './textures.js';
 import { heroDetail } from './rigDetail.js';
 import * as THREE from 'three';
+import { ribbonMat } from './fx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FA, PI, Q, S, SH, TH, UA, V, clamp, cos, lerp, sin } from './core.js';
 import { h01 } from './city.js';
@@ -709,7 +710,7 @@ function makeTrail(c) {
       ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   g.setIndex(ix);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  const m = new THREE.Mesh(g, ribbonMat());
   m.frustumCulled = m.visible = false;
   scene.add(m);
   return { m, rows, c: new THREE.Color(c).multiplyScalar(1.5), p: [[], []], on: ['', ''] };

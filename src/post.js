@@ -5,6 +5,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { G } from './core.js';
 import { SUN, sun } from './view.js';
 import { NOISE, U as SURF } from './surface.js';
 
@@ -23,8 +24,9 @@ vec3 v=vp(q)-p;float d=length(v);o+=max(0.,dot(N,v)/(d+1e-3)-.12)*(1.-smoothstep
 float ao=1.-clamp(o/${n}.*2.1,0.,.85);gl_FragColor=vec4(mix(ao,1.,smoothstep(70.,140.,-p.z)));}`;
 const LOOK = (shaft, ssr) => `${COMMON}
 ${NOISE}
-uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO;uniform vec2 apx,sp;uniform vec3 sc,sv;uniform float sk,haze;
-void main(){vec4 c=texture2D(tScene,vUv);float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);
+uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO;uniform vec2 apx,sp;uniform vec3 sc,sv;uniform float sk,haze;uniform vec4 wv;
+void main(){vec2 v0=vUv;if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
+vec4 c=texture2D(tScene,v0);float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);
 float s=0.,w=0.;for(int y=-1;y<=2;y++)for(int x=-1;x<=2;x++){vec2 q=vUv+(vec2(x,y)-.5)*apx;float k=exp(-abs(vz(q)-z)*(3./max(1.,-z*.12)));s+=textureLod(tAO,q,0.).r*k;w+=k;}
 float ao=w>.001?s/w:1.;vec3 col=c.rgb*mix(vec3(1.),mix(vec3(.16,.13,.22),vec3(1.),ao),d<1.?1.:0.);
 ${
@@ -47,7 +49,8 @@ for(int i=0;i<${shaft};i++){g+=step(.99999,textureLod(tDepth,q,0.).r)*(1.-float(
 col+=sc*g/${shaft}.*sk*(.12+.55*pow(m,6.))*(d<1.?smoothstep(1.,70.,-z):1.);}`
     : ''
 }
-gl_FragColor=vec4(col,1.);}`;
+// 코팅에 비친 해처럼 끝없이 밝은 점이 번져 화면을 덮지 않게 한다
+gl_FragColor=vec4(min(col,vec3(9.)),1.);}`;
 const GRADE = `varying vec2 vUv;uniform sampler2D tDiffuse;uniform vec2 px;uniform float t;
 void main(){vec3 c=texture2D(tDiffuse,vUv).rgb,n=texture2D(tDiffuse,vUv+vec2(0.,px.y)).rgb,s=texture2D(tDiffuse,vUv-vec2(0.,px.y)).rgb,e=texture2D(tDiffuse,vUv+vec2(px.x,0.)).rgb,w=texture2D(tDiffuse,vUv-vec2(px.x,0.)).rgb;
 vec3 lo=min(c,min(min(n,s),min(e,w))),hi=max(c,max(max(n,s),max(e,w)));c=clamp(c+(c*4.-n-s-e-w)*.11,lo*.92,hi*1.06);
@@ -73,6 +76,7 @@ export function makePost(renderer, scene, camera, Q) {
       sv: { value: new THREE.Vector3() },
       sk: { value: 0 },
       haze: { value: 1 },
+      wv: { value: new THREE.Vector4() },
       cw: { value: camera.matrixWorld },
       pm: { value: camera.projectionMatrix },
       wet: SURF.uWet,
@@ -111,6 +115,13 @@ export function makePost(renderer, scene, camera, Q) {
       U.sp.value.set(_p.x * 0.5 + 0.5, _p.y * 0.5 + 0.5);
       U.sc.value.copy(sun.color).multiplyScalar(Math.min(1.4, sun.intensity * 0.42));
       U.sk.value = front;
+      const w = G.warp; // 큰 기술의 충격파가 지나는 자리만 아주 조금 굴절시킨다
+      U.wv.value.w = 0;
+      if (w?.a) {
+        _p.copy(w.p).project(camera);
+        const d = camera.position.distanceTo(w.p);
+        if (_p.z < 1) U.wv.value.set(_p.x * 0.5 + 0.5, _p.y * 0.5 + 0.5, (w.r * camera.projectionMatrix.elements[5] * 0.5) / Math.max(1.5, d), w.a * 0.011);
+      }
       grade.uniforms.t.value = (grade.uniforms.t.value + 1.7) % 97;
       renderer.setRenderTarget(ao);
       aoQ.render(renderer);

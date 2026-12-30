@@ -1,6 +1,6 @@
 import { makePost } from './post.js';
 import * as THREE from 'three';
-import { G, V } from './core.js';
+import { G, V, clamp } from './core.js';
 
 /* 그래픽 등급. 0 매우 낮음 … 4 매우 높음 */
 export const GFX = ['매우 낮음', '낮음', '중간', '높음', '매우 높음'];
@@ -222,8 +222,8 @@ export function watchSpeed(ms) {
     good = avg < 17.4 ? good + 1 : 0;
     if (avg > 18.6 && dyn > 0.7) {
       if (up) hold = Math.min(90, hold * 2); // 올리자마자 느려졌으면 다음에는 더 오래 기다린다
-      dyn = Math.max(0.7, dyn * 0.9);
-    } else if (good >= hold && dyn < 1) dyn = Math.min(1, dyn / 0.9);
+      dyn = Math.max(0.7, dyn * clamp(Math.sqrt(17 / avg), 0.75, 0.92)); // 바꿀 때마다 살짝 멈칫하므로 한 번에 필요한 만큼 낮춘다
+    } else if (good >= hold && dyn < 1 && !(G.rush > 14)) dyn = Math.min(1, dyn / 0.9);
     up = dyn > was;
     if (dyn !== was) {
       good = 0;

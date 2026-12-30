@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, sin, wrap } from './core.js';
 import { D, me } from './stats.js';
 import { aim, releaseAll, ropeSound } from './moves.js';
-import { bolt } from './heroFx.js';
-import { burst, dust, emit, fire, flash, ring, rv, smokeUp, spark } from './fx.js';
+import { HC, castFx, dropFx, hitFx } from './heroFx.js';
+import { K, burst, clearFx, dust, emit, fire, flash, ring, rv, slash, spark, star, surface } from './fx.js';
 import { shock } from './impact.js';
 import { noise, tone } from './audio.js';
 import { msg } from './hud.js';
@@ -30,10 +30,10 @@ export const SK = [
     { ko: '거신의 일격', k: 'cone', r: 10, arc: 1.3, dmg: 4.6, kb: 15, up: 6, down: 1, cd: 28 },
   ],
   [
-    { ko: '칼날 바람', k: 'cone', r: 12, arc: 0.8, dmg: 1.5, kb: 7, cd: 5 },
-    { ko: '회오리', k: 'zone', r: 5.5, t: 4, dmg: 0.5, pull: 9, cd: 12 },
-    { ko: '순풍 베기', k: 'dash', d: 13, r: 2.2, dmg: 1.7, cd: 8 },
-    { ko: '태풍의 눈', k: 'nova', r: 13, dmg: 3, up: 12, down: 1, cd: 27 },
+    { ko: '칼날 바람', k: 'cone', r: 12, arc: 0.8, dmg: 2, kb: 7, cd: 5 },
+    { ko: '회오리', k: 'zone', r: 5.5, t: 4, dmg: 0.62, pull: 9, cd: 12 },
+    { ko: '순풍 베기', k: 'dash', d: 13, r: 2.2, dmg: 2.4, cd: 8 },
+    { ko: '태풍의 눈', k: 'nova', r: 13, dmg: 4.4, up: 12, down: 1, cd: 27 },
   ],
   [
     { ko: '번개 질주', k: 'dash', d: 15, r: 2, dmg: 1.5, stun: 0.8, cd: 5 },
@@ -63,10 +63,10 @@ export const COMBO = [
     ['slam', 0.78, 2.4, 3.6, 1],
   ],
   [
-    ['kickR', 0.38, 0.95, 2.7],
-    ['kickL', 0.36, 0.95, 2.7],
-    ['spinK', 0.52, 1.3, 2.9],
-    ['palm2', 0.56, 1.7, 3.2, 1],
+    ['kickR', 0.38, 1.1, 2.7],
+    ['kickL', 0.36, 1.1, 2.7],
+    ['spinK', 0.52, 1.5, 2.9],
+    ['palm2', 0.56, 2, 3.2, 1],
   ],
   [
     ['L', 0.24, 0.75, 2.3],
@@ -92,20 +92,7 @@ const zones = [],
 const front = (o = _d) => o.set(sin(cam.yaw), 0, cos(cam.yaw)),
   col = () => G.me.ch.col[4];
 
-/* 영웅 고유의 타격 효과: 불, 증기와 쇳가루, 바람깃, 방전, 별 */
-export function hitFx(ci, p, d, k = 1) {
-  const c = [0xff7a2a, 0xffd9a0, 0x7df5c0, 0xd9ff5a, 0xb3a6ff][ci];
-  spark(p, (6 + k * 8) | 0, 4 + k * 3, d && _w.copy(d).multiplyScalar(18), c);
-  if (ci === 0) fire(p, (6 * k) | 0, 2 + k, 0.3, 1.6);
-  else if (ci === 1) {
-    smokeUp(p, 2 + k, 0xc9ccd2, 0.5);
-    dust(p, 4, 2, 0.25);
-  } else if (ci === 2)
-    for (let i = 0; i < 8 * k; i++) emit(p, _p.set(rv() * 5, rv() * 3 + 1, rv() * 5), { c: i % 2 ? 0xdffff0 : c, size: 0.09, life: 0.7, drag: 2, add: 1, swirl: 9 });
-  else if (ci === 3) bolt(p, c, 1 + k);
-  else burst(p, (10 * k) | 0, { c, sp: 4, size: 0.09, life: 0.8, drag: 3, add: 1 });
-  ring(p, d || UP, 0.5 + k * 0.6, 0.16, c);
-}
+export { hitFx };
 const say = (i) => tone([130, 90, 420, 700, 560][G.me.ci] * (1 + i * 0.12), [60, 45, 210, 160, 900][G.me.ci], 0.12, ['sawtooth', 'square', 'sine', 'sawtooth', 'triangle'][G.me.ci], 0.08);
 
 /* ───── 평타 ───── */
@@ -197,24 +184,11 @@ function fire4(c) {
   }
   if (q.k === 'cone') {
     strike(S.p, d, q.r, q.arc, dmg, q);
-    const n = big ? 26 : 16;
-    for (let i = 0; i < n; i++) {
-      // 부채꼴 끝까지 이어지는 궤적
-      const a = S.face + (i / (n - 1) - 0.5) * q.arc,
-        r = q.r * (0.35 + 0.6 * ((i * 0.618) % 1));
-      _p.set(S.p.x + sin(a) * r, S.p.y + 0.2 + rv() * 0.4, S.p.z + cos(a) * r);
-      hitFx(ci, _p.clone(), d, big ? 1.4 : 0.7);
-    }
+    castFx(G.me, c.i, { q });
     shock(foot.addScaledVector(d, 1.6), UP, big ? 1.2 : 0.35);
   } else if (q.k === 'nova') {
     strike(S.p, d, q.r, 7, dmg, q);
-    ring(foot, UP, q.r, 0.5, col());
-    ring(foot, UP, q.r * 0.65, 0.4, 0xffffff);
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * PI * 2,
-        r = q.r * (0.4 + (i % 3) * 0.25);
-      hitFx(ci, at(S.p).add(_w.set(sin(a) * r, -HH + 0.4 + (i % 4) * 0.3, cos(a) * r)).clone(), null, 0.6);
-    }
+    castFx(G.me, c.i, { q });
     shock(foot, UP, big ? 1.4 : 0.8);
     if (S.ground && q.up > 8) S.v.y = 9;
   } else if (q.k === 'dash') {
@@ -224,34 +198,34 @@ function fire4(c) {
     S.dash = 0.22;
     S.iv = 0.4;
     for (let u = 0; u <= go; u += 2) strike(from.clone().addScaledVector(d, u), d, q.r + 0.6, 7, dmg, { ...q, once: S.castN });
-    for (let u = 0; u < go; u += 0.6) hitFx(ci, from.clone().addScaledVector(d, u), d, 0.5);
+    castFx(G.me, c.i, { q, go });
   } else if (q.k === 'chain') {
-    let p = S.p.clone(),
-      hit = new Set();
+    let p = S.p.clone();
+    const hit = new Set(),
+      hits = [];
     for (let i = 0; i < q.n; i++) {
       const t = nearestFoe(p, null, i ? 9 : q.r, 0, hit);
       if (!t) break;
       hit.add(t);
       const e = V(t.p.x, t.p.y + 1.1, t.p.z);
-      for (let u = 0; u <= 1; u += 0.07) emit(_p.copy(p).lerp(e, u).add(_w.set(rv() * 0.2, rv() * 0.2, rv() * 0.2)), _w.set(0, 0, 0), { c: u % 0.2 < 0.1 ? 0xffffff : col(), size: 0.16, life: 0.22, add: 1 });
       strike(at(t.p, t.p.y + 1), d, 0.6, 7, dmg * 0.85 ** i, q);
-      bolt(e, col(), 2);
+      hits.push(e);
       p = e;
     }
-    if (!hit.size) bolt(S.p, col(), 5);
+    castFx(G.me, c.i, { q, hits });
   } else if (q.k === 'zone') {
     const t = nearestFoe(S.p, front(), 16, 0.2),
       p = t ? at(t.p, t.p.y) : at(S.p, foot.y).addScaledVector(d, 5);
     zones.push({ p, q, t: q.t, n: 0, dmg, ci });
-  } else if (q.k === 'rain') rains.push({ p: at(S.p, foot.y).addScaledVector(d, 6), q, n: q.n, t: 0, dmg, ci });
-  else if (q.k === 'buff') {
+    castFx(G.me, c.i, { q, at: p });
+  } else if (q.k === 'rain') {
+    const p = at(S.p, foot.y).addScaledVector(d, 6);
+    rains.push({ p, q, n: q.n, t: 0, dmg, ci });
+    castFx(G.me, c.i, { q, at: p });
+  } else if (q.k === 'buff') {
     S.buff = { ...q, t: q.t };
     if (q.heal) S.hp = Math.min(S.hpMax, S.hp + S.hpMax * q.heal);
-    ring(foot, UP, 2.6, 0.6, col());
-    for (let i = 0; i < 26; i++) {
-      const a = i * 0.5;
-      emit(_p.set(S.p.x + sin(a) * 1.1, foot.y + i * 0.07, S.p.z + cos(a) * 1.1), _w.set(cos(a) * 2, 1.2, -sin(a) * 2), { c: i % 3 ? col() : 0xffffff, size: 0.1, life: 0.9, add: 1, drag: 1 });
-    }
+    castFx(G.me, c.i, { q });
   }
 }
 
@@ -344,7 +318,7 @@ export function hurt(d, from, o = {}) {
   }
   const c = _p.copy(S.p);
   c.y += 0.4;
-  if (S.buff?.guard) ring(S.p, UP, 1.6, 0.25, col());
+  if (S.buff?.guard) surface(K.shell, S.p, { size: 1.6, c: col(), life: 0.3, on: S.p }); // 막아낸 순간 껍질이 번쩍인다
   spark(c, 8, 4, from && _w.copy(S.p).sub(from).setY(0).normalize().multiplyScalar(8), 0xffd0a0);
   dust(c, 2, 1, 0.2, 0x6d6470);
   if (from && o.kb) {
@@ -437,23 +411,36 @@ export function updateCombat(dt) {
     const c = S.cast;
     c.t += dt;
     if (!c.hit && c.t > c.dur * 0.5) fire4(c);
+    if (c.hit && c.k === 'dash' && !c.end && !(S.dash > 0)) {
+      // 돌진은 정해진 거리에서 멈춘다. 그대로 두면 그만큼 더 미끄러져 적에게서 멀어진다
+      c.end = true;
+      const l = Math.hypot(S.v.x, S.v.z);
+      if (l > 8) (S.v.x *= 8 / l), (S.v.z *= 8 / l);
+    }
     if (c.t >= c.dur) S.cast = null;
   }
   hookStep(dt);
   for (const z of zones) {
     z.t -= dt;
-    const n = z.ci === 1 ? 1 : 3;
-    for (let i = 0; i < n; i++) {
+    for (let n = dt * [60, 0, 55, 0, 60][z.ci]; n > 0; n--) {
+      if (Math.random() > n) break;
       const a = Math.random() * 6.3,
-        r = Math.sqrt(Math.random()) * z.q.r;
-      _p.set(z.p.x + sin(a) * r, z.p.y + 0.1, z.p.z + cos(a) * r);
-      if (z.ci === 0) fire(_p, 1, 0.5, 0.42, 2.4);
-      else emit(_p.setY(z.p.y + Math.random() * 3), _w.set(cos(a) * 7, z.ci === 2 ? 3 : 0.6, -sin(a) * 7), { c: i ? [0, 0, 0x9ff5cf, 0, 0x8f7dff][z.ci] : 0xffffff, size: 0.12, life: 0.7, add: 1, drag: 0.6, swirl: 6 });
+        r = Math.sqrt(Math.random()) * z.q.r,
+        x = sin(a),
+        y = cos(a);
+      _p.set(z.p.x + x * r, z.p.y + 0.1, z.p.z + y * r);
+      if (z.ci === 0) Math.random() < 0.12 ? emit(_p, _w.set(0, 1.8, 0), { k: K.smoke, c: 0x36302f, size: 0.9, life: 1.5, grow: 2, drag: 0.8, a: 0.4 }) : fire(_p, 1, 0.4, 0.5 + Math.random() * 0.5, 2.2);
+      else if (z.ci === 2) Math.random() < 0.3 ? emit(_p, _w.set(y * 7, 1.5, -x * 7), { k: K.smoke, c: 0xb9b2a4, size: 0.6, life: 0.9, grow: 2, drag: 1, a: 0.35 }) : emit(_p.setY(z.p.y + Math.random() * 4), _w.set(y * 8 - x * 2, 3.5, -x * 8 - y * 2), { k: K.shard, c: Math.random() < 0.3 ? 0xe9f7ec : 0x8fdcb4, size: 0.15, life: 1, g: 0.6, drag: 0.8, a: 1, swirl: 9 });
+      // 가장자리에서 감기며 빨려 든다
+      else emit(_p.set(z.p.x + x * z.q.r, z.p.y + 0.3 + Math.random() * 2.6, z.p.z + y * z.q.r), _w.set(y * 6 - x * z.q.r * 1.9, 0, -x * 6 - y * z.q.r * 1.9), { k: K.streak, c: Math.random() < 0.3 ? 0xf2ecff : 0xb3a6ff, size: 0.16, life: 0.5, drag: 0, a: 1, swirl: 0 });
     }
+    flash(z.p, HC[z.ci], 0.4); // 장판이 켜져 있는 동안 둘레를 은은히 비춘다
     if ((z.n -= dt) <= 0) {
       z.n = 0.5;
       strike(z.p.clone().setY(z.p.y + 1), UP, z.q.r, 7, z.dmg, { pull: z.q.pull ? z.p : null, stun: z.q.pull ? 0.5 : 0.1, kb: 0 });
-      ring(z.p, UP, z.q.r, 0.5, G.me.ch.col[4]);
+      if (z.ci === 2) slash(at(z.p, z.p.y + 0.3 + Math.random() * 0.6), front(), { r: z.q.r * 0.75, w: 1.1, arc: 5.6, c: 0x7df5c0, life: 0.6, up: 0.6 });
+      else if (z.ci === 4) ring(z.p, UP, z.q.r, 0.55, 0xb3a6ff).grow = -1; // 안으로 모여드는 고리
+      else surface(K.column, _p.set(z.p.x + rv() * z.q.r * 0.6, z.p.y, z.p.z + rv() * z.q.r * 0.6), { size: 0.7, x: V(0, 2.6, 0), c: 0xff7a2a, life: 0.6, ex: 0.5 });
     }
   }
   for (const q of rains) {
@@ -463,11 +450,9 @@ export function updateCombat(dt) {
     const t = nearestFoe(q.p, null, q.q.r, 0, q.used?.size > 3 ? null : (q.used ??= new Set())),
       p = t ? at(t.p, t.p.y + 0.05) : at(q.p).add(_w.set(rv() * q.q.r * 0.7, 0, rv() * q.q.r * 0.7)).clone();
     if (t) q.used.add(t);
-    for (let i = 0; i < 16; i++) emit(_p.set(p.x + rv() * 0.15 + (16 - i) * 0.12, p.y + (16 - i) * 0.55, p.z + rv() * 0.15), _w.set(-2, -9, 0), { c: i % 3 ? col() : 0xffffff, size: 0.24 - i * 0.006, life: 0.26, add: 1, fire: q.ci === 0 });
-    hitFx(q.ci, p, UP, 1.6);
+    dropFx(q.ci, p);
     strike(p.clone().setY(p.y + 0.8), UP, 2.6, 7, q.dmg, q.q);
     shock(p, UP, 0.4, false);
-    flash(p, col(), 0.8);
   }
   for (const L of [zones, rains]) for (let i = L.length; i--; ) if (L === zones ? L[i].t <= 0 : L[i].n <= 0) L.splice(i, 1);
   shots(dt);
@@ -475,6 +460,7 @@ export function updateCombat(dt) {
 }
 export const clearFight = () => {
   zones.length = rains.length = 0;
+  clearFx();
   for (const s of shot) s.t = 0;
 };
 
@@ -502,6 +488,7 @@ export function shoot(p, v, k, d) {
   s.t = k ? 3 : 1.6;
   if (!k) {
     spark(p, 5, 3, v.clone().multiplyScalar(0.2), 0xffd27a);
+    star(p, 0.45, 0xffc070, 0.07); // 총구 섬광
     flash(p, 0xffc070, 0.35);
     const l = p.distanceTo(S.p);
     noise(0.14, 2400, 0.35 * clamp(1 - l / 70, 0, 1));
@@ -526,7 +513,7 @@ function shots(dt) {
     _w.addScaledVector(_d, -u);
     if (Math.hypot(_w.x, _w.z) < 0.42 && Math.abs(_w.y) < 0.95) {
       if (hurt(s.d, s.p, { kb: s.k ? 1.5 : 1, iv: 0.12 }) || !S.iv) s.t = 0;
-      if (s.k && s.t === 0) burst(s.p, 6, { c: 0x8f8890, sp: 3, size: 0.08, life: 0.5, g: 12 });
+      if (s.k && s.t === 0) burst(s.p, 6, { c: 0x8f8890, sp: 3, size: 0.1, life: 0.5, g: 12, a: 1 });
     } else if (cast(s.p, _d, l + 0.05) < l || s.p.y + s.v.y * dt < 0.02) {
       s.t = 0;
       s.k ? dust(s.p, 3, 1, 0.15) : spark(s.p, 6, 3, null);

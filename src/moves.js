@@ -430,6 +430,7 @@ export function hit(sp) {
   S.trick = S.queue = null;
   if (sp > 8) tone(110, 45, 0.18, 'sine', 0.25);
 }
+const CATCH = 240; // 줄이 몸을 잡아채는 최대 세기(m/s²)
 export function pull(r, dt) {
   const v = S.v,
     p = S.p,
@@ -444,13 +445,12 @@ export function pull(r, dt) {
   _a.divideScalar(d);
   const ext = d - r.L,
     o = v.dot(_a);
-  r.tension = Math.max(0, ext * ch.spring + o * 12);
+  // 끝까지 늘어나기 전에 고르게 멈춰 세운다. 그래도 모자라면 한순간에 꺾지 않고 줄을 조금 풀어 준다.
+  // 속도가 한 프레임 만에 꺾이면 화면이 끊겨 보인다
+  const stop = o > 0 ? Math.min((o * o) / (2 * Math.max(ch.stretch - ext, 0.04)), o / dt) : 0;
+  r.tension = clamp(Math.max(ext * ch.spring + o * 12, stop), 0, CATCH);
   v.addScaledVector(_a, -r.tension * dt); // 탄성 줄: 용수철과 감쇠
-  if (ext > ch.stretch) {
-    p.copy(r.phys).addScaledVector(_a, r.L + ch.stretch);
-    const q = v.dot(_a);
-    if (q > 0) v.addScaledVector(_a, -q);
-  }
+  if (ext > ch.stretch) r.L = d - ch.stretch;
 }
 // 벽 달리기: 줄이 있으면 높이를 지키고, 없으면 점점 아래로 흐른다
 function wallRun(dt, W) {

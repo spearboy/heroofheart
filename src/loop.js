@@ -34,7 +34,10 @@ const menuShift = (x) => {
 };
 export let acc = 0;
 let tick = 0,
-  free = 6;
+  free = 6,
+  back = 4, // 카메라 거리
+  lift = 0, // 턱을 넘을 때 눈높이가 늦는 만큼
+  eyY = 0;
 export const eye = new THREE.Vector3();
 export let last = performance.now();
 export function frame(dt) {
@@ -53,11 +56,15 @@ export function frame(dt) {
     if ((tick ^= 1)) physStep();
   } // 주인공 120Hz, 세계 60Hz
   root.position.lerpVectors(S.prev, S.p, acc / DT);
-  // 카메라는 발 접지 보정 전 위치를 쓴다. 땅에서는 턱 높이도 부드럽게 따라간다
+  // 카메라는 발 접지 보정 전 위치를 쓴다. 땅에서는 턱만 부드럽게 넘고, 공중에서는 몸과 똑같이 움직인다.
+  // 공중에서도 늦게 따라가게 하면 빠르게 떨어질 때 뒤처졌다 따라붙기를 되풀이해 화면이 끊겨 보인다
   eye.x = root.position.x;
   eye.z = root.position.z;
   const ey = root.position.y;
-  eye.y = S.ground && Math.abs(ey - eye.y) < 1.2 ? damp(eye.y, ey, 14, dt) : Math.abs(ey - eye.y) < 1.2 ? damp(eye.y, ey, 40, dt) : ey;
+  const rise = S.ground ? ey - eyY : 0;
+  eyY = ey;
+  lift = Math.abs(rise) > 1.2 ? 0 : damp(clamp(lift - rise, -1.2, 1.2), 0, 14, dt);
+  eye.y = ey + lift;
   const hs = Math.hypot(S.v.x, S.v.z);
   let want = S.yaw;
   if (cam.fp && S.mode === 'play') want = cam.yaw;
@@ -88,13 +95,15 @@ export function frame(dt) {
     eye.copy(H.p);
     if (first) cam.yaw += wrap(H.yaw - cam.yaw) * (1 - Math.exp(-5 * dt));
   }
-  const sp = H.v.length(),
+  const sp = (G.rush = H.v.length()),
     menu = S.mode === 'menu' && cam.dist == null;
   if (!menu) G.viewH = null;
   const M = menu && menuView(dt),
     yaw = menu ? M.yaw : cam.yaw,
     pit = menu ? M.pit : cam.pitch,
-    D = cam.dist ?? (menu ? M.D : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
+    far = cam.dist ?? (menu ? M.D : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
+  // 줄을 걸고 놓을 때마다 속도가 바뀌므로 거리는 천천히 따라가게 한다
+  const D = (back = menu || cam.dist ? far : damp(back, far, 4, dt));
   _a.copy(eye);
   _a.y += menu || cam.dist ? 0 : 0.85;
   {
@@ -105,7 +114,7 @@ export function frame(dt) {
   } // 일반 모드는 어깨 너머 시점
   _c.set(-sin(yaw) * cos(pit), sin(pit), -cos(yaw) * cos(pit));
   const hitD = Math.max(0.6, cast(_a, _c, D + 0.4) - 0.4);
-  free = hitD < free ? hitD : damp(free, hitD, 6, dt); // 벽에 가릴 때는 바로, 풀릴 때는 천천히
+  free = damp(Math.min(free, D + 0.5), hitD, hitD < free ? 26 : 6, dt); // 벽에 가릴 때는 빠르게, 풀릴 때는 천천히. 모서리를 스칠 때 화면이 튀지 않게 한다
   camera.position.copy(_a).addScaledVector(_c, Math.min(D, free));
   camera.position.y = Math.max(camera.position.y, 0.35);
   if (first && !menu && !cam.dist) {
@@ -123,6 +132,7 @@ export function frame(dt) {
     camera.rotateX(-_t.x);
     camera.rotateZ(-_t.z);
   }
+  G.cine?.(camera, dt); // 레이드 등장 장면
   G.camRoll = damp(G.camRoll, menu || CALM ? 0 : H.ground ? 0 : clamp(H.yawRate * 0.035, -0.13, 0.13), 4, dt);
   camera.rotateZ(G.camRoll);
   G.shake = Math.max(0, G.shake - dt * 2.6);
@@ -133,7 +143,7 @@ export function frame(dt) {
     camera.rotateZ(rv() * k * 0.06);
   }
   updateWind();
-  const fov = cam.dist ? 45 : first ? 78 : 65 + clamp(sp - 10, 0, 30) * 0.55;
+  const fov = G.cine ? 48 : cam.dist ? 45 : first ? 78 : 65 + clamp(sp - 10, 0, 30) * 0.55;
   camera.fov = damp(camera.fov, fov, 4, dt);
   if (menu && G.shot) G.shot(camera, dt); // 이야기 장면
   camera.updateProjectionMatrix();
@@ -148,7 +158,7 @@ export function frame(dt) {
   updateWorld(dt);
   orbs.forEach((o, i) => {
     o.rotation.y = G.clock + i;
-    o.scale.setScalar(1 + sin(G.clock * 3 + i) * 0.06);
+    o.scale.setScalar(G.raidP ? 0.001 : 1 + sin(G.clock * 3 + i) * 0.06); // 레이드 동안은 등불을 감춘다
   });
   $('rush').style.opacity = CALM ? 0 : damp(+$('rush').style.opacity || 0, S.boost ? 1 : clamp((sp - 32) / 40, 0, 0.4), 8, dt);
   if (S.mode === 'play') {

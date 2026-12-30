@@ -39,9 +39,28 @@ const tex = canvasTex(256, 256, (g) => {
       w *= 0.93;
     }
   };
-  for (let i = 0; i < 11; i++) walk(128, 128, (i / 11) * PI * 2 + Math.random() * 0.4, 70 + Math.random() * 45, 4.6);
+  // 굵은 줄기 일곱, 사이를 잇는 조각난 고리, 가는 실금
+  const N = 7,
+    ray = Array.from({ length: N }, (_, i) => (i / N) * PI * 2 + Math.random() * 0.5);
+  for (const a of ray) walk(128, 128, a, 78 + Math.random() * 40, 3.6);
+  for (const R of [26, 46, 70])
+    for (let i = 0; i < N; i++) {
+      if (Math.random() < 0.3 + R * 0.005) continue;
+      const a = ray[i],
+        b = ray[(i + 1) % N] + (i === N - 1 ? PI * 2 : 0);
+      g.strokeStyle = `rgba(16,12,18,${0.62 - R * 0.005})`;
+      g.lineWidth = 1.9 - R * 0.012;
+      g.beginPath();
+      for (let k = 0; k <= 5; k++) {
+        const t = a + ((b - a) * k) / 5,
+          q = R * (0.86 + Math.random() * 0.26);
+        g.lineTo(128 + Math.cos(t) * q, 128 + Math.sin(t) * q);
+      }
+      g.stroke();
+    }
+  for (let i = 0; i < 16; i++) walk(128 + rv() * 30, 128 + rv() * 30, Math.random() * 6.3, 26 + Math.random() * 30, 1.2);
   const d = g.createRadialGradient(128, 128, 2, 128, 128, 46);
-  d.addColorStop(0, 'rgba(14,10,16,.8)');
+  d.addColorStop(0, 'rgba(14,10,16,.6)');
   d.addColorStop(1, 'rgba(14,10,16,0)');
   g.fillStyle = d;
   g.fillRect(0, 0, 256, 256);
@@ -88,7 +107,7 @@ export function initRubble() {
     a.setXYZ(i, a.getX(i) * k, a.getY(i) * k * 0.75, a.getZ(i) * k);
   }
   g.computeVertexNormals();
-  rockM = new THREE.InstancedMesh(join(paint(g, '#8d828a')), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), RN);
+  rockM = new THREE.InstancedMesh(join(paint(g, '#76757a')), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), RN);
   rockM.instanceMatrix.array.fill(0);
   rockM.frustumCulled = false;
   rockM.castShadow = true;
@@ -121,7 +140,7 @@ export function updateRubble(dt) {
       return;
     }
     bodyMatrix(o.b, _m);
-    if (o.t < 0.5) _m.scale(_s.setScalar(o.t * 2));
+    _m.scale(_s.setScalar((0.45 + ((i * 0.618) % 1) * 0.95) * Math.min(1, o.t * 2))); // 크고 작은 조각이 섞이게
     rockM.setMatrixAt(i, _m);
   });
   if (ch) rockM.instanceMatrix.needsUpdate = true;
@@ -131,7 +150,7 @@ export function glass(p, v, n = 16) {
   for (let i = 0; i < n; i++)
     emit(p, _v.set(v.x * 0.25 + rv() * 5, 2 + Math.random() * 5, v.z * 0.25 + rv() * 5), {
       c: i % 3 ? 0xbfe6ff : 0xffffff,
-      size: 0.11,
+      size: 0.1 + (i % 4) * 0.035,
       life: 1,
       g: 18,
       drag: 0.3,

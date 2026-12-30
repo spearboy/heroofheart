@@ -19,7 +19,7 @@ import { pose, updateRope, updateScarf } from './motion.js';
 import { skillFx, updateFx } from './heroFx.js';
 import { initAudio } from './audio.js';
 import { forFoe, loot } from './craft.js';
-import { EVID, bossWire, gotAct, gotBoss, gotRaid, kneel, mine, raidHi, rage, request, takeHit, RAID } from './raid.js';
+import { EVID, bossWire, gotAct, gotBoss, gotRaid, kneel, mine, raidHi, rage, request, takeHit, raidFall, RAID } from './raid.js';
 
 const _a = new THREE.Vector3();
 
@@ -523,6 +523,8 @@ export function fromGuest(id, m) {
     if (typeof m.w === 'string') request(id, m.w, m.k);
   } else if (m.t === 'bh') {
     if (RAID.who.has(id) && num(m.d, 4000) && m.d > 0) takeHit(m.d);
+  } else if (m.t === 'bf') {
+    raidFall(id);
   } else if (m.t === 'q') {
     if (int(m.z, 0, BASES.length - 1) && int(m.i, 0, 2) && G.mode !== 'tag' && !far(id, BASES[m.z], 30) && !EV.some((e) => e.quest))
       accept(BASES[m.z], m.i);

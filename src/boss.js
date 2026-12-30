@@ -4,7 +4,7 @@ import { FOOT, G, PI, S, V, clamp, cos, damp, lerp, sin } from './core.js';
 import { scene } from './view.js';
 import { loadBoss, modelBody } from './models.js';
 import { scorch } from './rig.js';
-import { burst, emit, fire, rv, smokeUp, spark } from './fx.js';
+import { K, emit, fire, line as streak, rv, spark, star, surface } from './fx.js';
 
 /* 공격 틀. r 반경, w 예고 시간, d 피해(레벨 1 기준), n 개수, sp 개수 사이 간격, ps 몸짓
    circle 한 곳 / rain 여러 곳 / throw 던지기 / pool 남는 장판 / cone 부채꼴 / nova 둘레 / line 직선 / beam 도는 광선 / pull 끌어당김 뒤 폭발 / leap 뛰어내리기 / call 부하 */
@@ -22,13 +22,13 @@ const circle = (ko, r, d, o) => A('circle', ko, { r, d, max: 16, ...o }),
   call = (ko, n) => A('call', ko, { n, w: 1.2, ps: 'roar', max: 90, r: 3 });
 // el 속성, tall 키(m), rad 몸 반경, sp 걷는 속도, way 등장 방식, st 서 있는 자세, fav 주로 주는 재료, last 는 체력 절반부터 쓰는 공격
 export const BOSS = [
-  { id: 'volga', ko: '볼가', sub: '심해의 닻', lv: 1, el: 'sea', c: 0x4fc3d9, tall: 6, rad: 1.9, sp: 3.4, hp: 0.9, way: 'rise', st: 'brute', fav: [0, 3], text: '항만 창고를 지배하는 잠수부. 가라앉은 배의 닻으로 부두째 끌어내립니다.', atk: [cone('닻 휘두르기', 10, 2.5, 22), circle('닻 내려찍기', 5.5, 26), line('밀려드는 해일', 3, 36, 20)], last: rain('폭뢰 투하', 5, 3.8, 18) },
-  { id: 'morten', ko: '모르텐', sub: '역병 의사', lv: 3, el: 'poison', c: 0x9fd84a, tall: 6.6, rad: 1.5, sp: 3.8, hp: 0.85, way: 'portal', st: 'lean', fav: [4, 1], text: '뒷골목 병원에서 약 대신 병을 팔던 의사. 숨 쉬는 공기부터 의심하세요.', atk: [pool('역병 웅덩이', 3, 4, 6), cone('독 안개 분무', 13, 1.1, 20), toss('약병 투척', 3, 3.6, 18)], last: call('감염된 하수인', 3) },
+  { id: 'volga', ko: '볼가', sub: '심해의 닻', lv: 1, el: 'sea', c: 0x4fc3d9, tall: 6.5, rad: 1.9, sp: 3.4, hp: 0.9, way: 'rise', st: 'brute', fav: [0, 3], text: '항만 창고를 지배하는 잠수부. 가라앉은 배의 닻으로 부두째 끌어내립니다.', atk: [cone('닻 휘두르기', 10, 2.5, 22), circle('닻 내려찍기', 5.5, 26), line('밀려드는 해일', 3, 36, 20)], last: rain('폭뢰 투하', 5, 3.8, 18) },
+  { id: 'morten', ko: '모르텐', sub: '역병 의사', lv: 3, el: 'poison', c: 0x9fd84a, tall: 6.6, rad: 1.5, sp: 3.8, hp: 0.85, way: 'portal', st: 'stoop', fav: [4, 1], text: '뒷골목 병원에서 약 대신 병을 팔던 의사. 숨 쉬는 공기부터 의심하세요.', atk: [pool('역병 웅덩이', 3, 4, 6), cone('독 안개 분무', 13, 1.1, 20), toss('약병 투척', 3, 3.6, 18)], last: call('감염된 하수인', 3) },
   { id: 'vargon', ko: '바르곤', sub: '용광로의 왕', lv: 5, el: 'fire', c: 0xff7a2a, tall: 6.8, rad: 2.1, sp: 3, hp: 1.1, way: 'fall', st: 'brute', fav: [0, 5], text: '배신자를 쇳물에 던져 넣던 제련소의 주인. 가슴의 용광로가 꺼진 적이 없습니다.', atk: [circle('용광 망치', 6.2, 30, { w: 1.3 }), rain('쇳물 비', 6, 3.4, 17), nova('용광로 폭발', 12, 30)], last: beam('불길 가르기', 26, 10) },
   { id: 'belador', ko: '벨라도르', sub: '실 잣는 인형사', lv: 8, el: 'string', c: 0xff5f8a, tall: 6.4, rad: 1.3, sp: 4.4, hp: 0.9, way: 'portal', st: 'royal', fav: [1, 6], text: '도시의 높은 사람들을 실로 움직이는 연출가. 무대에 오른 이상 관객은 없습니다.', atk: [line('실 칼날', 1.5, 34, 19, { n: 3, fan: 0.42, ps: 'sweep' }), pull('실타래', 17, 26), call('인형 소환', 3)], last: beam('단두대의 실', 30, 11, { turn: 2.5 }) },
   { id: 'grach', ko: '그라흐', sub: '만년설의 폭군', lv: 10, el: 'ice', c: 0x9fe4ff, tall: 7.2, rad: 2.2, sp: 2.9, hp: 1.15, way: 'fall', st: 'brute', fav: [3, 7], text: '얼어붙은 항로에서 돌아온 밀수선 선장. 지나간 거리는 봄에도 녹지 않습니다.', atk: [line('빙하 균열', 2.6, 40, 24), nova('서리 숨', 12, 27), rain('고드름 낙하', 7, 3.2, 18)], last: leap('빙산 낙하', 9.5, 34) },
   { id: 'roselin', ko: '로젤린', sub: '가시 여왕', lv: 13, el: 'thorn', c: 0xff3f6a, tall: 6.6, rad: 1.6, sp: 3.8, hp: 0.95, way: 'rise', st: 'royal', fav: [4, 5], text: '온실에 적을 묻고 장미를 키우는 가문의 안주인. 꽃이 붉을수록 원한이 깊습니다.', atk: [line('가시 뿌리', 1.8, 32, 21, { n: 4, fan: 0.5, ps: 'raise' }), pool('가시밭', 3, 4.6, 8), cone('덩굴 채찍', 13, 1.5, 24)], last: rain('장미 창', 9, 3, 20) },
-  { id: 'azar', ko: '아자르', sub: '모래폭풍의 칼', lv: 16, el: 'sand', c: 0xffc862, tall: 6.4, rad: 1.5, sp: 5.4, hp: 0.95, way: 'rise', st: 'lean', fav: [1, 0], text: '사막의 무기상이 고용한 마지막 검객. 발자국이 보이면 이미 늦었습니다.', atk: [cone('쌍검 난무', 8.5, 2.8, 22, { w: 0.7 }), leap('모래 도약', 6.5, 26, { w: 1.1 }), pool('모래 늪', 2, 5.5, 7, { suck: 5 })], last: rain('모래 기둥', 9, 3.4, 21) },
+  { id: 'azar', ko: '아자르', sub: '모래폭풍의 칼', lv: 16, el: 'sand', c: 0xffc862, tall: 6.4, rad: 1.5, sp: 5.4, hp: 0.95, way: 'rise', st: 'lean', fav: [1, 0], text: '사막의 무기상이 고용한 마지막 검객. 발자국이 보이면 이미 늦었습니다.', atk: [cone('모래칼 난무', 8.5, 2.8, 22, { w: 0.7 }), leap('모래 도약', 6.5, 26, { w: 1.1 }), pool('모래 늪', 2, 5.5, 7, { suck: 5 })], last: rain('모래 기둥', 9, 3.4, 21) },
   { id: 'kairon', ko: '카이론', sub: '뇌명의 심판', lv: 20, el: 'bolt', c: 0xffe95a, tall: 7, rad: 1.8, sp: 3.8, hp: 0.9, way: 'fall', st: 'royal', fav: [2, 6], text: '전력망을 인질로 잡은 옛 판사. 판결은 언제나 벼락으로 내려옵니다.', atk: [rain('심판의 벼락', 8, 3.2, 22, { w: 0.95 }), line('뇌창', 2, 44, 27, { ps: 'toss' }), nova('방전', 13, 30)], last: beam('전류 채찍', 30, 13, { turn: -2.6 }) },
   { id: 'orbia', ko: '오르비아', sub: '무너지는 별', lv: 25, el: 'star', c: 0xb08aff, tall: 6.8, rad: 1.6, sp: 4, hp: 1, way: 'portal', st: 'royal', float: 0.9, fav: [6, 3], text: '중력 실험의 유일한 생존자. 떠받쳐 주지 않는 도시는 무너뜨리기로 했습니다.', atk: [pull('중력 붕괴', 20, 32), toss('건물 잔해 투척', 4, 4.4, 24), rain('별똥별', 8, 3.4, 22)], last: nova('초신성', 16, 40, { w: 2.1 }) },
   { id: 'necros', ko: '네크로스', sub: '검은 심장', lv: 30, el: 'void', c: 0xa02cff, tall: 7.8, rad: 2, sp: 4.2, hp: 1.3, way: 'portal', st: 'royal', fav: [9, 8], text: '검은 심장회의 주인. 애셔를 버린 그날부터 도시의 심장은 그 손안에서 뛰고 있습니다.', atk: [cone('수확의 낫', 11, 2.7, 30), line('그림자 균열', 1.7, 38, 24, { n: 5, fan: 0.42 }), pull('심장 박동', 18, 34), rain('검은 비', 9, 3.4, 22)], last: beam('종말의 시선', 34, 15, { turn: 3 }) },
@@ -38,27 +38,65 @@ BOSS.forEach((b) => (b.all = [...b.atk, b.last]));
 /* 속성 효과 */
 const _p = V(),
   _v = V();
+// 속성별 터짐. k 크기(0.2 아래는 장판 위에 흩날리는 잔결)
 export function elFx(el, p, k = 1) {
-  const n = (x) => Math.max(1, (x * k) | 0);
+  const n = (x) => Math.max(1, (x * k) | 0),
+    big = k > 0.5,
+    up = (m, c, size, sp, h, o) => {
+      for (let i = 0; i < n(m); i++) emit(p, _v.set(rv() * sp, h * (0.4 + Math.random()), rv() * sp), { c: Array.isArray(c) ? c[i % c.length] : c, size, life: 1, drag: 1, a: 0.95, ...o });
+    },
+    pillar = (h, c, life = 0.55, w = 0.9) => big && surface(K.column, p, { size: w * (0.6 + k * 0.5), x: V(0, h * (0.6 + k * 0.4), 0), c, life, a: 0.9 });
   if (el === 'fire') {
-    fire(p, n(14), 3 + k * 2, 0.7 + k * 0.25, 5);
+    fire(p, n(9), 2 + k * 2, 0.8 + k * 0.45, 5);
     spark(p, n(8), 7, null, 0xffa04a);
-  } else if (el === 'sea') for (let i = 0; i < n(20); i++) emit(p, _v.set(rv() * 5 * k, 5 + Math.random() * 8, rv() * 5 * k), { c: i % 3 ? 0x9fd8e8 : 0xffffff, size: 0.3, life: 1.1, g: 15, drag: 0.5, a: 0.7 });
-  else if (el === 'poison') {
-    smokeUp(p, n(9), 0x7fae32, 1.1);
-    burst(p, n(10), { c: 0xc4ff5a, sp: 4, size: 0.14, life: 0.9, g: 6, add: 1 });
+    pillar(5, 0xff6a1a);
+  } else if (el === 'sea') {
+    up(16, [0x9fd8e8, 0xe8fbff, 0x4fc3d9], 0.3, 4 * k + 1, 9, { k: K.drop, g: 15, drag: 0.4 });
+    if (big) up(3, 0xbfe4ee, 1.6, 2, 2.5, { k: K.smoke, grow: 1.8, a: 0.4 });
+    pillar(6, 0x4fc3d9, 0.6, 1.3);
+  } else if (el === 'poison') {
+    up(6, [0x7fae32, 0x55801f], 1.3, 1.6, 2.4, { k: K.smoke, grow: 1.7, life: 1.7, a: 0.55 });
+    up(10, 0xc4ff5a, 0.26, 3.5, 5, { k: K.drop, g: 9 });
+    pillar(3.4, 0x9fd84a, 0.7, 1.2);
   } else if (el === 'ice') {
-    for (let i = 0; i < n(18); i++) emit(p, _v.set(rv() * 5, 3 + Math.random() * 7, rv() * 5), { c: i % 2 ? 0xe8faff : 0x8fd8ff, size: 0.2, life: 1, g: 14, drag: 0.4, a: 0.95 });
-    smokeUp(p, n(4), 0xd8eef8, 1);
-  } else if (el === 'thorn') for (let i = 0; i < n(20); i++) emit(p, _v.set(rv() * 4, 2 + Math.random() * 6, rv() * 4), { c: i % 3 ? 0xd02a4a : 0x3f8a3a, size: 0.22, life: 1.4, g: 5, drag: 1.4, a: 0.95, swirl: 4 });
-  else if (el === 'sand') for (let i = 0; i < n(18); i++) emit(p, _v.set(rv() * 6, 1 + Math.random() * 5, rv() * 6), { c: 0xd8b070, size: 0.7, life: 1.2, grow: 1.8, drag: 2, a: 0.4, swirl: 7 });
-  else if (el === 'bolt') {
-    for (let y = 0; y < n(16); y++) emit(_p.set(p.x + rv() * 0.5, p.y + y * 1.2, p.z + rv() * 0.5), _v.set(rv(), rv(), rv()), { c: y % 3 ? 0xffe95a : 0xffffff, size: 0.6, life: 0.2, add: 1, a: 1 });
-    spark(p, n(10), 9, null, 0xfff2a0);
+    up(14, [0xe8faff, 0x8fd8ff, 0xc6f0ff], 0.2 + k * 0.14, 4.5, 7, { k: K.shard, g: 14, drag: 0.3 });
+    if (big) up(3, 0xd8eef8, 1.4, 2.4, 1.4, { k: K.smoke, grow: 2, a: 0.45 });
+    pillar(4.5, 0x9fe4ff, 0.7);
+  } else if (el === 'thorn') {
+    up(16, [0xff3f6a, 0xc01f44, 0xff8aa6], 0.26, 3.6, 5.5, { k: K.shard, g: 4, drag: 1.6, life: 1.7, swirl: 5 });
+    // 땅에서 솟는 가시 줄기
+    for (let i = 0; i < (big ? 5 : 0); i++) streak(p, _p.set(p.x + rv() * 1.6 * k, p.y + 1.5 + Math.random() * 3.4 * k, p.z + rv() * 1.6 * k).clone(), 0.34, i % 2 ? 0x2f7a3c : 0xa8234a, 0.6);
+  } else if (el === 'sand') {
+    up(8, [0xd8b070, 0xb98f55], 1.5, 4.5, 2.6, { k: K.smoke, grow: 1.9, drag: 1.8, a: 0.5, swirl: 5 });
+    up(12, [0xffdf9a, 0xe0b060], 0.05, 7, 5, { k: K.streak, drag: 1.4, life: 0.8, swirl: 7 });
+    pillar(5, 0xe0b060, 0.8, 1.5);
+  } else if (el === 'bolt') {
+    if (big) {
+      _p.set(p.x + rv() * 3, p.y + 34, p.z + rv() * 3);
+      streak(_p, p, 0.75, 0xffe95a, 0.24, 1);
+      streak(_p, p, 0.3, 0xffffff, 0.16, 1);
+      star(p, 1.2 + k * 0.8, 0xffe95a);
+    } else streak(p, _p.set(p.x + rv() * 2, p.y + Math.random() * 1.6, p.z + rv() * 2), 0.22, 0xffe95a, 0.16, 1);
+    spark(p, n(9), 9, null, 0xfff2a0);
+  } else if (el === 'string') {
+    for (let i = 0; i < (big ? 6 : 1); i++) {
+      _v.set(rv(), Math.random() * 0.9, rv()).normalize().multiplyScalar(2 + 4 * k);
+      streak(_p.copy(p).sub(_v).clone(), V().copy(p).add(_v), 0.07, i % 2 ? 0xffc0d2 : 0xff5f8a, 0.4);
+    }
+    if (big) star(p, 0.7 + k * 0.5, 0xff5f8a);
+    up(9, [0xff8fb0, 0xff5f8a], 0.05, 5, 4, { k: K.streak, life: 0.6 });
   } else {
-    const c = { string: 0xff5f8a, star: 0xb08aff, void: 0x9a3aff }[el] || 0xffffff;
-    burst(p, n(20), { c, sp: 6, size: 0.24, life: 0.9, drag: 2.4, add: 1 });
-    if (el === 'void') smokeUp(p, n(6), 0x1a0a24, 1.2);
+    const v = el === 'void',
+      c = v ? 0x9a3aff : 0xb08aff;
+    up(9, [c, v ? 0x5a1ab0 : 0xe6dcff], 0.06, 6, 5, { k: K.streak, life: 0.8, swirl: 5 });
+    if (v) {
+      up(6, 0x8a2cff, 0.6 + k * 0.5, 2.4, 4, { k: K.flame, life: 0.8, grow: 0.5, swirl: 2 });
+      if (big) up(4, 0x1a0a24, 1.7, 2.2, 1.8, { k: K.smoke, grow: 1.9, a: 0.6 });
+    } else {
+      up(8, [0xffffff, 0xcbb6ff], 0.24, 3.6, 4.5, { k: K.shard, g: -2, drag: 1.6, life: 1.3, swirl: 4 });
+      if (big) star(p, 0.9 + k * 0.6, c);
+    }
+    pillar(6, c, 0.6);
   }
 }
 
@@ -66,6 +104,7 @@ export function elFx(el, p, k = 1) {
 const STAND = {
   brute: { p: [0.1, 0], s: [0.2, 0], c: [0.16, 0], h: [-0.3, 0], L: [0.02, 0.5, -0.55], R: [0.02, 0.5, -0.55], l: [-0.32, 0.2, 0.5], r: [-0.22, 0.2, 0.42] },
   lean: { p: [0.04, 0.1], s: [0.14, 0], c: [0.1, 0.08], h: [-0.1, -0.12], L: [-0.25, 0.2, -0.75], R: [-0.1, 0.28, -0.5], l: [-0.26, 0.1, 0.34], r: [0.04, 0.12, 0.2] },
+  stoop: { p: [0.1, 0.08], s: [0.28, 0], c: [0.22, 0.06], h: [-0.32, -0.1], L: [-0.55, 0.22, -1.0], R: [-0.3, 0.3, -0.6], l: [-0.36, 0.1, 0.5], r: [-0.06, 0.12, 0.36] },
   royal: { p: [-0.02, 0], s: [-0.04, 0], c: [-0.06, 0], h: [0.08, 0], L: [-0.15, 0.38, -0.5], R: [-0.3, 0.34, -0.85], l: [-0.1, 0.07, 0.14], r: [0.06, 0.07, 0.12] },
 };
 const ACT = {
@@ -86,7 +125,7 @@ const ACT = {
     { p: [0.24, 0.45], s: [0.35, 0.4], c: [0.25, 0.4], h: [-0.3, -0.6], L: [0.4, 0.4, -0.7], R: [-1.25, 0.02, -0.12], l: [-0.95, 0.16, 0.95], r: [0.4, 0.16, 0.3] },
   ],
   point: [
-    { p: [0, -0.3], s: [0, -0.2], c: [0, -0.2], h: [0, 0.6], L: [-0.5, 0.4, -1.8], R: [-1.1, 0.5, -1.9], l: [-0.35, 0.15, 0.5], r: [0.15, 0.15, 0.4] },
+    { p: [0, -0.3], s: [0, -0.2], c: [0, -0.2], h: [0, 0.6], L: [-0.5, 0.4, -1.8], R: [-1.0, 1.15, -1.3], l: [-0.35, 0.15, 0.5], r: [0.15, 0.15, 0.4] },
     { p: [0.08, 0.1], s: [0.1, 0.1], c: [0.05, 0.05], h: [-0.1, -0.15], L: [-1.5, 0.2, -0.3], R: [-1.55, 0.04, -0.05], l: [-0.5, 0.16, 0.65], r: [0.2, 0.16, 0.35] },
   ],
   gather: [
@@ -99,15 +138,15 @@ const ACT = {
   ],
   jump: [
     { p: [0.1, 0], s: [0.1, 0], c: [-0.2, 0], h: [-0.1, 0], L: [-2.5, 0.35, -0.9], R: [-2.5, 0.35, -0.9], l: [-1.2, 0.2, 1.8], r: [-0.4, 0.2, 1.5] },
-    { p: [0.45, 0], s: [0.45, 0], c: [0.3, 0], h: [-0.5, 0], L: [-0.8, 0.35, -0.2], R: [-0.8, 0.35, -0.2], l: [-1.45, 0.3, 1.9], r: [-0.9, 0.3, 1.8] },
+    { p: [0.45, 0], s: [0.45, 0], c: [0.3, 0], h: [-0.5, 0], L: [-0.8, 0.35, -0.2], R: [-0.85, 0.5, -0.75], l: [-1.45, 0.3, 1.9], r: [-0.9, 0.3, 1.8] },
   ],
   roar: [
-    { p: [0.15, 0], s: [0.3, 0], c: [0.3, 0], h: [0.25, 0], L: [-0.7, 0.2, -1.8], R: [-0.7, 0.2, -1.8], l: [-0.6, 0.22, 0.9], r: [-0.4, 0.22, 0.8] },
-    { p: [-0.12, 0], s: [-0.3, 0], c: [-0.35, 0], h: [-0.55, 0], L: [-0.25, 1.2, -0.65], R: [-0.25, 1.2, -0.65], l: [-0.35, 0.28, 0.5], r: [-0.2, 0.28, 0.45] },
+    { p: [0.15, 0], s: [0.3, 0], c: [0.3, 0], h: [0.25, 0], L: [-0.7, 0.2, -1.8], R: [-0.6, 0.6, -1.45], l: [-0.6, 0.22, 0.9], r: [-0.4, 0.22, 0.8] },
+    { p: [-0.06, 0], s: [-0.12, 0], c: [-0.2, 0], h: [0.02, 0], L: [-0.25, 1.2, -0.65], R: [-0.25, 1.2, -0.65], l: [-0.35, 0.28, 0.5], r: [-0.2, 0.28, 0.45] },
   ],
   kneel: [
-    { p: [0.35, 0], s: [0.4, 0], c: [0.3, 0], h: [0.4, 0.1], L: [-0.45, 0.25, -0.5], R: [-0.9, 0.15, -0.35], l: [-1.5, 0.15, 1.75], r: [0.12, 0.12, 1.75] },
-    { p: [0.35, 0], s: [0.4, 0], c: [0.3, 0], h: [0.4, 0.1], L: [-0.45, 0.25, -0.5], R: [-0.9, 0.15, -0.35], l: [-1.5, 0.15, 1.75], r: [0.12, 0.12, 1.75] },
+    { p: [0.35, 0], s: [0.4, 0], c: [0.3, 0], h: [0.4, 0.1], L: [-0.45, 0.25, -0.5], R: [-0.9, 0.15, -0.35], l: [-1.85, 0.2, 1.6], r: [-0.3, 0.16, 1.7] },
+    { p: [0.35, 0], s: [0.4, 0], c: [0.3, 0], h: [0.4, 0.1], L: [-0.45, 0.25, -0.5], R: [-0.9, 0.15, -0.35], l: [-1.85, 0.2, 1.6], r: [-0.3, 0.16, 1.7] },
   ],
 };
 const KEYS = Object.keys(STAND.brute),
@@ -126,7 +165,8 @@ export async function bossRig(k) {
   root.scale.setScalar(q.tall / 1.82); // 뼈대의 선 키 1.82m
   root.visible = false;
   scene.add(root);
-  root.traverse((o) => /^spin/.test(o.name) && spin.push([o, o.quaternion.clone()])); // spin* 뼈: 늘 도는 장식(고리, 톱니)
+  const heart = root.getObjectByName('heart'); // 네크로스: 갈비뼈 안에서 뛰는 심장
+  root.traverse((o) => /^spin[A-Z]/.test(o.name) && spin.push([o, o.quaternion.clone()])); // spin* 뼈: 늘 도는 장식(고리, 톱니)
   let ph = 0,
     off = 0,
     clock = 0,
@@ -155,7 +195,8 @@ export async function bossRig(k) {
       T.l[2] = lerp(T.l[2], 0.22 + Math.max(0, c) * 0.95 * g, g);
       T.r[2] = lerp(T.r[2], 0.22 + Math.max(0, -c) * 0.95 * g, g);
       T.L[0] += s * 0.4 * g;
-      T.R[0] -= s * 0.4 * g;
+      T.R[0] -= (s * 0.22 + 0.12) * g; // 무기를 든 팔은 덜 흔들고 조금 벌려 다리에 걸리지 않게 한다
+      T.R[1] += 0.16 * g;
       T.p[1] += s * 0.1 * g;
       T.c[1] -= s * 0.16 * g;
       T.s[0] += br * 0.025 + g * 0.05;
@@ -193,7 +234,7 @@ export async function bossRig(k) {
         J['hip' + X].rotation.set(l[0], e * 0.08, e * l[1]);
         J['kn' + X].rotation.set(Math.max(0.03, l[2]), 0, 0);
         J['an' + X].rotation.set(clamp(-(l[0] + l[2] + cur.p[0]), -0.8, 0.7), 0, -e * l[1] * 0.7);
-        for (let i = 0; i < 8; i++) b.fingers[X][i].rotation.z = (X === 'L' ? -1 : 1) * (act === 'raise' || act === 'gather' ? 0.35 : 0.85);
+        for (let i = 0; i < 8; i++) b.fingers[X][i].rotation.z = (X === 'L' ? -1 : 1) * (X === 'L' && /raise|gather|point/.test(act) ? 0.35 : 0.85);
       }
       // 옷자락: 걸음과 움직임에 끌린다
       b.tails.forEach((t, i) => {
@@ -201,13 +242,14 @@ export async function bossRig(k) {
           kn = t.side === 0 ? Math.min(0, T.l[0], T.r[0]) * 0.2 : t.side === 2 ? Math.min(0, cur.l[0], cur.r[0]) * 0.8 : 0;
         t.g.rotation.set(w + kn + (t.side === 2 ? 0 : g * 0.25) - cur.p[0] * 0.6, 0, t.side === 0 || t.side === 2 ? w * 0.5 : t.side * 0.08);
       });
+      heart?.scale.setScalar(1 + 0.13 * Math.max(0, sin(clock * (m.hurt > 0.6 ? 11 : 7))) ** 4);
       for (const [o, r0] of spin) o.quaternion.copy(r0).multiply(_q.setFromAxisAngle(_z.set(0, 0, 1), clock * (/B/.test(o.name) ? -0.9 : 0.55)));
       root.position.copy(m.p);
       root.rotation.set(0, m.yaw, 0);
       root.updateMatrixWorld(true);
       // 가장 낮은 발이 땅에 닿게 한다
       let lo = 1e9;
-      for (const X of ['L', 'R']) lo = Math.min(lo, J['an' + X].localToWorld(_a.set(0, -FOOT, -0.06)).y, J['to' + X].localToWorld(_a.set(0, -0.035, 0.06)).y);
+      for (const X of ['L', 'R']) lo = Math.min(lo, J['an' + X].localToWorld(_a.set(0, -FOOT, -0.06)).y, J['to' + X].localToWorld(_a.set(0, -0.035, 0.06)).y, J['kn' + X].localToWorld(_a.set(0, 0, 0.07)).y); // 무릎 꿇을 때는 무릎
       off = m.p.y - lo;
       root.position.y += off + fly * (1 + br * 0.12) * (m.down > 0 ? 0.1 : 1);
       root.updateMatrixWorld(true);

@@ -15,6 +15,8 @@ import { cast } from './rays.js';
 
 export const TAG = { on: false, zone: 0, it: 0, t: 0, out: new Set(), head: 0, over: 0, lost: 0, wait: false, bots: [], eye: null, eyeT: 0, near: false, fp: false };
 export const LIMIT_T = 180;
+const REACH = 4.2, // 손이 닿는 거리. 스윙 속도에서는 2.4m 가 스쳐 지나갔다
+  LUNGE = 17; // 이 안에서 도망자를 보고 있으면 술래가 줄을 당기듯 덮친다
 const HEAD = 5,
   nameOf = (id) => (id === net.id ? '나' : net.players.get(id)?.name || '플레이어');
 let wall = null;
@@ -261,17 +263,17 @@ function botStep(b, dt) {
   }
   const A = cross(b.from),
     B = cross(b.to),
-    max = it ? 17.5 : 16;
+    max = it ? 20 : 14.5;
   b.sp += ((d < 60 ? max : max * 0.8) - b.sp) * Math.min(1, dt * 1.2);
   b.u = Math.min(1, b.u + (b.sp * dt) / PITCH);
   const old = b.p.clone(),
     arc = b.sw ? 13 - 7 * sin(b.u * PI) : 0;
   _t.lerpVectors(A, B, b.u);
-  _t.y = HH + arc;
+  // 옥상으로 피한 사람도 따라 올라간다. 봇은 길 위로만 다녀서 그냥 두면 옥상이 안전지대가 된다
+  _t.y = HH + arc + (it && goal && d < 80 ? Math.max(0, goal.y - 12) : 0);
   // 술래는 가까우면 직접 덮친다
-  if (it && goal && d < 13 && cast(b.p, _u.copy(goal).sub(b.p).normalize(), d) >= d - 0.5) {
-    b.p.addScaledVector(_u, Math.min(d, 19 * dt));
-    b.chase = true;
+  if (it && goal && d < LUNGE && cast(b.p, _u.copy(goal).sub(b.p).normalize(), d) >= d - 0.5) {
+    b.p.addScaledVector(_u, Math.min(d, 25 * dt));
   } else {
     const l = _t.distanceTo(b.p),
       k = Math.min(1, (Math.max(b.sp * 1.7, 8) * dt) / (l || 1));
@@ -292,12 +294,32 @@ const feed = (b) => gotState(b.id, { n: b.n, c: b.c, p: r2(b.p), v: r2(b.v), y: 
 
 const WAIT = '술래잡기: 다른 참가자를 기다리는 중입니다';
 // 잡았는지는 술래의 화면에서 정한다. 닿은 것이 보이면 잡히므로 지연 때문에 억울한 일이 없다
+function lunge(dt) {
+  if (TAG.it !== net.id || TAG.head > 0 || TAG.over) return;
+  const [d, q] = nearest(true);
+  if (!(d < LUNGE)) return;
+  _u.copy(q).sub(S.p).divideScalar(d || 1);
+  if (_u.dot(look()) < 0.6 || cast(S.p, _u, d) < d - 0.8) return;
+  S.v.lerp(_u.multiplyScalar(Math.max(24, Math.min(S.v.length(), 34))), 1 - Math.exp(-5 * dt));
+}
+const look = () => _t.set(sin(cam.yaw) * Math.cos(cam.pitch), sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+// 가장 가까운 상대: 술래에게는 도망자, 도망자에게는 술래
+function nearest(it) {
+  let d = 1e9,
+    q = null;
+  for (const i of ids()) {
+    if (i === net.id || (it ? TAG.out.has(i) : i !== TAG.it)) continue;
+    const l = pos(i)?.distanceTo(own);
+    if (l < d) (d = l), (q = pos(i));
+  }
+  return [d, q];
+}
 const told = new Set();
 let touchT = 0;
 function touch(dt) {
   if (TAG.it !== net.id || TAG.head > 0 || (touchT -= dt) > 0) return;
   for (const i of ids())
-    if (i !== TAG.it && !TAG.out.has(i) && pos(i)?.distanceTo(pos(net.id)) < 2.4) {
+    if (i !== TAG.it && !TAG.out.has(i) && pos(i)?.distanceTo(own) < REACH) {
       G.tell({ t: 'tc', i });
       touchT = 0.15;
     }
@@ -305,7 +327,7 @@ function touch(dt) {
 // 방장: 말이 되는 거리일 때만 받아들인다
 export function claim(id, i) {
   if (!TAG.on || TAG.it !== id || TAG.head > 0 || TAG.over || i === id || !ids().includes(i) || TAG.out.has(i)) return;
-  if (pos(i)?.distanceTo(pos(id)) < 14) told.add(i);
+  if (pos(i)?.distanceTo(pos(id)) < REACH + 12) told.add(i);
 }
 let sendT = 0,
   feedT = 0;
@@ -345,6 +367,7 @@ export function updateTag(dt) {
   }
   TAG.hit = Math.max(0, (TAG.hit || 0) - dt);
   if (TAG.it === net.id && TAG.head > 0) S.v.x = S.v.z = 0;
+  lunge(dt);
   if (!net.up) {
     if (ids().length < 2) {
       TAG.wait = true;
@@ -373,7 +396,7 @@ export function updateTag(dt) {
       let ch = false;
       if (TAG.head <= 0)
         for (const i of ids())
-          if (i !== TAG.it && !TAG.out.has(i) && (told.has(i) || (!far && pos(i)?.distanceTo(p) < 2.4))) {
+          if (i !== TAG.it && !TAG.out.has(i) && (told.has(i) || (!far && pos(i)?.distanceTo(p) < REACH))) {
             TAG.out.add(i);
             caught(i);
             ch = true;
@@ -400,7 +423,8 @@ export function updateTag(dt) {
   spectate(dt);
   const s = Math.max(0, Math.ceil(TAG.t)),
     left = ids().filter((i) => i !== TAG.it && !TAG.out.has(i)).length,
-    t = `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}  ${ZONES[TAG.zone].ko}\n${TAG.it === net.id ? '내가 술래' : '술래 ' + nameOf(TAG.it)}   남은 도망자 ${left}명${TAG.head > 0 ? `\n${Math.ceil(TAG.head)}초 뒤 추격 시작` : ''}`;
+    [d] = S.bound ? [1e9] : nearest(TAG.it === net.id),
+    t = `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}  ${ZONES[TAG.zone].ko}\n${TAG.it === net.id ? '내가 술래' : '술래 ' + nameOf(TAG.it)}   남은 도망자 ${left}명${d < 1e4 ? `\n${TAG.it === net.id ? '가까운 도망자' : '술래와의 거리'} ${d | 0}m` : ''}${TAG.head > 0 ? `\n${Math.ceil(TAG.head)}초 뒤 추격 시작` : ''}`;
   if ($('tag').textContent !== t) $('tag').textContent = t;
 }
 export const tagColor = (id) => (!TAG.on ? null : id === TAG.it ? '#ff4a3a' : TAG.out.has(id) ? '#8a8490' : '#7fe9ff');

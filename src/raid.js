@@ -10,20 +10,22 @@ import { alarm, law, levelUp, resetEvents } from './events.js';
 import { alive, clearFoes, foes, spawnFoe } from './foes.js';
 import { busy, hurt, number } from './combat.js';
 import { forBoss, loot } from './craft.js';
-import { dust, emit, fire, flash, ring, rv, smokeUp } from './fx.js';
+import { K, bend, dust, emit, fire, flash, line, mark, ring, rv, slash, smokeUp, star, surface } from './fx.js';
 import { glass, shock } from './impact.js';
 import { gain, me, save } from './stats.js';
 import { net } from './net.js';
+import { clearCars } from './cars.js';
 import { noise, tone } from './audio.js';
 import { releaseAll } from './moves.js';
 import { lettering } from './letters.js';
 
 export const EVID = 999999; // 빌런이 부른 부하의 사건 번호
+export const LIVES = 3; // 참가자 모두 합쳐서 이만큼 쓰러지면 실패
 const MAXN = 5,
   LOBBY = 120,
   INTRO = 6.2,
   FALL = 2.9; // 등장 연출에서 땅에 닿는 순간
-export const RAID = { st: 'off', k: 0, lv: 1, by: 0, who: new Set(), z: 0, p: V(), t: 0, wreck: 0, ok: false };
+export const RAID = { st: 'off', k: 0, lv: 1, by: 0, who: new Set(), z: 0, p: V(), t: 0, wreck: 0, falls: 0, ok: false };
 export const B = { big: true, fi: -1, r: { type: 3 }, st: 'off', p: V(), v: V(), tp: V(), yaw: 0, ty: 0, hp: 0, max: 1, rad: 2, tall: 6, ph: 1, down: 0, poise: 0, cool: 0, tgt: null, tgtT: 0, seq: 0, turn: 0 };
 export const mine = () => RAID.who.has(net.id);
 const nameOf = (i) => (i === net.id ? '나' : net.players.get(i)?.name || '참가자');
@@ -45,7 +47,7 @@ export function request(id, w, k) {
     const p = body(id)?.p;
     if (!p) return;
     const b = BASES.reduce((a, q) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? q : a));
-    Object.assign(RAID, { st: 'lobby', k, by: id, who: new Set([id]), z: b.zone, t: 0, wreck: 0, lv: raidLv(k) });
+    Object.assign(RAID, { st: 'lobby', k, by: id, who: new Set([id]), z: b.zone, t: 0, wreck: 0, falls: 0, lv: raidLv(k) });
     RAID.p.copy(plaza(b));
     if (w === 'now' || !net.live) return begin();
     share();
@@ -79,22 +81,26 @@ function begin() {
   RAID.lv = raidLv(RAID.k);
   RAID.t = 0;
   RAID.st = 'intro';
+  RAID.falls = 0;
+  fellAt.clear();
   B.seq = 0;
   enter();
   share();
 }
-const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), ok: +RAID.ok, hp: Math.ceil(B.hp), max: B.max });
+const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), f: RAID.falls, ok: +RAID.ok, hp: Math.ceil(B.hp), max: B.max });
 const share = () => G.tellAll?.(pack());
 export const raidHi = () => (RAID.st === 'off' ? null : pack());
 const num = (x, m = 1e9) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= m,
   int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
 export function gotRaid(m) {
   if (!['off', 'lobby', 'intro', 'fight', 'end'].includes(m?.st) || !int(m.k, 0, BOSS.length - 1) || !int(m.lv, 1, 99) || !int(m.by, 0, 4) || !int(m.z, 0, ZONES.length - 1)) return;
-  if (!Array.isArray(m.who) || !Array.isArray(m.p) || m.p.length !== 2 || !m.p.every((x) => num(x, 1e4)) || !num(m.t2, 1e5) || !num(m.wreck, 200)) return;
+  if (!Array.isArray(m.who) || !Array.isArray(m.p) || m.p.length !== 2 || !m.p.every((x) => num(x, 1e4)) || !num(m.t2, 1e5) || !num(m.wreck, 200) || !int(m.f, 0, LIVES)) return;
   const was = RAID.st,
     old = RAID.who;
   if (m.st === 'off') return was !== 'off' && clearRaid();
   Object.assign(RAID, { k: m.k, lv: m.lv, by: m.by, who: new Set(m.who.slice(0, MAXN).filter((i) => int(i, 0, 4))), z: m.z, t: Math.max(0, m.t2), wreck: m.wreck });
+  if (m.f > RAID.falls && was === 'fight' && m.st === 'fight') fellMsg(m.f, m.fi);
+  RAID.falls = was === 'fight' && m.st === 'fight' ? Math.max(RAID.falls, m.f) : m.f;
   RAID.p.set(m.p[0], 0, m.p[1]);
   RAID.st = m.st;
   if (num(m.hp) && num(m.max) && m.max > 0) Object.assign(B, { hp: Math.max(0, m.hp), max: m.max });
@@ -131,13 +137,14 @@ function enter() {
   const q = BOSS[RAID.k];
   need(RAID.k);
   acts.length = burns.length = 0;
-  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false });
+  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false, gate: false, roar: false });
   B.p.copy(RAID.p);
   B.tp.copy(B.p);
   B.v.set(0, 0, 0);
   if (!net.up) B.hp = B.max = maxHp();
   B.poise = B.max * 0.2;
   G.doomC = q.c;
+  clearCars(B.p, 62);
   B.in = false;
 }
 // 참가자는 교차로 네 갈래 길에 모인다. 싸움 도중에 참가한 사람도 이때 옮겨진다
@@ -152,6 +159,7 @@ function join() {
   Object.assign(S, { ground: true, down: 0, gasp: 0, sink: 0, atk: null, cast: null, tug: 0, hookT: 0, swing: false, fight: true, hp: S.hpMax });
   S.hook.on = false;
   S.yaw = cam.yaw = a + PI;
+  B.side = a;
   cam.pitch = 0.1;
   G.dark = 1;
   G.closePanel?.();
@@ -187,6 +195,11 @@ function intro(dt) {
     for (let i = 0; i < 8; i++) elFx(q.el, _a.set(p.x + sin(i * 0.785) * 4, 0.4, p.z + cos(i * 0.785) * 4), 1.5);
     for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) smash(_a.set(p.x + i * 6, 0, p.z + j * 6), 12, 2);
     flash(_a.copy(p).setY(3), q.c, 6);
+    star(_a, 5, q.c, 0.3);
+    surface(K.column, p, { size: 2.6, x: V(0, 26, 0), c: q.c, life: 1.5 });
+    surface(K.field, p, { size: 15, c: q.c, life: 4.5, ex: 0.3 });
+    mark(p, 9, q.c, UP, 9);
+    bend(_a, 30, 1.6, 0.9);
     noise(2.4, 110, 1);
     G.shake = 1.5;
     const d = S.p.distanceTo(p);
@@ -198,6 +211,12 @@ function intro(dt) {
   if (q.way === 'rise' && t >= FALL - 0.35) {
     B.p.y = lerp(-q.tall - 1, 0, clamp((t - FALL + 0.35) / 0.7, 0, 1) ** 0.6);
     if (t < FALL + 0.5) elFx(q.el, _a.copy(p).setY(0.4), 1.2);
+  }
+  if (q.way === 'portal' && t > 1.1 && !B.gate) {
+    B.gate = true;
+    surface(K.field, p, { size: 8, c: q.c, life: 3, ex: 2.4 });
+    surface(K.shell, _a.copy(p).setY(q.tall * 0.55), { size: q.tall * 0.75, c: q.c, life: 2.2 });
+    surface(K.column, p, { size: 3, x: V(0, 40, 0), c: q.c, life: 2.4 });
   }
   if (q.way === 'portal' && t > 1.2 && t < FALL + 0.4)
     for (let i = 0; i < 6; i++) {
@@ -211,6 +230,7 @@ function intro(dt) {
       noise(1.6, 240, 0.9);
       tone(95, 48, 1.5, 'sawtooth', 0.16);
       ring(_c.copy(p).setY(q.tall * 0.8), UP, 30, 1, q.c);
+      bend(_c, 26, 1.2, 0.8);
       G.shake = Math.max(G.shake, 0.9);
     }, 420);
   }
@@ -222,6 +242,27 @@ function intro(dt) {
     cam.yaw += wrap(y - cam.yaw) * k;
     cam.pitch = lerp(cam.pitch, t < FALL ? -0.32 : -0.06, k);
   }
+}
+// 등장 장면: 빌런 앞 낮은 자리에서 올려다본다
+function cine(c, dt) {
+  const q = BOSS[RAID.k],
+    t = RAID.t,
+    u = clamp((t - CINE[0]) / (CINE[1] - CINE[0]), 0, 1),
+    a = B.side + (u - 0.45) * 0.55,
+    d = q.tall * (2.2 - 0.3 * u),
+    y = q.tall * (t < FALL ? 0.42 : 0.6);
+  B.look = damp(B.look, t < FALL && q.way === 'fall' ? clamp(B.p.y * 0.85, y, 60) : y, 14, dt);
+  c.position.set(RAID.p.x + sin(a) * d, 0.7 + u * q.tall * 0.24, RAID.p.z + cos(a) * d);
+  if (t > FALL) flash(_a.set(RAID.p.x + sin(a + 0.5) * d * 0.55, q.tall * 0.95, RAID.p.z + cos(a + 0.5) * d * 0.55), 0xfff0e0, 2.2);
+  c.lookAt(RAID.p.x, B.look, RAID.p.z);
+  c.fov = 48;
+}
+const CINE = [1.2, 5.6];
+function setCine(on) {
+  if (!!G.cine === on) return;
+  G.cine = on ? cine : null;
+  B.look = 12;
+  document.body.classList.toggle('cine', on);
 }
 function banner(on) {
   const q = BOSS[RAID.k],
@@ -238,7 +279,7 @@ function fight() {
   RAID.st = 'fight';
   B.st = 'on';
   B.p.y = 0;
-  B.roar = false;
+  B.roar = B.gate = false;
   banner(false);
   if (!net.up) share();
 }
@@ -258,16 +299,16 @@ export function initRaid() {
         polygonOffset: true,
         polygonOffsetFactor: -6,
         polygonOffsetUnits: -6,
-        uniforms: { k: { value: 0 }, u: { value: 0 }, c: { value: new THREE.Color() }, arc: { value: 1 }, t: { value: 0 } },
+        uniforms: { k: { value: 0 }, u: { value: 0 }, c: { value: new THREE.Color() }, arc: { value: 1 }, t: { value: 0 }, w: { value: 1 } },
         vertexShader: 'varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         // k 0 원, 1 직선(위에서 아래로 차오름), 2 부채꼴
-        fragmentShader: `varying vec2 q;uniform float k,u,arc,t;uniform vec3 c;
-void main(){float a,e,f;
-if(k<.5||k>1.5){float r=length(q);if(r>1.)discard;float s=1.;
-if(k>1.5){float w=abs(atan(q.x,-q.y));if(w>arc)discard;s=smoothstep(0.,.05,arc-w);}
-e=smoothstep(.93,.97,r)+(k>1.5?1.-smoothstep(0.,.03,(arc-abs(atan(q.x,-q.y)))*r):0.);f=step(r,u)*(.35+.65*smoothstep(u-.35,u,r));a=.1+.08*step(.5,fract(r*5.-t*1.5));}
-else{e=smoothstep(.9,.95,abs(q.x))+smoothstep(.985,.995,abs(q.y));float y=q.y*-.5+.5;f=step(y,u);a=.12+.1*step(.5,fract(y*9.-t*2.));}
-a+=clamp(e,0.,1.)*.75+f*.34;gl_FragColor=vec4(mix(c,vec3(1.,.16,.08),.45)*(1.+u*.7),min(a,.92));}`,
+        fragmentShader: `varying vec2 q;uniform float k,u,arc,t,w;uniform vec3 c;
+void main(){float a,e,f,l,px=min(.12,.055/w);
+if(k<.5||k>1.5){float r=length(q);if(r>1.)discard;
+if(k>1.5&&abs(atan(q.x,-q.y))>arc)discard;
+e=smoothstep(1.-px*2.5,1.-px,r)+(k>1.5?1.-smoothstep(px,px*2.5,(arc-abs(atan(q.x,-q.y)))*r):0.);f=step(r,u)*smoothstep(u-.3,u,r);l=1.-smoothstep(px*.5,px*1.6,abs(r-u));a=.05+.2*r*r*r;}
+else{e=smoothstep(1.-px*2.5,1.-px,abs(q.x));float y=q.y*-.5+.5;f=step(y,u)*smoothstep(u-.22,u,y);l=1.-smoothstep(.002,.008,abs(y-u));float g=abs(fract(y*7.-t*1.4+abs(q.x)*.35)-.5);a=.05+.16*q.x*q.x+.12*smoothstep(.1,.02,g)*(1.-abs(q.x));}
+if(u>1.){a=0.;f=0.;l=0.;}e=clamp(e,0.,1.);a+=e*.9+f*.3+l*.6;vec3 o=mix(vec3(1.,.07,.02),mix(vec3(1.,.3,.12),c,.35),max(e,l));gl_FragColor=vec4(o*(.8+min(u,1.)*.7+l*.6),min(a,.92));}`,
       }),
     );
     m.visible = false;
@@ -288,7 +329,8 @@ function tele(kind, x, y, z, yaw, r, len, u, c) {
   const q = m.material.uniforms;
   m.visible = true;
   q.k.value = kind;
-  q.u.value = clamp(u, 0, 1);
+  q.u.value = clamp(u, 0, 2);
+  q.w.value = r;
   q.c.value.setHex(c);
   q.t.value = G.clock;
   if (kind === 1) {
@@ -307,7 +349,8 @@ const acts = [],
   _a = V(),
   _b = V(),
   _c = V();
-const scale = () => 1 + (RAID.lv - 1) * 0.05;
+// 기회 세 번을 나눠 쓰므로 사람이 많을수록 한 대가 조금 가볍다
+const scale = () => (1 + (RAID.lv - 1) * 0.05) * 0.6 * (1 - 0.06 * (RAID.who.size - 1));
 const feet = () => S.p.y - HH;
 // 내 몸이 맞았는지. 바닥 공격은 뛰어올라 피할 수 있다
 function hitMe(d, from, test, tallOk = 2.4) {
@@ -334,7 +377,12 @@ function pound(p, r, pow = 1) {
 }
 function blow(p, r, d) {
   elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 0.6 + r * 0.14);
-  ring(_b.copy(p).setY(p.y + 0.12), UP, r, 0.45, col());
+  ring(_b.copy(p).setY(p.y + 0.12), UP, r * 1.15, 0.5, col());
+  mark(p, r * 0.75, col(), UP, 5);
+  if (r > 4.5) {
+    star(_b.setY(p.y + 1), r * 0.45, col(), 0.2);
+    bend(_b, r * 2, 0.8);
+  }
   pound(p, r, 0.35 + r * 0.09);
   smash(p, r, r > 5 ? 2 : 1);
   if (d.d) hitMe(d.d, p, (x, z) => Math.hypot(x - p.x, z - p.z) < r);
@@ -354,9 +402,10 @@ function step(a, dt) {
         const u = clamp((a.t - (d.w * 0.86 + i * d.sp)) / 0.6, 0, 1);
         chunk(i, _a.lerpVectors(_b.copy(a.from).setY(B.tall), p, u).setY(lerp(B.tall, p.y + 0.5, u) + sin(u * PI) * 6), 0.7 + d.r * 0.14);
       }
-      if (d.k === 'rain' && a.t > h - 0.28 && a.t < h) {
-        const u = (h - a.t) / 0.28;
-        for (let j = 0; j < 3; j++) emit(_a.set(p.x, p.y + u * 26 + j * 0.7, p.z), _b.set(0, -20, 0), { c: j ? c : 0xffffff, size: 0.8, life: 0.3, add: 1, a: 1 });
+      if (d.k === 'rain' && a.t > h - 0.26 && a.t < h) {
+        const u = (h - a.t) / 0.26;
+        line(_a.set(p.x, p.y + u * 34 + 9, p.z), _b.set(p.x, p.y + u * 34, p.z), 0.5, c, 0.06);
+        line(_a, _b, 0.18, 0xffffff, 0.06);
       }
       if (at(d.k === 'throw' ? h + 0.35 : h)) blow(p, d.r, d);
     });
@@ -365,8 +414,11 @@ function step(a, dt) {
   if (d.k === 'pool') {
     pts.forEach((p, i) => {
       const h = d.w + i * d.sp;
-      tele(0, p.x, p.y + gy, p.z, 0, d.r, 0, a.t < h ? a.t / h : 0.98, c);
-      if (at(h)) elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 1);
+      tele(0, p.x, p.y + gy, p.z, 0, d.r, 0, a.t < h ? a.t / h : 2, c); // 터진 뒤에는 테두리만 남긴다
+      if (at(h)) {
+        elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 1);
+        surface(K.field, p, { size: d.r, c, life: Math.max(1, d.t - i * d.sp), ex: d.suck ? 2 : 0 });
+      }
       if (a.t > h) {
         if (Math.random() < dt * 9) {
           const w = Math.random() * 6.28,
@@ -386,7 +438,10 @@ function step(a, dt) {
   if (d.k === 'cone') {
     if (a.t < d.w) tele(2, a.from.x, gy, a.from.z, yaw, d.r, d.arc, a.t / d.w, c);
     if (at(d.w)) {
-      const n = 12;
+      _a.set(sin(yaw), 0, cos(yaw));
+      slash(_b.copy(a.from).setY(1.5), _a, { r: d.r, w: d.r * 0.5, arc: d.arc + 0.2, c, life: 0.6, up: 1.2 });
+      slash(_b.setY(2.6), _a, { r: d.r * 0.7, w: d.r * 0.3, arc: -d.arc, c: 0xffffff, a: 0.6, life: 0.45, roll: 0.12, wait: 0.05 });
+      const n = 8;
       for (let i = 0; i < n; i++) {
         const w = yaw + (i / (n - 1) - 0.5) * d.arc,
           r = d.r * (0.5 + 0.45 * ((i * 0.618) % 1));
@@ -403,6 +458,10 @@ function step(a, dt) {
     return a.t > d.w + 0.5;
   }
   if (d.k === 'nova' || d.k === 'pull') {
+    if (!was) {
+      surface(K.field, a.from, { size: d.r, c, life: d.w, ex: d.k === 'pull' ? 2.6 : 0.6, a: 0.7 });
+      surface(K.shell, _b.copy(a.from).setY(B.tall * 0.5), { size: B.tall * 0.62, c, life: d.w, a: 0.6 });
+    }
     if (a.t < d.w) {
       tele(0, a.from.x, gy, a.from.z, 0, d.r, 0, a.t / d.w, c);
       if (d.k === 'pull') {
@@ -420,8 +479,13 @@ function step(a, dt) {
     }
     if (at(d.w)) {
       const r = d.k === 'pull' ? d.r * 0.55 : d.r;
-      for (let i = 0; i < 14; i++) elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(i * 0.449) * r * 0.75, 0.5, a.from.z + cos(i * 0.449) * r * 0.75), 0.6);
+      surface(K.shell, a.from, { size: r, c, life: 0.7 });
+      surface(K.column, a.from, { size: B.rad * 1.3, x: V(0, 22, 0), c, life: 0.9 });
+      mark(a.from, r * 0.9, c, UP, 6);
+      bend(_b.copy(a.from).setY(2), r * 2.4, 1.5, 0.7);
+      for (let i = 0; i < 9; i++) elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(i * 0.698) * r * 0.75, 0.5, a.from.z + cos(i * 0.698) * r * 0.75), 0.6);
       ring(_b.copy(a.from).setY(0.4), UP, r * 1.2, 0.6, c);
+      ring(_b, UP, r * 0.8, 0.5, 0xffffff, 0.08);
       flash(_b.setY(3), c, 3);
       pound(a.from, r, 1.4);
       smash(a.from, r, 3);
@@ -451,8 +515,15 @@ function step(a, dt) {
     if (a.t < d.w) tele(2, a.from.x, gy, a.from.z, yaw, d.len, Math.abs(d.turn) + 0.15, a.t / d.w, c);
     else {
       B.yaw = w;
-      const h = Math.min(d.len, 60);
-      for (let r = B.rad; r < h; r += 1.4) emit(_a.set(a.from.x + sin(w) * r + rv() * 0.2, lerp(B.tall * 0.72, 0.4, Math.min(1, r / (h * 0.55))), a.from.z + cos(w) * r + rv() * 0.2), _b.set(rv(), rv(), rv()), { c: r % 4 < 1.4 ? 0xffffff : c, size: 0.95, life: 0.13, add: 1, a: 1 });
+      // 가슴에서 땅으로 내리꽂혀 바닥을 가르며 나아간다
+      const zap = BOSS[RAID.k].el === 'bolt' ? 1 : 0,
+        near = _a.set(a.from.x + sin(w) * B.rad * 0.6, B.tall * 0.68, a.from.z + cos(w) * B.rad * 0.6),
+        hit = _b.set(a.from.x + sin(w) * d.len * 0.5, 0.5, a.from.z + cos(w) * d.len * 0.5);
+      line(near, hit, d.r * 1.7, c, 0.05, zap);
+      line(near, hit, d.r * 0.6, 0xffffff, 0.05, zap);
+      star(near, 1.3, c, 0.05);
+      line(hit, _c.set(a.from.x + sin(w) * d.len, 0.5, a.from.z + cos(w) * d.len), d.r * 1.7, c, 0.05, zap);
+      line(hit, _c, d.r * 0.6, 0xffffff, 0.05, zap);
       tele(1, a.from.x, gy, a.from.z, w, d.r * 0.6, d.len, 1, c);
       if (((a.t * 9) | 0) !== ((was * 9) | 0)) {
         const r = d.len * (0.45 + Math.random() * 0.5);
@@ -636,6 +707,25 @@ export function kneel() {
   pound(B.p, 5, 0.9);
   alarm('빌런이 무릎을 꿇었습니다. 지금 몰아치세요!', 0xffd76a);
 }
+/* ───── 쓰러짐: 참가자 모두가 기회 세 번을 나눠 쓴다 ───── */
+G.fell = () => {
+  if (RAID.st !== 'fight' || !mine()) return;
+  if (net.up) G.tell({ t: 'bf' });
+  else raidFall(net.id);
+};
+const fellAt = new Map(); // 한 번 쓰러진 사람이 두 번 세어지지 않게
+export function raidFall(id) {
+  if (net.up || RAID.st !== 'fight' || !RAID.who.has(id) || G.clock - (fellAt.get(id) ?? -9) < 3) return;
+  fellAt.set(id, G.clock);
+  RAID.falls++;
+  if (RAID.falls >= LIVES) return win(false);
+  fellMsg(RAID.falls, id);
+  G.tellAll?.({ ...pack(), fi: id });
+}
+const fellMsg = (n, id) => {
+  const who = id === net.id ? '' : (net.players.get(id)?.name || '동료') + ' 님이 ';
+  alarm(`${who}쓰러졌습니다. 남은 기회 ${LIVES - n}번`, 0xff4a3a);
+};
 function win(ok) {
   RAID.ok = ok;
   law[RAID.z] = clamp(law[RAID.z] + (ok ? 22 : -26), 0, 100);
@@ -668,7 +758,7 @@ function finale(ok) {
     setTimeout(() => tone(523, 1046, 0.9, 'triangle', 0.16), 350);
   } else {
     Object.assign(B, { act: 'roar', at: 0, w: 0.5 });
-    alarm('도시를 지키지 못했습니다. 빌런이 어둠 속으로 사라집니다', 0xff4a3a);
+    alarm(`${RAID.falls >= LIVES ? `모두 합쳐 ${LIVES}번 쓰러졌습니다` : '도시를 지키지 못했습니다'}. 레이드 실패`, 0xff4a3a);
     tone(300, 70, 1.4, 'sawtooth', 0.12);
   }
 }
@@ -688,6 +778,11 @@ function ending(dt) {
       _a.copy(B.p).setY(q.tall * 0.4);
       for (let i = 0; i < 160; i++) emit(_b.set(_a.x + rv() * q.rad, Math.random() * q.tall * 0.8, _a.z + rv() * q.rad), _c.set(rv() * 9, 4 + Math.random() * 12, rv() * 9), { c: i % 3 ? q.c : 0xffffff, size: 0.5, life: 2, add: 1, drag: 1, a: 1 });
       flash(_a, q.c, 7);
+      star(_a, 7, q.c, 0.35);
+      surface(K.column, B.p, { size: 3.4, x: V(0, 44, 0), c: q.c, life: 2.2 });
+      surface(K.shell, _a, { size: q.tall * 1.3, c: q.c, life: 1 });
+      mark(B.p, 9, q.c, UP, 9);
+      bend(_a, 34, 1.8, 1);
       pound(B.p, 10, 1.6);
       for (let i = 0; i < 3; i++) ring(_c.copy(B.p).setY(0.4 + i * 2), UP, 18 + i * 9, 1.2, i ? q.c : 0xffffff);
       if (rig) rig.root.visible = false;
@@ -713,6 +808,8 @@ export function clearRaid() {
   acts.length = 0;
   clearFoes(EVID);
   banner(false);
+  setCine(false);
+  G.raidP = null;
   rig?.dispose();
   rig = null;
   rigK = -1;
@@ -743,13 +840,18 @@ function initHoles() {
       if (glow) {
         g.fillStyle = '#000';
         g.fillRect(0, 0, 512, 512);
-        edge(1, 196);
-        g.fillStyle = '#ff6a1a';
-        g.fill();
-        edge(0.93, 196);
-        g.fillStyle = '#000';
-        g.fill();
+        // 달아오른 가장자리는 군데군데만 남는다
         g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 150; i++) {
+          const a = rnd(i + 11) * PI * 2,
+            j = ((a / (PI * 2)) * 40) | 0,
+            r = 196 * (0.72 + rnd(j + 3) * 0.34 + sin(a * 3) * 0.05) * (0.93 + rnd(i + 31) * 0.05),
+            k = Math.max(0, sin(a * 2 + 1) * 0.6 + rnd(i + 71) * 0.7 + (sin(a) > 0 ? 0.25 : -0.2));
+          g.fillStyle = `rgba(255,${(70 + rnd(i) * 80) | 0},18,${Math.min(0.8, k * 0.6)})`;
+          g.beginPath();
+          g.ellipse(256 + cos(a) * r, 256 + sin(a) * r * 0.92, 3 + rnd(i + 5) * 9, 1.5 + rnd(i + 6) * 3, a + PI / 2, 0, PI * 2);
+          g.fill();
+        }
         for (let i = 0; i < 26; i++) {
           const x = 130 + rnd(i) * 250,
             y = 250 + rnd(i + 50) * 140,
@@ -908,6 +1010,8 @@ export function updateRaid(dt) {
     if (RAID.st === 'intro' && RAID.t > INTRO) fight();
   }
   if (RAID.st === 'lobby') return;
+  setCine(RAID.st === 'intro' && mine() && S.mode === 'play' && RAID.t > CINE[0] && RAID.t < CINE[1]);
+  G.raidP = /intro|fight/.test(RAID.st) ? B.p : null;
   if (/intro|fight/.test(RAID.st) && mine() !== B.in) mine() ? join() : (B.in = false);
   if (RAID.st === 'intro') intro(dt);
   if (RAID.st === 'fight') {
@@ -983,6 +1087,9 @@ export function rage() {
   alarm(`${BOSS[RAID.k].ko}의 심장이 폭주합니다`, col());
   ring(_c.copy(B.p).setY(2), UP, 26, 1, col());
   flash(_c, col(), 5);
+  surface(K.shell, _c.setY(B.tall * 0.5), { size: B.tall * 0.85, c: col(), life: 1.1 });
+  surface(K.column, B.p, { size: 2.4, x: V(0, 24, 0), c: col(), life: 1.4 });
+  bend(_c, 24, 1.4, 0.8);
   noise(1.5, 220, 0.8);
   tone(110, 45, 1.2, 'sawtooth', 0.14);
   G.shake = Math.max(G.shake, 0.9);

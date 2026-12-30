@@ -166,7 +166,8 @@ function look(dt, w) {
     n = (j) => lerp(a[j], b[j], t),
     u = sky.material.uniforms,
     c = T.cloud * 0.85,
-    nt = night(),
+    dm = (G.doom || 0) * 0.85, // 레이드: 한낮도 밤처럼 어두워지고 등불이 켜진다
+    nt = lerp(night(), 1, dm * 0.8),
     dim = 1 - T.cloud * 0.25;
   ['a', 'b', 'c0', 'g'].forEach((x, j) => {
     const o = mix(u[x].value, a[j + 1], b[j + 1], t, true),
@@ -179,7 +180,6 @@ function look(dt, w) {
     T.flash = 1;
     setTimeout(() => noise(2.6, 130, 0.7), 500 + Math.random() * 1500);
   }
-  const dm = (G.doom || 0) * 0.62;
   if (dm > 0.01) {
     A.setHex(G.doomC || 0xff3020).lerp(_red, 0.55);
     u.a.value.lerp(_dc.copy(A).multiplyScalar(0.5), dm);
@@ -204,14 +204,15 @@ function look(dt, w) {
   SUN.set(-cos(an) * 0.8, Math.max(0.13, sin(an) * (isDay ? 0.95 : 0.8)), -0.5).normalize();
   const edge = clamp(sin(an) * 6, 0, 1);
   mix(sun.color, a[6], b[6], t);
-  sun.intensity = n(7) * 1.08 * edge * (1 - T.cloud * 0.78) * (1 - dm * 0.35) + T.flash * 3;
+  sun.intensity = n(7) * 1.08 * edge * (1 - T.cloud * 0.78) * (1 - dm * 0.45) + T.flash * 3;
+  if (dm > 0.01) sun.color.lerp(A.setHex(G.doomC || 0xff3020).lerp(_red, 0.3), dm * 0.7);
   mix(hemi.color, a[8], b[8], t);
   mix(hemi.groundColor, a[9], b[9], t);
   for (const c of [hemi.color, hemi.groundColor]) c.lerp(A.setScalar(c.r * 0.35 + c.g * 0.45 + c.b * 0.2), 0.5);
-  hemi.intensity = n(10) * 0.95 * (1 + T.cloud * 0.12) + T.flash * 2.5;
+  hemi.intensity = n(10) * 0.95 * (1 + T.cloud * 0.12) * (1 - dm * 0.55) + T.flash * 2.5;
   rim.intensity = 0.35 + 0.8 * (1 - nt);
-  scene.environmentIntensity = n(12) * 0.75 * (1 - T.cloud * 0.25);
-  for (const m of cityMats) m.emissiveIntensity = n(11) + T.cloud * 0.25 * (1 - nt);
+  scene.environmentIntensity = n(12) * 0.75 * (1 - T.cloud * 0.25) * (1 - dm * 0.5);
+  for (const m of cityMats) m.emissiveIntensity = lerp(n(11), 1, dm * 0.6) + T.cloud * 0.25 * (1 - nt);
   for (const m of streetMats) {
     m.roughness = 1 - T.wet * 0.5;
     m.color.setScalar(1 - T.wet * 0.38);
