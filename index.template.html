@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>하트오브히어로</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<div id="hud">
+  <div id="fade"></div><div id="red"></div><div id="hurt"></div><div id="nums"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="core"></div><div id="life"><p><span id="lv"></span><span id="hpt"></span></p><div id="hpb"><div id="hpw"><i id="hpg"></i><i id="hp"></i></div></div><div id="xpb"><i id="xp"></i></div></div>
+  <div id="sky"><div id="time"></div><div id="law"></div></div><div id="alert" role="status"></div>
+  <div id="boss" hidden><p><small id="bs"></small><b id="bn"></b><em id="bp"></em></p><div id="bb"><i id="bg"></i><i id="bh"></i></div><div id="bw"><span>도시 파괴</span><div><i id="bwi"></i></div></div></div>
+  <div id="enter" role="status"><span></span><b class="let"></b></div><div id="loot" role="status"></div>
+  <div id="rush"></div><div id="side"><div id="board"></div><div id="tag"></div><div id="track"></div></div>
+  <div id="radar"><canvas id="mini" width="360" height="360" aria-label="미니맵"></canvas></div><div id="view"></div>
+  <div id="zone" role="status"><b class="let"></b><span></span></div><div id="msg" role="status"></div><div id="dot"></div><div id="speed"><b id="spd"></b>km/h</div>
+  <div id="dock"><div id="hint"></div><div id="power"><div id="sk" class="cell"><div class="sock"><svg id="skv" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ski"></i></div></div><kbd id="skk"></kbd><span id="skn"></span></div><div id="slots" hidden><div class="cell"><div class="sock"><svg id="kv0" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki0"></i></div></div><kbd id="kc0">1</kbd><span id="kn0"></span></div><div class="cell"><div class="sock"><svg id="kv1" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki1"></i></div></div><kbd id="kc1">2</kbd><span id="kn1"></span></div><div class="cell"><div class="sock"><svg id="kv2" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki2"></i></div></div><kbd id="kc2">3</kbd><span id="kn2"></span></div><div class="cell"><div class="sock"><svg id="kv3" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki3"></i></div></div><kbd id="kc3">4</kbd><span id="kn3"></span></div></div></div><div id="bar"><i id="bari"></i></div></div>
+  <div id="spec" role="status" hidden></div><div id="tug" hidden><i id="grip"></i></div><div id="panel" role="dialog" aria-label="상태와 임무" hidden></div>
+</div>
+<div id="map" hidden><div id="mapf"><canvas id="big" width="1600" height="1600" aria-label="전체 지도"></canvas></div><p><kbd data-key="KeyM">M</kbd> 닫기. 노란 점은 등불, 하늘색 네모는 기지, 마름모는 사건과 임무, 화살표는 플레이어입니다.</p></div>
+<div id="menu" data-scr="boot">
+  <div id="black"></div><div id="shade"></div><div id="embers" aria-hidden="true"></div>
+  <h1 id="logo"><span class="sr">하트오브히어로</span></h1>
+  <div id="who"><div class="let" id="wname"></div><p id="wtext"></p></div>
+  <div id="s-boot" class="scr"><p id="desc" role="status">불러오는 중</p><div id="load"><i id="loadi"></i></div></div>
+  <div id="s-title" class="scr"><p><span id="any">아무 키나 누르세요</span></p></div>
+  <div id="s-story" class="scr"><div id="five"><div style="--pic:var(--p0);--c:var(--c0)"><span class="let" data-let>애셔</span></div><div style="--pic:var(--p1);--c:var(--c1)"><span class="let" data-let>카르돈</span></div><div style="--pic:var(--p2);--c:var(--c2)"><span class="let" data-let>제피라</span></div><div style="--pic:var(--p3);--c:var(--c3)"><span class="let" data-let>카젠</span></div><div style="--pic:var(--p4);--c:var(--c4)"><span class="let" data-let>셀레인</span></div></div><p id="cap" role="status"></p><span id="skip">아무 키나 누르면 건너뜁니다</span></div>
+  <div id="s-main" class="scr"><nav id="nav">
+    <button id="back" type="button" class="plate" hidden><span class="let" data-let>계속하기</span></button>
+    <button type="button" class="plate" data-go="solo"><span class="let" data-let>혼자 하기</span></button>
+    <button type="button" class="plate" data-go="multi"><span class="let" data-let>함께 하기</span></button>
+    <button type="button" class="plate" data-go="set"><span class="let" data-let>설정</span></button>
+    <button type="button" class="plate" data-go="help"><span class="let" data-let>조작법</span></button>
+    <button type="button" class="plate" data-go="story" id="tale"><span class="let" data-let>이야기</span></button>
+    <button id="leave" type="button" class="plate" hidden><span class="let" data-let>방 나가기</span></button>
+  </nav></div>
+  <div id="s-play" class="scr">
+    <div class="tabs" role="tablist"><button id="tsolo" type="button" role="tab" aria-selected="true"><span class="let" data-let>혼자 하기</span></button><button id="tmulti" type="button" role="tab" aria-selected="false"><span class="let" data-let>함께 하기</span></button></div>
+    <div id="cards"></div>
+    <p id="need" role="status"></p>
+    <div class="opts" role="radiogroup" aria-label="게임 방식">
+      <label><input type="radio" name="gm" value="city" checked><b>자유 도시</b><small>임무와 전투로 도시의 치안을 되찾습니다</small></label>
+      <label><input type="radio" name="gm" value="tag"><b>술래잡기</b><small>한 구역에서 3분 추격전. 혼자면 봇 셋과 겨룹니다</small></label>
+    </div>
+    <div id="solo" class="row"><button id="go" type="button" class="plate big"><span class="let" data-let>시작</span></button></div>
+    <div id="multi" hidden>
+      <div class="row"><input id="nick" maxlength="10" placeholder="닉네임" aria-label="닉네임" autocomplete="off"><button id="mk" type="button" class="lite">방 만들기</button><input id="code" maxlength="6" placeholder="방 코드" aria-label="방 코드" autocomplete="off" spellcheck="false"><button id="jn" type="button" class="lite">참가하기</button></div>
+      <p id="nstat" class="note" role="status">최대 5명. 서로 직접 연결되어 IP 주소가 전달되니 아는 사람과 하세요. 게임 방식은 방장을 따릅니다.</p>
+    </div>
+  </div>
+  <div id="s-make" class="scr"><fieldset id="maker" hidden>
+    <h2 class="let" data-let>영웅 선택</h2>
+    <div id="picks" role="radiogroup" aria-label="영웅"><label class="pic" style="--pic:var(--p0);--c:var(--c0)"><input type="radio" name="ch" value="0" checked aria-label="애셔"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p1);--c:var(--c1)"><input type="radio" name="ch" value="1" aria-label="카르돈"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p2);--c:var(--c2)"><input type="radio" name="ch" value="2" aria-label="제피라"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p3);--c:var(--c3)"><input type="radio" name="ch" value="3" aria-label="카젠"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p4);--c:var(--c4)"><input type="radio" name="ch" value="4" aria-label="셀레인"><i class="lamp"></i></label></div>
+    <div class="let" id="mname"></div><p id="past"></p><p id="cdesc"></p><div id="mskill"></div>
+    <div class="row"><button id="make" type="button" class="plate"><span class="let" data-let>이 영웅으로 만들기</span></button><button id="cancel" type="button" class="lite">취소</button><p class="note">만든 뒤에는 영웅을 바꿀 수 없습니다.</p></div>
+  </fieldset></div>
+  <div id="s-set" class="scr"><h2 class="let" data-let>설정</h2><div class="sheet"><div class="scroll" id="opt">
+    <section><h3>그래픽 품질</h3><div id="gfx"></div></section>
+    <section class="two"><div><h3>마우스 감도 <span id="sensv">1.0</span></h3><input id="sens" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="마우스 감도"></div><div><h3>소리 크기 <span id="volv">100</span></h3><input id="vol" type="range" min="0" max="100" step="5" value="100" aria-label="소리 크기"></div></section>
+    <section><h3>키 변경</h3><p class="note">바꿀 동작을 누른 뒤 새 키를 누르세요. 이미 쓰는 키면 두 동작의 키가 서로 바뀝니다. Esc는 취소입니다.</p><div id="keys"></div><button id="keyreset" type="button" class="lite">기본값으로</button></section>
+  </div></div></div>
+  <div id="s-help" class="scr"><h2 class="let" data-let>조작법</h2><div class="sheet"><div class="scroll" tabindex="0">
+      <section><h3>기본</h3><dl>
+        <dt>마우스</dt><dd>시점 회전</dd>
+        <dt><kbd data-key="KeyT">T</kbd></dt><dd>스윙 모드, 전투 모드, 일반 모드 순서로 전환</dd>
+        <dt><kbd data-key="KeyW">W</kbd> <kbd data-key="KeyA">A</kbd> <kbd data-key="KeyS">S</kbd> <kbd data-key="KeyD">D</kbd></dt><dd>달리기, 공중에서 방향 조절</dd>
+        <dt><kbd data-key="Space">스페이스</kbd></dt><dd>점프. 땅에서 길게 누르면 힘을 모아 높이 도약, 스윙 중 공중에서는 앞쪽 벽에 줄을 걸어 가속하고, 걸 벽이 없으면 위로 튀어 오르기. 캐릭터에 따라 활공이나 두 번 점프</dd>
+        <dt><kbd data-key="ShiftLeft">Shift</kbd> 누르고 있기</dt><dd>스윙 중 가속 (기력 소모), 전투와 일반 모드에서는 달리기</dd>
+        <dt>벽 달리기</dt><dd>벽을 비스듬히 스치면 벽을 달립니다. 줄을 잡으면 높이를 지키고, 줄이 없으면 점점 아래로 내려갑니다. 점프 키로 벽을 차고 튀어 오르기</dd>
+        <dt><kbd data-key="KeyG">G</kbd></dt><dd>캐릭터 고유 스킬</dd>
+        <dt><kbd data-key="KeyR">R</kbd></dt><dd>처음 위치로</dd>
+      </dl></section>
+      <section><h3>스윙 모드</h3><dl>
+        <dt>왼쪽 버튼 누르고 있기</dt><dd>줄 걸고 스윙, 떼면 놓기 (<kbd data-key="KeyE">E</kbd> 키도 가능)</dd>
+        <dt>스윙 중 오른쪽 버튼</dt><dd>반대 손으로 두 번째 줄. 번갈아 쥐면 줄을 갈아타고, 함께 당겼다 놓으면 발사</dd>
+        <dt><kbd data-key="KeyQ">Q</kbd> <kbd data-key="KeyF">F</kbd> <kbd data-key="KeyC">C</kbd> <kbd data-key="KeyX">X</kbd></dt><dd>스윙 모드 공중 곡예: 뒤돌기, 옆돌기, 비틀기, 두 바퀴 앞돌기</dd>
+      </dl></section>
+      <section><h3>전투 모드</h3><dl>
+        <dt>전투 모드</dt><dd>왼쪽 버튼 연속 공격, 오른쪽 버튼 사슬 잡기, <kbd data-key="Digit1">1</kbd> <kbd data-key="Digit2">2</kbd> <kbd data-key="Digit3">3</kbd> <kbd data-key="Digit4">4</kbd> 스킬, <kbd data-key="KeyQ">Q</kbd> 회피</dd>
+        <dt>차량 탈취범</dt><dd>전투 모드에서 사슬로 차를 잡고 왼쪽 버튼을 연타해 멈추면 일당이 내립니다</dd>
+      </dl></section>
+      <section><h3>도시와 임무</h3><dl>
+        <dt><kbd data-key="KeyF">F</kbd></dt><dd>구역 기지의 단말기 앞에서 임무 받기</dd>
+        <dt>치안</dt><dd>사건을 제한 시간 안에 해결하지 못하면 떨어지고, 낮은 구역에서는 시민이 돌을 던집니다</dd>
+        <dt>거리</dt><dd>물건, 자동차, 시민과 부딪히면 충격이 전해집니다. 세게 착지할수록 멀리까지 퍼집니다</dd>
+      </dl></section>
+      <section><h3>기술 강화와 레이드</h3><dl>
+        <dt>재료</dt><dd>열 가지 재료를 임무, 사건, 범죄자, 등불, 레이드에서 얻어 기지에서 기술을 10단계까지 강화합니다</dd>
+        <dt>레이드</dt><dd>기지에서 빌런을 고릅니다. 바닥의 붉은 표시가 가득 차기 전에 벗어나고, 무릎을 꿇었을 때 몰아치세요</dd>
+        <dt><kbd data-key="KeyJ">J</kbd></dt><dd>함께 하기 방에서 레이드 참가, 모집한 사람은 바로 시작</dd></dl></section>
+      <section><h3>술래잡기</h3><dl>
+        <dt>잡히면</dt><dd>술래의 줄에 묶여 그 자리에 남습니다. 공중이었으면 묶인 채 떨어집니다</dd>
+        <dt><kbd data-key="KeyA">A</kbd><kbd data-key="KeyD">D</kbd>, 마우스 버튼</dt><dd>관전할 사람 바꾸기: 남은 도망자, 술래, 묶인 내 모습</dd>
+        <dt><kbd data-key="KeyV">V</kbd></dt><dd>관전 중 뒤에서 보기, 눈높이로 보기</dd></dl></section>
+      <section><h3>화면</h3><dl>
+        <dt><kbd data-key="Tab">Tab</kbd></dt><dd>상태창. 레벨이 오를 때마다 받는 점수를 숫자 키로 분배</dd>
+        <dt><kbd data-key="KeyM">M</kbd></dt><dd>전체 지도 열고 닫기</dd>
+        <dt><kbd data-key="KeyV">V</kbd></dt><dd>1인칭, 3인칭 전환</dd>
+        <dt>Esc</dt><dd>메뉴 열기</dd>
+      </dl></section>
+  </div></div></div>
+  <div id="tips"><button id="bk" type="button"><kbd>Esc</kbd>뒤로</button><span><kbd>↑</kbd><kbd>↓</kbd>이동</span><span><kbd>Enter</kbd>선택</span></div>
+  <p id="ver">버전 /*VERSION*/</p>
+</div>
+<dialog id="full" aria-labelledby="fullh"><form method="dialog">
+  <h2 id="fullh">전체 화면으로 즐기는 것을 추천합니다</h2>
+  <p>도시가 더 넓게 보이고 조작 중에 창 밖을 누르는 일이 없습니다. 언제든 F11 키로 바꿀 수 있습니다.</p>
+  <div><button id="fully" value="yes" class="plate" autofocus><span>전체 화면으로 시작</span></button><button value="no" class="lite">이대로 시작</button></div>
+</form></dialog>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

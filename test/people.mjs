@@ -1,0 +1,21 @@
+// 시민 100종, 반응, 래그돌 점검
+import {G, render, save, THREE, createCanvas} from './env.mjs';
+const S = G.S, ok = (n, c) => { console.log(c ? '통과' : '실패', n); if (!c) process.exitCode = 1; }, run = (n, f) => { for (let i = 0; i < n; i++) { f?.(i); G.frame(1 / 60); } };
+G.pause(true); G.setChar(0); G.start(); run(20);
+ok('서로 다른 시민 ' + new Set(G.PEOPLE.map(p => JSON.stringify([p.parts, p.h.toFixed(2), p.w.toFixed(2)]))).size + '종', new Set(G.PEOPLE.map(p => JSON.stringify(p.parts))).size === 100);
+const people = G.scene.children.filter(m => m.isInstancedMesh && m.count >= 1);
+const hold = (x, y, z) => { S.p.set(x, y, z); S.prev.copy(S.p); S.v.set(0, 0, 0); };
+const near = r => G.crowd.filter(p => Math.hypot(p.p.x - S.p.x, p.p.z - S.p.z) < r);
+// 걷기: 건물 안에 들어가지 않고 신호를 지키는지
+let inB = 0, moved = 0, st = G.crowd.map(p => p.p.clone()), hit = 0; run(1500, () => hold(22, 120, 22)); for (const p of G.crowd) { const x = p.p.x - Math.round(p.p.x / 44) * 44, z = p.p.z - Math.round(p.p.z / 44) * 44; if (Math.abs(x) < 14.3 && Math.abs(z) < 14.3) inB++; } G.crowd.forEach((p, i) => moved += p.p.distanceTo(st[i]) > 3); ok('25초 산책: 이동 ' + moved + '명, 건물 침범 ' + inB, moved > 120 && !inB);
+console.log('상태', JSON.stringify(G.crowd.reduce((a, p) => (a[p.st] = (a[p.st] || 0) + 1, a), {})), '강체', JSON.stringify(G.physStats()));
+// 착지 충격
+const pick = () => { const L = G.crowd.filter(p => !p.r.gentle && p.st === 'walk'); let b, n = -1; for (const p of L) { const k = L.filter(q => q.p.distanceTo(p.p) < 9).length; if (k > n) { n = k; b = p; } } return b; };
+{ const t = pick(); hold(t.p.x + 2.5, 25, t.p.z); S.ground = false; run(1); S.v.y = -30; run(75, () => { S.v.x = S.v.z = 0; }); const L = near(16), c = L.reduce((a, p) => (a[p.st] = (a[p.st] || 0) + 1, a), {}); ok('착지 뒤 주변 ' + L.length + '명 반응 ' + JSON.stringify(c), L.some(p => !['walk', 'wait', 'idle'].includes(p.st))); }
+// 빠르게 부딪히면 쓰러졌다가 일어난다
+{ run(400, () => hold(22, 120, 22)); const t = pick(); hold(t.p.x, 1.12, t.p.z - 3); let seen = 0, folded = 0, maxE = 0, up = 0; const dir = t.p.clone().sub(S.p).setY(0).normalize(); run(12, () => { t.cool = 5; S.v.copy(dir).multiplyScalar(14); }); if (t.st !== 'doll') { G.knock(t, new THREE.Vector3(7, 3, 0)); }
+  const pos = V => new THREE.Vector3().setFromMatrixPosition(V); run(200, () => { hold(t.p.x + 12, 30, t.p.z); if (t.st === 'doll') { seen++; const J = t.J; maxE = Math.max(maxE, Math.abs(pos(J.knL.matrixWorld).distanceTo(pos(J.hipL.matrixWorld)) - .43 * t.r.h)); } if (t.st === 'getup') up++; if (!Number.isFinite(t.p.x)) folded++; });
+  run(200, () => { hold(t.p.x + 12, 30, t.p.z); if (t.st === 'getup') up++; }); /* 오래 구르면(최대 6초) 뒤늦게 일어난다 */ ok(`래그돌 ${seen}프레임, 관절 벌어짐 ${(maxE * 100).toFixed(1)}cm, 일어남 ${up}프레임, 이후 ${t.st}`, seen > 40 && maxE < .06 && up > 10 && !folded); ok('래그돌 정리', G.dollCount() === 0 && G.physStats().joints === 0); }
+// 최악 상황: 군중 한가운데 강타
+{ const t = pick(); hold(t.p.x, 30, t.p.z); S.ground = false; run(1); S.v.y = -46; S.slam = true; const tm = []; let dolls = 0; for (let i = 0; i < 240; i++) { const a = performance.now(); G.frame(1 / 60); tm.push(performance.now() - a); dolls = Math.max(dolls, G.dollCount()); } tm.sort((a, b) => a - b); console.log('군중 강타 프레임 중앙', tm[120].toFixed(2), '99%', tm[237].toFixed(2), '최대', tm[239].toFixed(2), '동시에 쓰러진 사람 최대', dolls); ok('옆에 강타하면 쓰러짐', dolls > 0); }
+process.exit();

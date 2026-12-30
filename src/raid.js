@@ -1,0 +1,1012 @@
+// 레이드: 모집, 등장 연출, 빌런의 판단과 공격, 도시 파괴, 보상.
+// 방장이 진행하고 모두에게 알린다. 공격은 각자 화면에서 예고를 보고, 맞았는지는 자기 몸만 스스로 판정한다
+import * as THREE from 'three';
+import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, damp, lerp, sin, wrap } from './core.js';
+import { BASES, N, PITCH, ZONES, canvasTex, near } from './city.js';
+import { floorBelow } from './rays.js';
+import { scene } from './view.js';
+import { BOSS, bossRig, elFx } from './boss.js';
+import { alarm, law, levelUp, resetEvents } from './events.js';
+import { alive, clearFoes, foes, spawnFoe } from './foes.js';
+import { busy, hurt, number } from './combat.js';
+import { forBoss, loot } from './craft.js';
+import { dust, emit, fire, flash, ring, rv, smokeUp } from './fx.js';
+import { glass, shock } from './impact.js';
+import { gain, me, save } from './stats.js';
+import { net } from './net.js';
+import { noise, tone } from './audio.js';
+import { releaseAll } from './moves.js';
+import { lettering } from './letters.js';
+
+export const EVID = 999999; // 빌런이 부른 부하의 사건 번호
+const MAXN = 5,
+  LOBBY = 120,
+  INTRO = 6.2,
+  FALL = 2.9; // 등장 연출에서 땅에 닿는 순간
+export const RAID = { st: 'off', k: 0, lv: 1, by: 0, who: new Set(), z: 0, p: V(), t: 0, wreck: 0, ok: false };
+export const B = { big: true, fi: -1, r: { type: 3 }, st: 'off', p: V(), v: V(), tp: V(), yaw: 0, ty: 0, hp: 0, max: 1, rad: 2, tall: 6, ph: 1, down: 0, poise: 0, cool: 0, tgt: null, tgtT: 0, seq: 0, turn: 0 };
+export const mine = () => RAID.who.has(net.id);
+const nameOf = (i) => (i === net.id ? '나' : net.players.get(i)?.name || '참가자');
+const body = (i) => (i === net.id ? S : net.players.get(i)?.R.S);
+const members = () => [...RAID.who].map(body).filter(Boolean);
+const up = (h) => h && !(h.down > 0) && !(h.gasp > 0) && !(h.sink > 0) && h.hp > 0;
+const col = () => BOSS[RAID.k].c;
+export const raidLv = (k) => {
+  const L = [me().lv, ...[...net.players.values()].map((q) => q.lv || 1)];
+  return Math.max(BOSS[k].lv, Math.round(L.reduce((a, b) => a + b, 0) / L.length));
+};
+
+/* ───── 모집 ───── */
+export const ask = (w, k = RAID.k) => (net.up ? G.tell({ t: 'rq', w, k }) : request(net.id, w, k));
+export function request(id, w, k) {
+  if (net.up || G.mode === 'tag' || !Number.isInteger(k) || !BOSS[k]) return;
+  if (w === 'open' || w === 'now') {
+    if (RAID.st !== 'off') return id === net.id && alarm('이미 진행 중인 레이드가 있습니다', 0xffa23a);
+    const p = body(id)?.p;
+    if (!p) return;
+    const b = BASES.reduce((a, q) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? q : a));
+    Object.assign(RAID, { st: 'lobby', k, by: id, who: new Set([id]), z: b.zone, t: 0, wreck: 0, lv: raidLv(k) });
+    RAID.p.copy(plaza(b));
+    if (w === 'now' || !net.live) return begin();
+    share();
+  } else if (w === 'join') {
+    if (!/lobby|intro|fight/.test(RAID.st) || RAID.who.has(id) || RAID.who.size >= MAXN) return;
+    RAID.who.add(id);
+    if (RAID.st === 'fight') {
+      // 늦게 온 사람만큼 빌런도 버틴다
+      const m = maxHp();
+      B.hp *= m / B.max;
+      B.max = m;
+    }
+    if (RAID.st === 'lobby' && RAID.who.size === Math.min(MAXN, 1 + net.players.size)) return begin();
+    share();
+  } else if (w === 'leave') {
+    RAID.who.delete(id);
+    if (!RAID.who.size || (RAID.st === 'lobby' && id === RAID.by)) return stopRaid();
+    share();
+  } else if (w === 'go' && RAID.st === 'lobby' && id === RAID.by) begin();
+}
+// 기지에서 한 블록 떨어진 넓은 교차로
+function plaza(b) {
+  const at = (x) => clamp(Math.floor(x / PITCH) + 0.5, 1.5 - N, N - 1.5) * PITCH,
+    c = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => V(at(b.x + 1 + i * PITCH), 0, at(b.z + 1 + j * PITCH)));
+  return c.sort((p, q) => Math.abs(Math.hypot(p.x - b.x, p.z - b.z) - 50) - Math.abs(Math.hypot(q.x - b.x, q.z - b.z) - 50))[0];
+}
+// 레벨에 맞는 영웅이 쉬지 않고 때리면 2분쯤, 피하면서 싸우면 3~4분 걸리는 체력
+const maxHp = () => Math.round(400 * (15 + (RAID.lv - 1) * 1.15) * BOSS[RAID.k].hp * (1 + 0.75 * (RAID.who.size - 1)));
+function begin() {
+  resetEvents(true);
+  RAID.lv = raidLv(RAID.k);
+  RAID.t = 0;
+  RAID.st = 'intro';
+  B.seq = 0;
+  enter();
+  share();
+}
+const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), ok: +RAID.ok, hp: Math.ceil(B.hp), max: B.max });
+const share = () => G.tellAll?.(pack());
+export const raidHi = () => (RAID.st === 'off' ? null : pack());
+const num = (x, m = 1e9) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= m,
+  int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
+export function gotRaid(m) {
+  if (!['off', 'lobby', 'intro', 'fight', 'end'].includes(m?.st) || !int(m.k, 0, BOSS.length - 1) || !int(m.lv, 1, 99) || !int(m.by, 0, 4) || !int(m.z, 0, ZONES.length - 1)) return;
+  if (!Array.isArray(m.who) || !Array.isArray(m.p) || m.p.length !== 2 || !m.p.every((x) => num(x, 1e4)) || !num(m.t2, 1e5) || !num(m.wreck, 200)) return;
+  const was = RAID.st,
+    old = RAID.who;
+  if (m.st === 'off') return was !== 'off' && clearRaid();
+  Object.assign(RAID, { k: m.k, lv: m.lv, by: m.by, who: new Set(m.who.slice(0, MAXN).filter((i) => int(i, 0, 4))), z: m.z, t: Math.max(0, m.t2), wreck: m.wreck });
+  RAID.p.set(m.p[0], 0, m.p[1]);
+  RAID.st = m.st;
+  if (num(m.hp) && num(m.max) && m.max > 0) Object.assign(B, { hp: Math.max(0, m.hp), max: m.max });
+  if (m.st === 'lobby' && (was !== 'lobby' || old.size !== RAID.who.size)) invite();
+  if (m.st === 'intro' && was !== 'intro') enter();
+  if (m.st === 'fight' && was !== 'fight') {
+    if (was !== 'intro') enter(); // 싸우는 중인 방에 들어왔다
+    fight();
+  }
+  if (m.st === 'end' && was !== 'end' && was !== 'off') finale(!!m.ok);
+}
+const invite = () => {
+  if (RAID.who.has(net.id)) return;
+  alarm(`${nameOf(RAID.by)} 님이 레이드를 모집합니다: ${BOSS[RAID.k].ko}`, col());
+  tone(420, 840, 0.4, 'triangle', 0.14);
+};
+
+/* ───── 등장 ───── */
+let rig = null,
+  rigK = -1,
+  wait = null;
+const need = (k) => {
+  if (rigK === k) return;
+  rig?.dispose();
+  rig = null;
+  rigK = k;
+  wait = bossRig(k).then((r) => {
+    if (rigK !== k) return r?.dispose();
+    rig = r;
+  });
+};
+export const ready = () => wait; // 점검용
+function enter() {
+  const q = BOSS[RAID.k];
+  need(RAID.k);
+  acts.length = burns.length = 0;
+  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false });
+  B.p.copy(RAID.p);
+  B.tp.copy(B.p);
+  B.v.set(0, 0, 0);
+  if (!net.up) B.hp = B.max = maxHp();
+  B.poise = B.max * 0.2;
+  G.doomC = q.c;
+  B.in = false;
+}
+// 참가자는 교차로 네 갈래 길에 모인다. 싸움 도중에 참가한 사람도 이때 옮겨진다
+function join() {
+  B.in = true;
+  const i = [...RAID.who].sort().indexOf(net.id),
+    a = (i % 4) * (PI / 2);
+  releaseAll();
+  S.p.set(RAID.p.x + sin(a) * 25 + (i > 3 ? 3 : 0), HH, RAID.p.z + cos(a) * 25);
+  S.prev.copy(S.p);
+  S.v.set(0, 0, 0);
+  Object.assign(S, { ground: true, down: 0, gasp: 0, sink: 0, atk: null, cast: null, tug: 0, hookT: 0, swing: false, fight: true, hp: S.hpMax });
+  S.hook.on = false;
+  S.yaw = cam.yaw = a + PI;
+  cam.pitch = 0.1;
+  G.dark = 1;
+  G.closePanel?.();
+  if (RAID.st === 'intro') alarm('경고: 거대한 생체 반응이 다가옵니다', 0xff4a3a);
+}
+function intro(dt) {
+  const q = BOSS[RAID.k],
+    t = RAID.t,
+    p = RAID.p;
+  if (t < FALL) {
+    if (Math.random() < dt * 5) G.shake = Math.max(G.shake, 0.25 + t * 0.12);
+    if (!B.siren || G.clock > B.siren) {
+      B.siren = G.clock + 0.9;
+      tone(300, 520, 0.8, 'sawtooth', 0.05);
+      noise(0.9, 90, 0.35);
+    }
+    tele(0, p.x, 0.16, p.z, 0, q.rad * 4 + 3, 0, t / FALL, q.c);
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * PI * 2,
+        r = 2 + Math.random() * 11;
+      emit(_a.set(p.x + sin(a) * r, 0.2, p.z + cos(a) * r), _b.set(-sin(a) * 3, 3 + t * 5, -cos(a) * 3), { c: i ? q.c : 0xffffff, size: 0.2, life: 1.2, add: 1, drag: 0.6, a: 0.9 });
+    }
+    if (q.way === 'fall' && t > 2.2) {
+      B.p.y = lerp(120, 0, ((t - 2.2) / (FALL - 2.2)) ** 2);
+      fire(_a.copy(B.p).setY(B.p.y + 3), 6, 3, 2, 8);
+      smokeUp(_a, 2, 0x2a2228, 2);
+    } else if (q.way === 'rise') B.p.y = -q.tall - 1;
+  } else if (!B.landed) {
+    B.landed = true;
+    B.p.copy(p);
+    pound(p, 12, 1.8);
+    for (let i = 0; i < 3; i++) setTimeout(() => ring(_c.copy(p).setY(0.3), UP, 16 + i * 14, 1.1 + i * 0.3, i ? q.c : 0xffffff), i * 140);
+    for (let i = 0; i < 8; i++) elFx(q.el, _a.set(p.x + sin(i * 0.785) * 4, 0.4, p.z + cos(i * 0.785) * 4), 1.5);
+    for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) smash(_a.set(p.x + i * 6, 0, p.z + j * 6), 12, 2);
+    flash(_a.copy(p).setY(3), q.c, 6);
+    noise(2.4, 110, 1);
+    G.shake = 1.5;
+    const d = S.p.distanceTo(p);
+    if (d < 34 && !S.wall) {
+      S.v.addScaledVector(_a.copy(S.p).sub(p).setY(0).normalize(), 9);
+      S.dash = 0.25;
+    }
+  }
+  if (q.way === 'rise' && t >= FALL - 0.35) {
+    B.p.y = lerp(-q.tall - 1, 0, clamp((t - FALL + 0.35) / 0.7, 0, 1) ** 0.6);
+    if (t < FALL + 0.5) elFx(q.el, _a.copy(p).setY(0.4), 1.2);
+  }
+  if (q.way === 'portal' && t > 1.2 && t < FALL + 0.4)
+    for (let i = 0; i < 6; i++) {
+      const a = t * 9 + i * 1.05;
+      emit(_a.set(p.x + sin(a) * 5, 0.5 + i * 1.3, p.z + cos(a) * 5), _b.set(cos(a) * 8, 1, -sin(a) * 8), { c: i % 2 ? q.c : 0x1a0a24, size: 0.7, life: 0.8, drag: 1.5, add: i % 2, a: 0.9 });
+    }
+  if (t > 4.1 && !B.roar) {
+    B.roar = true;
+    Object.assign(B, { act: 'roar', at: 0, w: 0.45 });
+    setTimeout(() => {
+      noise(1.6, 240, 0.9);
+      tone(95, 48, 1.5, 'sawtooth', 0.16);
+      ring(_c.copy(p).setY(q.tall * 0.8), UP, 30, 1, q.c);
+      G.shake = Math.max(G.shake, 0.9);
+    }, 420);
+  }
+  banner(t > 3.2);
+  // 빌런이 떨어지는 동안 시선이 저절로 향한다
+  if (mine() && t > 1.6 && t < 4.4) {
+    const y = Math.atan2(p.x - S.p.x, p.z - S.p.z),
+      k = 1 - Math.exp(-5 * dt);
+    cam.yaw += wrap(y - cam.yaw) * k;
+    cam.pitch = lerp(cam.pitch, t < FALL ? -0.32 : -0.06, k);
+  }
+}
+function banner(on) {
+  const q = BOSS[RAID.k],
+    e = $('enter');
+  if (on && e.dataset.k !== String(RAID.k)) {
+    e.dataset.k = RAID.k;
+    e.children[0].textContent = q.sub;
+    e.children[1].innerHTML = lettering(q.ko);
+    e.style.setProperty?.('--b', '#' + q.c.toString(16).padStart(6, '0'));
+  }
+  if (B.ban !== on) e.classList.toggle('on', (B.ban = on));
+}
+function fight() {
+  RAID.st = 'fight';
+  B.st = 'on';
+  B.p.y = 0;
+  B.roar = false;
+  banner(false);
+  if (!net.up) share();
+}
+
+/* ───── 바닥 예고 ───── */
+const TN = 26,
+  teles = [];
+let teleN = 0;
+export function initRaid() {
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
+  for (let i = 0; i < TN; i++) {
+    const m = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -6,
+        polygonOffsetUnits: -6,
+        uniforms: { k: { value: 0 }, u: { value: 0 }, c: { value: new THREE.Color() }, arc: { value: 1 }, t: { value: 0 } },
+        vertexShader: 'varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        // k 0 원, 1 직선(위에서 아래로 차오름), 2 부채꼴
+        fragmentShader: `varying vec2 q;uniform float k,u,arc,t;uniform vec3 c;
+void main(){float a,e,f;
+if(k<.5||k>1.5){float r=length(q);if(r>1.)discard;float s=1.;
+if(k>1.5){float w=abs(atan(q.x,-q.y));if(w>arc)discard;s=smoothstep(0.,.05,arc-w);}
+e=smoothstep(.93,.97,r)+(k>1.5?1.-smoothstep(0.,.03,(arc-abs(atan(q.x,-q.y)))*r):0.);f=step(r,u)*(.35+.65*smoothstep(u-.35,u,r));a=.1+.08*step(.5,fract(r*5.-t*1.5));}
+else{e=smoothstep(.9,.95,abs(q.x))+smoothstep(.985,.995,abs(q.y));float y=q.y*-.5+.5;f=step(y,u);a=.12+.1*step(.5,fract(y*9.-t*2.));}
+a+=clamp(e,0.,1.)*.75+f*.34;gl_FragColor=vec4(mix(c,vec3(1.,.16,.08),.45)*(1.+u*.7),min(a,.92));}`,
+      }),
+    );
+    m.visible = false;
+    m.frustumCulled = false;
+    m.renderOrder = 3;
+    scene.add(m);
+    teles.push(m);
+  }
+  initHoles();
+  initChunks();
+  G.bossHit = bossHit;
+  G.raidStop = clearRaid;
+}
+// kind 0 원(r), 1 직선(r 반폭, len), 2 부채꼴(r, len=각도)
+function tele(kind, x, y, z, yaw, r, len, u, c) {
+  const m = teles[teleN++];
+  if (!m) return;
+  const q = m.material.uniforms;
+  m.visible = true;
+  q.k.value = kind;
+  q.u.value = clamp(u, 0, 1);
+  q.c.value.setHex(c);
+  q.t.value = G.clock;
+  if (kind === 1) {
+    m.scale.set(r * 2, 1, len);
+    m.position.set(x + sin(yaw) * len * 0.5, y, z + cos(yaw) * len * 0.5);
+  } else {
+    m.scale.set(r * 2, 1, r * 2);
+    m.position.set(x, y, z);
+    q.arc.value = len / 2;
+  }
+  m.rotation.y = yaw;
+}
+
+/* ───── 공격 ───── */
+const acts = [],
+  _a = V(),
+  _b = V(),
+  _c = V();
+const scale = () => 1 + (RAID.lv - 1) * 0.05;
+const feet = () => S.p.y - HH;
+// 내 몸이 맞았는지. 바닥 공격은 뛰어올라 피할 수 있다
+function hitMe(d, from, test, tallOk = 2.4) {
+  if (!mine() || S.mode !== 'play' || busy()) return;
+  if (Math.abs(feet() - from.y) > tallOk || !test(S.p.x, S.p.z)) return;
+  hurt(d * scale() * (B.ph > 1 ? 1.12 : 1), from, { kb: Math.min(14, 4 + d * 0.3), iv: 0.35 });
+}
+export function launch(i, seq, pts, yaw) {
+  const q = BOSS[RAID.k],
+    d = q.all[i];
+  if (!d || RAID.st !== 'fight') return;
+  B.seq = seq;
+  Object.assign(B, { act: d.ps, at: 0, w: d.w });
+  if (d.k === 'leap') B.air = { from: B.p.clone(), to: pts[0].clone().setY(0) };
+  acts.push({ d, pts, yaw, t: 0, from: B.p.clone(), n: 0, ticks: 0 });
+  tone(d.k === 'nova' || d.k === 'pull' ? 70 : 130, d.k === 'nova' ? 220 : 60, d.w * 0.8, 'sawtooth', 0.06);
+}
+// 큰 충격: 균열, 파편, 자동차와 물건, 먼지, 흔들림
+function pound(p, r, pow = 1) {
+  shock(_c.copy(p), UP, clamp(pow, 0.3, 1.8));
+  dust(_c, 16, r * 0.9, 1.1, 0x9a8f8c);
+  G.shake = Math.max(G.shake, clamp(pow * 1.1 - p.distanceTo(S.p) / 60, 0, 1.2));
+  noise(0.7 + pow * 0.5, 150, clamp(0.9 - p.distanceTo(S.p) / 120, 0.08, 0.9));
+}
+function blow(p, r, d) {
+  elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 0.6 + r * 0.14);
+  ring(_b.copy(p).setY(p.y + 0.12), UP, r, 0.45, col());
+  pound(p, r, 0.35 + r * 0.09);
+  smash(p, r, r > 5 ? 2 : 1);
+  if (d.d) hitMe(d.d, p, (x, z) => Math.hypot(x - p.x, z - p.z) < r);
+}
+function step(a, dt) {
+  const { d, pts, yaw } = a,
+    c = col(),
+    was = a.t;
+  a.t += dt;
+  const at = (s) => was < s && a.t >= s,
+    gy = 0.17;
+  if (d.k === 'circle' || d.k === 'rain' || d.k === 'throw') {
+    pts.forEach((p, i) => {
+      const h = d.w + i * d.sp;
+      if (a.t < h) tele(0, p.x, p.y + gy, p.z, 0, d.r, 0, a.t / h, c);
+      if (d.k === 'throw' && a.t > d.w * 0.86 + i * d.sp - 0.1 && a.t < h + 0.55) {
+        const u = clamp((a.t - (d.w * 0.86 + i * d.sp)) / 0.6, 0, 1);
+        chunk(i, _a.lerpVectors(_b.copy(a.from).setY(B.tall), p, u).setY(lerp(B.tall, p.y + 0.5, u) + sin(u * PI) * 6), 0.7 + d.r * 0.14);
+      }
+      if (d.k === 'rain' && a.t > h - 0.28 && a.t < h) {
+        const u = (h - a.t) / 0.28;
+        for (let j = 0; j < 3; j++) emit(_a.set(p.x, p.y + u * 26 + j * 0.7, p.z), _b.set(0, -20, 0), { c: j ? c : 0xffffff, size: 0.8, life: 0.3, add: 1, a: 1 });
+      }
+      if (at(d.k === 'throw' ? h + 0.35 : h)) blow(p, d.r, d);
+    });
+    return a.t > d.w + pts.length * d.sp + 0.7;
+  }
+  if (d.k === 'pool') {
+    pts.forEach((p, i) => {
+      const h = d.w + i * d.sp;
+      tele(0, p.x, p.y + gy, p.z, 0, d.r, 0, a.t < h ? a.t / h : 0.98, c);
+      if (at(h)) elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 1);
+      if (a.t > h) {
+        if (Math.random() < dt * 9) {
+          const w = Math.random() * 6.28,
+            r = Math.sqrt(Math.random()) * d.r;
+          elFx(BOSS[RAID.k].el, _b.set(p.x + sin(w) * r, p.y + 0.2, p.z + cos(w) * r), 0.12);
+        }
+        const l = Math.hypot(S.p.x - p.x, S.p.z - p.z);
+        if (d.suck && mine() && l < d.r && l > 0.4 && S.ground) {
+          S.v.x += ((p.x - S.p.x) / l) * d.suck * dt * 6;
+          S.v.z += ((p.z - S.p.z) / l) * d.suck * dt * 6;
+        }
+        if (Math.floor(a.t * 2) !== Math.floor(was * 2)) hitMe(d.d, p, (x, z) => Math.hypot(x - p.x, z - p.z) < d.r, 1.4);
+      }
+    });
+    return a.t > d.w + d.t;
+  }
+  if (d.k === 'cone') {
+    if (a.t < d.w) tele(2, a.from.x, gy, a.from.z, yaw, d.r, d.arc, a.t / d.w, c);
+    if (at(d.w)) {
+      const n = 12;
+      for (let i = 0; i < n; i++) {
+        const w = yaw + (i / (n - 1) - 0.5) * d.arc,
+          r = d.r * (0.5 + 0.45 * ((i * 0.618) % 1));
+        elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(w) * r, 0.6, a.from.z + cos(w) * r), 0.45);
+      }
+      _a.set(a.from.x + sin(yaw) * d.r * 0.6, 0, a.from.z + cos(yaw) * d.r * 0.6);
+      pound(_a, d.r * 0.6, 0.7);
+      smash(_a, d.r * 0.6, 2);
+      hitMe(d.d, a.from, (x, z) => {
+        const l = Math.hypot(x - a.from.x, z - a.from.z);
+        return l < d.r && (l < B.rad + 0.6 || Math.abs(wrap(Math.atan2(x - a.from.x, z - a.from.z) - yaw)) < d.arc / 2);
+      }, 4);
+    }
+    return a.t > d.w + 0.5;
+  }
+  if (d.k === 'nova' || d.k === 'pull') {
+    if (a.t < d.w) {
+      tele(0, a.from.x, gy, a.from.z, 0, d.r, 0, a.t / d.w, c);
+      if (d.k === 'pull') {
+        for (let i = 0; i < 3; i++) {
+          const w = Math.random() * 6.28;
+          emit(_a.set(a.from.x + sin(w) * d.r, 0.4 + Math.random() * 5, a.from.z + cos(w) * d.r), _b.set(-sin(w) * d.r * 1.3, 0.5, -cos(w) * d.r * 1.3), { c: i ? c : 0xffffff, size: 0.35, life: 0.7, add: 1, drag: 0.2, a: 0.9 });
+        }
+        const l = Math.hypot(S.p.x - a.from.x, S.p.z - a.from.z);
+        if (mine() && up(S) && l < d.r * 1.15 && l > B.rad + 1.5 && a.t > 0.4) {
+          // 달리면 벗어날 수 있을 만큼만 끌어당긴다
+          S.p.x -= ((S.p.x - a.from.x) / l) * 5.2 * dt;
+          S.p.z -= ((S.p.z - a.from.z) / l) * 5.2 * dt;
+        }
+      }
+    }
+    if (at(d.w)) {
+      const r = d.k === 'pull' ? d.r * 0.55 : d.r;
+      for (let i = 0; i < 14; i++) elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(i * 0.449) * r * 0.75, 0.5, a.from.z + cos(i * 0.449) * r * 0.75), 0.6);
+      ring(_b.copy(a.from).setY(0.4), UP, r * 1.2, 0.6, c);
+      flash(_b.setY(3), c, 3);
+      pound(a.from, r, 1.4);
+      smash(a.from, r, 3);
+      hitMe(d.d, a.from, (x, z) => Math.hypot(x - a.from.x, z - a.from.z) < r, 4.5);
+    }
+    return a.t > d.w + 0.5;
+  }
+  if (d.k === 'line') {
+    const L = d.n,
+      run = clamp((a.t - d.w) / 0.5, 0, 1);
+    for (let i = 0; i < L; i++) {
+      const w = yaw + (i - (L - 1) / 2) * (d.fan || 0);
+      if (a.t < d.w) tele(1, a.from.x, gy, a.from.z, w, d.r, d.len, a.t / d.w, c);
+      else if (a.t < d.w + 0.55) {
+        const r = run * d.len;
+        elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(w) * r, 0.3, a.from.z + cos(w) * r), 0.35 + d.r * 0.12);
+        if (((a.t * 12) | 0) !== ((was * 12) | 0)) pound(_a.set(_b.x, 0, _b.z), d.r * 2, 0.42);
+      }
+      if (at(d.w + 0.12)) hitMe(d.d, a.from, (x, z) => lane(x, z, a.from, w, d.len, d.r + 0.4));
+    }
+    if (at(d.w)) smash(_a.set(a.from.x + sin(yaw) * d.len * 0.6, 0, a.from.z + cos(yaw) * d.len * 0.6), 9, 2);
+    return a.t > d.w + 0.7;
+  }
+  if (d.k === 'beam') {
+    const u = clamp((a.t - d.w) / d.t, 0, 1),
+      w = yaw - d.turn / 2 + d.turn * u;
+    if (a.t < d.w) tele(2, a.from.x, gy, a.from.z, yaw, d.len, Math.abs(d.turn) + 0.15, a.t / d.w, c);
+    else {
+      B.yaw = w;
+      const h = Math.min(d.len, 60);
+      for (let r = B.rad; r < h; r += 1.4) emit(_a.set(a.from.x + sin(w) * r + rv() * 0.2, lerp(B.tall * 0.72, 0.4, Math.min(1, r / (h * 0.55))), a.from.z + cos(w) * r + rv() * 0.2), _b.set(rv(), rv(), rv()), { c: r % 4 < 1.4 ? 0xffffff : c, size: 0.95, life: 0.13, add: 1, a: 1 });
+      tele(1, a.from.x, gy, a.from.z, w, d.r * 0.6, d.len, 1, c);
+      if (((a.t * 9) | 0) !== ((was * 9) | 0)) {
+        const r = d.len * (0.45 + Math.random() * 0.5);
+        elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(w) * r, 0.4, a.from.z + cos(w) * r), 0.5);
+        if (Math.random() < 0.4) smash(_a.set(_b.x, 0, _b.z), 9, 1);
+        noise(0.14, 900, 0.16);
+        G.shake = Math.max(G.shake, 0.22);
+      }
+      if (((a.t * 4) | 0) !== ((was * 4) | 0)) hitMe(d.d, a.from, (x, z) => lane(x, z, a.from, w, d.len, d.r + 0.3), 3);
+    }
+    return a.t > d.w + d.t;
+  }
+  if (d.k === 'leap') {
+    const p = pts[0];
+    if (a.t < d.w) {
+      tele(0, p.x, gy, p.z, 0, d.r, 0, a.t / d.w, c);
+      const u = clamp((a.t - d.w * 0.35) / (d.w * 0.65), 0, 1);
+      if (B.air) B.p.lerpVectors(B.air.from, B.air.to, u).setY(sin(u * PI) * Math.max(9, B.air.from.distanceTo(B.air.to) * 0.35));
+      if (at(d.w * 0.35)) pound(a.from, 5, 0.8);
+    }
+    if (at(d.w)) {
+      B.p.copy(p).setY(0);
+      B.air = null;
+      blow(p.clone().setY(0), d.r, d);
+      pound(p, d.r, 1.5);
+    }
+    return a.t > d.w + 0.5;
+  }
+  // call
+  if (at(d.w)) {
+    ring(_b.copy(a.from).setY(0.5), UP, 16, 0.8, c);
+    pts.forEach((p) => {
+      elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.6), 1);
+      if (!net.up) Object.assign(spawnFoe(Math.random() < 0.25 ? 2 : 0, p.x, p.z, EVID, Math.max(1, RAID.lv >> 2)) || {}, { wake: true });
+    });
+  }
+  return a.t > d.w + 0.4;
+}
+const lane = (x, z, o, w, len, r) => {
+  const dx = x - o.x,
+    dz = z - o.z,
+    f = dx * sin(w) + dz * cos(w);
+  return f > -0.5 && f < len && Math.abs(dx * cos(w) - dz * sin(w)) < r;
+};
+
+/* ───── 판단 (방장) ───── */
+const road = (p) => {
+  // 건물 구역을 피해 차도 위로 옮긴다
+  const h = 14.7 + B.rad,
+    x = p.x - Math.round(p.x / PITCH) * PITCH,
+    z = p.z - Math.round(p.z / PITCH) * PITCH,
+    L = (N - 0.6) * PITCH;
+  if (Math.abs(x) < h && Math.abs(z) < h) {
+    if (Math.abs(x) > Math.abs(z)) p.x += Math.sign(x || 1) * (h - Math.abs(x));
+    else p.z += Math.sign(z || 1) * (h - Math.abs(z));
+  }
+  p.x = clamp(p.x, -L, L);
+  p.z = clamp(p.z, -L, L);
+  return p;
+};
+function think(dt) {
+  const q = BOSS[RAID.k],
+    live = members().filter(up);
+  B.cool -= dt;
+  if ((B.tgtT -= dt) <= 0 || !up(B.tgt)) {
+    B.tgtT = 5 + Math.random() * 3;
+    const close = live.filter((h) => h.p.distanceTo(B.p) < 60);
+    B.tgt = close.length ? close[(Math.random() * close.length) | 0] : live.sort((a, b) => a.p.distanceTo(B.p) - b.p.distanceTo(B.p))[0] || null;
+  }
+  const h = B.tgt,
+    busyNow = B.at < B.w + (B.long || 0.5);
+  if (!h || busyNow || B.down > 0) {
+    B.v.multiplyScalar(Math.exp(-8 * dt));
+    if (!h || B.down > 0) return;
+    if (B.at < B.w * 0.55 && !B.air && !B.long) face(h, dt, 4);
+    return;
+  }
+  const dx = h.p.x - B.p.x,
+    dz = h.p.z - B.p.z,
+    far = Math.hypot(dx, dz),
+    l = Math.max(0, far - B.rad),
+    high = h.p.y - HH > 5;
+  if (B.cool <= 0) {
+    const L = q.all.map((d, i) => [d, i]).filter(([d, i]) => (B.ph > 1 || i < 3) && l <= (d.max ?? 99) && l >= (d.min || 0) && (!high || d.hi) && i !== B.lastA && !(d.k === 'call' && foes.filter((f) => f.ev === EVID && alive(f)).length > 2));
+    const any = L.length ? L[(Math.random() * L.length) | 0] : null;
+    if (any) return use(any[1], h);
+    if (l > 26 || high) return use(-1, h); // 멀거나 높으면 뛰어서 따라간다
+  }
+  if (l > 2.2) {
+    // 모서리를 돌아 쫓는다
+    let mx = dx / far,
+      mz = dz / far;
+    const x = B.p.x - Math.round(B.p.x / PITCH) * PITCH,
+      z = B.p.z - Math.round(B.p.z / PITCH) * PITCH,
+      e = 14.9 + B.rad;
+    if (Math.abs(x) < e && Math.abs(z) < e && far > 5) {
+      if (Math.abs(x) > Math.abs(z)) [mx, mz] = [0, (B.way2 ||= Math.sign(dz) || 1)];
+      else [mx, mz] = [(B.way2 ||= Math.sign(dx) || 1), 0];
+    } else B.way2 = 0;
+    const sp = q.sp * (B.ph > 1 ? 1.25 : 1) * (l > 18 ? 1.5 : 1);
+    B.v.lerp(_a.set(mx * sp, 0, mz * sp), 1 - Math.exp(-4 * dt));
+    B.yaw += wrap(Math.atan2(B.v.x, B.v.z) - B.yaw) * (1 - Math.exp(-4 * dt));
+  } else {
+    B.v.multiplyScalar(Math.exp(-6 * dt));
+    face(h, dt, 4);
+  }
+}
+const face = (h, dt, k) => (B.yaw += wrap(Math.atan2(h.p.x - B.p.x, h.p.z - B.p.z) - B.yaw) * (1 - Math.exp(-k * dt)));
+const HOP = { k: 'leap', ko: '추격', r: 5, d: 20, w: 1.3, n: 1, sp: 0, ps: 'jump' };
+function use(i, h) {
+  const q = BOSS[RAID.k];
+  q.all[4] = HOP; // 다섯째 자리는 누구나 쓰는 추격 도약
+  if (i < 0) i = 4;
+  const d = q.all[i],
+    ground = (x, z, y) => V(x, floorBelow({ x, y: y + 0.3, z }), z),
+    aimAt = (o, k = 0.35) => ground(o.p.x + o.v.x * k, o.p.z + o.v.z * k, o.p.y),
+    pts = [],
+    yaw = Math.atan2(h.p.x + h.v.x * 0.3 - B.p.x, h.p.z + h.v.z * 0.3 - B.p.z);
+  if (d.k === 'circle') pts.push(aimAt(h, 0.5));
+  else if (d.k === 'leap') pts.push(road(aimAt(h, 0.4).setY(0)));
+  else if (/rain|throw|pool/.test(d.k)) {
+    const live = members().filter(up);
+    live.forEach((o) => pts.length < d.n && pts.push(aimAt(o)));
+    while (pts.length < d.n) {
+      const o = live[(Math.random() * live.length) | 0] || h,
+        w = Math.random() * 6.28,
+        r = d.r * (1.2 + Math.random() * 2.4);
+      pts.push(ground(o.p.x + sin(w) * r, o.p.z + cos(w) * r, o.p.y));
+    }
+  } else if (d.k === 'call')
+    for (let j = 0; j < d.n + ((RAID.who.size - 1) >> 1); j++) {
+      const w = B.yaw + (j - 1) * 0.8;
+      pts.push(road(V(B.p.x + sin(w) * 5, 0.05, B.p.z + cos(w) * 5)));
+    }
+  B.yaw = yaw;
+  B.lastA = i;
+  B.long = d.k === 'beam' ? d.t + 0.3 : 0.6;
+  B.cool = d.w + B.long + (B.ph > 1 ? 0.45 : 1.0) + Math.random() * 0.5;
+  RAID.wreck = Math.min(100, RAID.wreck + (d.k === 'call' ? 0 : 0.65)); // 공격할 때마다 도시가 무너진다
+  G.tellAll?.({ t: 'ba', i, s: ++B.seq, p: pts.map((p) => [p.x, p.y, p.z].map((x) => +x.toFixed(2))), y: +yaw.toFixed(3) });
+  launch(i, B.seq, pts, yaw);
+}
+export function gotAct(m) {
+  if (!int(m.i, 0, 4) || !int(m.s, 1, 1e6) || !num(m.y, 10) || !Array.isArray(m.p) || m.p.length > 12 || !m.p.every((p) => Array.isArray(p) && p.length === 3 && p.every((x) => num(x, 1e4)))) return;
+  const q = BOSS[RAID.k];
+  q.all[4] = HOP;
+  if (/leap|circle/.test(q.all[m.i].k) && !m.p.length) return;
+  B.yaw = m.y;
+  launch(m.i, m.s, m.p.map((p) => V(...p)), m.y);
+}
+
+/* ───── 피해 ───── */
+function bossHit(d, stun) {
+  if (!mine() || RAID.st !== 'fight' || !(d > 0)) return;
+  _a.copy(S.p).sub(B.p).setY(0).normalize().multiplyScalar(B.rad * 0.8).add(B.p);
+  number(_a.setY(clamp(S.p.y - 0.2, 0.6, B.tall)), Math.round(d * (B.down > 0 ? 1.3 : 1)));
+  if (net.up) G.tell({ t: 'bh', d: +d.toFixed(1) });
+  else takeHit(d);
+}
+export function takeHit(d) {
+  if (RAID.st !== 'fight' || net.up) return;
+  B.hp -= d * (B.down > 0 ? 1.3 : 1);
+  if (!(B.down > 0) && (B.poise -= d) <= 0) {
+    // 많이 맞으면 무릎을 꿇는다. 이때가 기회다
+    B.down = 4.2;
+    B.poise = B.max * 0.24;
+    acts.length = 0;
+    B.air = null;
+    B.p.y = 0;
+    G.tellAll?.({ t: 'bd' });
+    kneel();
+  }
+  if (B.hp <= 0) {
+    B.hp = 0;
+    win(true);
+  }
+}
+export function kneel() {
+  acts.length = 0;
+  Object.assign(B, { down: 4.2, act: null, at: 9, air: null });
+  pound(B.p, 5, 0.9);
+  alarm('빌런이 무릎을 꿇었습니다. 지금 몰아치세요!', 0xffd76a);
+}
+function win(ok) {
+  RAID.ok = ok;
+  law[RAID.z] = clamp(law[RAID.z] + (ok ? 22 : -26), 0, 100);
+  finale(ok);
+  share();
+}
+// 모두의 화면에서 한 번씩 일어나는 마무리. 보상도 여기서 한 번만 준다
+function finale(ok) {
+  Object.assign(RAID, { st: 'end', t: 0, ok });
+  B.st = 'off';
+  G.boss = null;
+  acts.length = 0;
+  clearFoes(EVID);
+  const q = BOSS[RAID.k];
+  if (ok) {
+    Object.assign(B, { down: 99, act: null, air: null });
+    B.p.y = 0;
+    if (mine()) {
+      const h = me(),
+        first = !h.won[RAID.k];
+      h.won[RAID.k]++;
+      loot(forBoss(RAID.lv, q.fav, first ? 4 : 0));
+      const xp = 220 + RAID.lv * 45,
+        lvUp = gain(xp);
+      alarm(`${q.ko} 격파!  경험치 +${xp}`, 0xffd76a);
+      if (lvUp) setTimeout(levelUp, 1500);
+      save();
+    } else alarm(`${q.ko} 격파!`, 0xffd76a);
+    tone(392, 784, 0.6, 'triangle', 0.16);
+    setTimeout(() => tone(523, 1046, 0.9, 'triangle', 0.16), 350);
+  } else {
+    Object.assign(B, { act: 'roar', at: 0, w: 0.5 });
+    alarm('도시를 지키지 못했습니다. 빌런이 어둠 속으로 사라집니다', 0xff4a3a);
+    tone(300, 70, 1.4, 'sawtooth', 0.12);
+  }
+}
+function ending(dt) {
+  const q = BOSS[RAID.k],
+    t = RAID.t;
+  if (RAID.ok) {
+    if (t < 3.4 && Math.random() < dt * 7) {
+      _a.set(B.p.x + rv() * q.rad, Math.random() * q.tall * 0.7 + 0.5, B.p.z + rv() * q.rad);
+      elFx(q.el, _a, 0.7);
+      flash(_a, q.c, 1.6);
+      noise(0.3, 400, 0.4);
+      G.shake = Math.max(G.shake, 0.35);
+    }
+    if (t > 3.4 && !B.death) {
+      B.death = 1;
+      _a.copy(B.p).setY(q.tall * 0.4);
+      for (let i = 0; i < 160; i++) emit(_b.set(_a.x + rv() * q.rad, Math.random() * q.tall * 0.8, _a.z + rv() * q.rad), _c.set(rv() * 9, 4 + Math.random() * 12, rv() * 9), { c: i % 3 ? q.c : 0xffffff, size: 0.5, life: 2, add: 1, drag: 1, a: 1 });
+      flash(_a, q.c, 7);
+      pound(B.p, 10, 1.6);
+      for (let i = 0; i < 3; i++) ring(_c.copy(B.p).setY(0.4 + i * 2), UP, 18 + i * 9, 1.2, i ? q.c : 0xffffff);
+      if (rig) rig.root.visible = false;
+    }
+  } else if (t > 1.6 && !B.death) {
+    B.death = 1;
+    for (let i = 0; i < 12; i++) smokeUp(_a.copy(B.p).setY(i * 0.6), 5, 0x1c1620, 2.2);
+    elFx(q.el, _a.copy(B.p).setY(1), 2);
+    if (rig) rig.root.visible = false;
+  }
+  if (t > 6) net.up ? clearRaid() : stopRaid();
+}
+export function stopRaid() {
+  if (RAID.st === 'off') return;
+  clearRaid();
+  if (!net.up) G.tellAll?.({ ...pack(), st: 'off' });
+}
+export function clearRaid() {
+  RAID.st = 'off';
+  RAID.who = new Set();
+  B.st = 'off';
+  G.boss = null;
+  acts.length = 0;
+  clearFoes(EVID);
+  banner(false);
+  rig?.dispose();
+  rig = null;
+  rigK = -1;
+  teles.forEach((m) => (m.visible = false));
+  chunks.forEach((m) => (m.visible = false));
+}
+
+/* ───── 도시 파괴: 외벽의 구멍, 불길, 연기 ───── */
+const HN = 40,
+  holes = [],
+  burns = [];
+let holeM,
+  hi = 0;
+function initHoles() {
+  const rnd = (s) => Math.abs(Math.sin(s * 127.1) * 43758.5) % 1;
+  const draw = (glow) =>
+    canvasTex(512, 512, (g) => {
+      g.clearRect(0, 0, 512, 512);
+      const edge = (k, r0) => {
+        g.beginPath();
+        for (let i = 0; i < 40; i++) {
+          const a = (i / 40) * PI * 2,
+            r = r0 * (0.72 + rnd(i + 3) * 0.34 + sin(a * 3) * 0.05) * k;
+          g[i ? 'lineTo' : 'moveTo'](256 + cos(a) * r, 256 + sin(a) * r * 0.92);
+        }
+        g.closePath();
+      };
+      if (glow) {
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, 512, 512);
+        edge(1, 196);
+        g.fillStyle = '#ff6a1a';
+        g.fill();
+        edge(0.93, 196);
+        g.fillStyle = '#000';
+        g.fill();
+        g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 26; i++) {
+          const x = 130 + rnd(i) * 250,
+            y = 250 + rnd(i + 50) * 140,
+            q = g.createRadialGradient(x, y, 0, x, y, 8 + rnd(i + 9) * 34);
+          q.addColorStop(0, 'rgba(255,120,30,.8)');
+          q.addColorStop(1, 'rgba(255,60,0,0)');
+          g.fillStyle = q;
+          g.fillRect(x - 50, y - 50, 100, 100);
+        }
+        return;
+      }
+      // 그을음 → 깨진 벽돌 단면 → 어두운 안쪽과 끊어진 층, 철근
+      const s = g.createRadialGradient(256, 256, 120, 256, 256, 256);
+      s.addColorStop(0, 'rgba(12,9,10,.95)');
+      s.addColorStop(1, 'rgba(12,9,10,0)');
+      g.fillStyle = s;
+      g.fillRect(0, 0, 512, 512);
+      edge(1.08, 196);
+      g.fillStyle = '#7a6c66';
+      g.fill();
+      edge(1, 196);
+      g.fillStyle = '#3a3130';
+      g.fill();
+      g.save();
+      edge(0.93, 196);
+      g.clip();
+      const d = g.createLinearGradient(0, 80, 0, 430);
+      d.addColorStop(0, '#0b090b');
+      d.addColorStop(1, '#1d1512');
+      g.fillStyle = d;
+      g.fillRect(0, 0, 512, 512);
+      for (const y of [190, 318]) {
+        g.fillStyle = '#5b5250';
+        g.fillRect(60, y, 390, 20);
+        g.fillStyle = '#2c2625';
+        g.fillRect(60, y + 20, 390, 9);
+        g.strokeStyle = '#8a6a50';
+        g.lineWidth = 3;
+        for (let i = 0; i < 9; i++) {
+          const x = 90 + i * 40;
+          g.beginPath();
+          g.moveTo(x, y + 6);
+          g.quadraticCurveTo(x + 10, y + 40, x + (rnd(i + y) - 0.5) * 50, y + 36 + rnd(i) * 42);
+          g.stroke();
+        }
+      }
+      g.fillStyle = '#463c39';
+      for (let i = 0; i < 26; i++) g.fillRect(90 + rnd(i + 70) * 320, 380 + rnd(i + 90) * 60, 14 + rnd(i) * 40, 10 + rnd(i + 5) * 22);
+      g.restore();
+    });
+  holeM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: draw(0), emissiveMap: draw(1), emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), HN);
+  holeM.instanceMatrix.array.fill(0);
+  holeM.frustumCulled = false;
+  scene.add(holeM);
+  for (let i = 0; i < HN; i++) holes.push(0);
+}
+const _m = new THREE.Matrix4(),
+  _q = new THREE.Quaternion(),
+  _s = V(),
+  _n = V(),
+  _z = V(0, 0, 1);
+export function smash(p, r, n = 1) {
+  const L = near(p.x - r - 5, p.z - r - 5, p.x + r + 5, p.z + r + 5);
+  for (const b of L) {
+    if (b.y1 - b.y0 < 7 || b.y0 > 3 || b.x1 - b.x0 < 6 || b.z1 - b.z0 < 6 || n <= 0) continue;
+    const ox = Math.max(b.x0 - p.x, p.x - b.x1),
+      oz = Math.max(b.z0 - p.z, p.z - b.z1),
+      d = Math.max(ox, oz);
+    if (d < 0 || d > r + 5 || Math.min(ox, oz) > 0 || Math.random() < 0.25) continue;
+    n--;
+    const w = 3 + Math.random() * 3.6,
+      top = Math.min(b.y1 - w * 0.6, 17),
+      y = clamp(2.6 + Math.random() * 12, w * 0.55, Math.max(w * 0.55, top));
+    if (ox > oz) _n.set(p.x < b.x0 ? -1 : 1, 0, 0);
+    else _n.set(0, 0, p.z < b.z0 ? -1 : 1);
+    _s.set(ox > oz ? (p.x < b.x0 ? b.x0 : b.x1) : clamp(p.x + rv() * r * 0.6, b.x0 + w / 2, b.x1 - w / 2), y, ox > oz ? clamp(p.z + rv() * r * 0.6, b.z0 + w / 2, b.z1 - w / 2) : p.z < b.z0 ? b.z0 : b.z1);
+    hi = (hi + 1) % HN;
+    _q.setFromUnitVectors(_z, _n);
+    const at = _s.clone();
+    holeM.setMatrixAt(hi, _m.compose(_c.copy(at).addScaledVector(_n, 0.07 + (hi % 5) * 0.004), _q, _s.set(w, w * (0.85 + Math.random() * 0.4), 1)));
+    holeM.instanceMatrix.needsUpdate = true;
+    holes[hi] = 1;
+    glass(at, _b.copy(_n).multiplyScalar(22), 22);
+    shock(at, _n, 0.55, false);
+    dust(at, 10, 4, 1.2, 0xa39a96);
+    fire(at, 8, 3, 0.8, 3);
+    burns.push({ p: at.addScaledVector(_n, 0.4), t: 45 + Math.random() * 25 });
+    if (burns.length > 16) burns.shift();
+  }
+}
+function burn(dt) {
+  for (let i = burns.length; i--; ) {
+    const q = burns[i];
+    if ((q.t -= dt) <= 0) {
+      burns.splice(i, 1);
+      continue;
+    }
+    const d = q.p.distanceTo(S.p);
+    if (d > 130) continue;
+    if (Math.random() < dt * (d < 50 ? 9 : 4)) fire(q.p, 1, 0.6, 0.75, 2.6);
+    if (Math.random() < dt * 2.2) emit(q.p, _a.set(rv() * 0.5, 2.4, rv() * 0.5), { c: 0x241e22, size: 1.5, life: 3.4, grow: 2.6, drag: 0.3, a: 0.34 });
+  }
+}
+// 던지는 건물 잔해
+const chunks = [];
+function initChunks() {
+  const g = new THREE.IcosahedronGeometry(1, 3),
+    a = g.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    const x = a.getX(i),
+      y = a.getY(i),
+      z = a.getZ(i),
+      k = 0.8 + Math.round(sin(x * 3.1 + y * 2.3) * 2) * 0.09 + sin(z * 5.7 + x * 4.1) * 0.07 + sin(y * 11 + z * 9) * 0.03;
+    a.setXYZ(i, x * k * 1.25, y * k * 0.85, z * k);
+  }
+  g.computeVertexNormals();
+  const m = new THREE.MeshStandardMaterial({ color: 0x8a807c, roughness: 0.95, flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const o = new THREE.Mesh(g, m);
+    o.visible = false;
+    o.castShadow = true;
+    scene.add(o);
+    chunks.push(o);
+  }
+}
+const chunk = (i, p, s) => {
+  const o = chunks[i % 6];
+  o.visible = true;
+  o.position.copy(p);
+  o.scale.setScalar(s);
+  o.rotation.set(G.clock * 4 + i, G.clock * 3, i);
+  smokeUp(p, 1, 0x6a605c, 0.6);
+};
+
+/* ───── 매 프레임 ───── */
+let beat = 0;
+export function updateRaid(dt) {
+  burn(dt);
+  G.doom = damp(G.doom || 0, /intro|fight/.test(RAID.st) && S.p.distanceTo(B.p) < 400 ? 1 : 0, 1.1, dt);
+  if (RAID.st === 'off' && holes.length && !burns.length && holes.some(Boolean)) {
+    // 불이 모두 꺼지면 외벽도 복구된 것으로 친다
+    holes.fill(0);
+    holeM.instanceMatrix.array.fill(0);
+    holeM.instanceMatrix.needsUpdate = true;
+  }
+  teles.forEach((m, i) => i < teleN && (m.visible = false));
+  chunks.forEach((m) => (m.visible = false));
+  teleN = 0;
+  if (RAID.st === 'off' || (S.mode !== 'play' && !net.live)) return;
+  RAID.t += dt;
+  const q = BOSS[RAID.k];
+  if (!net.up) {
+    for (const i of RAID.who) if (i !== net.id && !net.players.has(i)) request(i, 'leave', RAID.k); // 나간 사람은 뺀다
+    if (RAID.st === 'off') return;
+    if (RAID.st === 'lobby' && RAID.t > LOBBY) begin();
+    if (RAID.st === 'intro' && RAID.t > INTRO) fight();
+  }
+  if (RAID.st === 'lobby') return;
+  if (/intro|fight/.test(RAID.st) && mine() !== B.in) mine() ? join() : (B.in = false);
+  if (RAID.st === 'intro') intro(dt);
+  if (RAID.st === 'fight') {
+    B.st = 'on';
+    G.boss = mine() ? B : null;
+    if (B.down > 0) B.down = Math.max(0, B.down - dt);
+    B.at += dt;
+    if (!net.up) {
+      if (B.ph < 2 && B.hp < B.max * 0.5) {
+        B.ph = 2;
+        Object.assign(B, { act: 'roar', at: 0, w: 0.5, long: 0.8, cool: 1.6 });
+        G.tellAll?.({ t: 'bp' });
+        rage();
+      }
+      think(dt);
+      if (!B.air) {
+        B.p.addScaledVector(B.v, dt);
+        road(B.p);
+      }
+      RAID.wreck = Math.min(100, RAID.wreck + dt * 0.1);
+      if (RAID.wreck >= 100) win(false);
+    } else if (!B.air) {
+      B.p.addScaledVector(B.v, dt);
+      B.p.lerp(B.tp, 1 - Math.exp(-6 * dt));
+      if (B.at > B.w + 0.6) B.yaw += wrap(B.ty - B.yaw) * (1 - Math.exp(-8 * dt));
+    }
+    for (let i = acts.length; i--; ) if (RAID.st === 'fight' && acts[i] && step(acts[i], dt)) acts.splice(i, 1);
+    // 몸에 부딪히면 밀려난다
+    const dx = S.p.x - B.p.x,
+      dz = S.p.z - B.p.z,
+      l = Math.hypot(dx, dz) || 0.01,
+      R0 = B.rad * 0.72 + 0.3;
+    if (l < R0 && feet() < B.p.y + B.tall * 0.9 && S.p.y > B.p.y) {
+      S.p.x = B.p.x + (dx / l) * R0;
+      S.p.z = B.p.z + (dz / l) * R0;
+    }
+    if ((beat -= dt) <= 0 && mine()) {
+      // 심장 소리: 빌런이 다칠수록 빨라진다
+      beat = B.ph > 1 ? 0.62 : 0.95;
+      tone(62, 38, 0.22, 'sine', 0.2);
+      setTimeout(() => tone(52, 34, 0.18, 'sine', 0.14), 170);
+    }
+  }
+  if (RAID.st === 'end') {
+    B.at += dt;
+    ending(dt);
+  }
+  if (RAID.st === 'intro') B.at = (B.at || 0) + dt;
+  if (rig && RAID.st !== 'off') {
+    rig.root.visible = RAID.st === 'intro' ? (q.way === 'portal' ? RAID.t > FALL - 0.1 : q.way === 'rise' ? RAID.t > FALL - 0.35 : RAID.t > 2.2) : !B.death;
+    if (!rig.root.visible) return;
+    const landing = RAID.st === 'intro' && RAID.t < 4.1;
+    rig.pose({ p: B.p, yaw: B.yaw, sp: B.air ? 0 : Math.hypot(B.v.x, B.v.z), act: landing ? 'jump' : B.act, at: landing ? (RAID.t < FALL ? 0.3 : 0.62 + Math.max(0, RAID.t - 3.4) * 0.7) : B.at, w: landing ? 0.6 : B.w, down: B.down, hurt: B.ph > 1 || RAID.st === 'end' ? 0.75 : 0.25 * (1 - B.hp / B.max) }, dt);
+    if (rig.step && RAID.st === 'fight') {
+      _a.copy(B.p);
+      dust(_a, 5, 2, 0.6);
+      shock(_a, UP, 0.24, false);
+      G.shake = Math.max(G.shake, clamp(0.32 - _a.distanceTo(S.p) / 90, 0, 0.3));
+      noise(0.25, 90, clamp(0.6 - _a.distanceTo(S.p) / 60, 0, 0.5));
+    }
+    if (Math.random() < dt * (B.ph > 1 ? 14 : 5)) {
+      rig.J.chest.getWorldPosition(_a);
+      emit(_a.add(_b.set(rv() * q.rad * 0.8, rv() * q.rad, rv() * q.rad * 0.8)), _b.set(0, 1.5, 0), { c: q.c, size: B.ph > 1 ? 0.4 : 0.22, life: 1.1, add: 1, a: 0.8 });
+    }
+  }
+}
+export function rage() {
+  B.ph = 2;
+  Object.assign(B, { act: 'roar', at: 0, w: 0.5 });
+  acts.length = 0;
+  B.air = null;
+  B.p.y = 0;
+  alarm(`${BOSS[RAID.k].ko}의 심장이 폭주합니다`, col());
+  ring(_c.copy(B.p).setY(2), UP, 26, 1, col());
+  flash(_c, col(), 5);
+  noise(1.5, 220, 0.8);
+  tone(110, 45, 1.2, 'sawtooth', 0.14);
+  G.shake = Math.max(G.shake, 0.9);
+}
+// 방장이 0.1초마다 보내는 위치와 체력
+export const bossWire = () => (RAID.st === 'fight' ? [B.p.x, B.p.z, wrap(B.yaw), B.v.x, B.v.z, Math.ceil(B.hp), B.max, RAID.wreck, B.ph, B.down].map((x) => +x.toFixed(2)) : 0);
+export function gotBoss(b) {
+  if (RAID.st !== 'fight' || !Array.isArray(b) || b.length !== 10 || !b.every((x) => num(x)) || b[6] <= 0) return;
+  B.tp.set(b[0], 0, b[1]);
+  if (B.p.distanceTo(B.tp) > 30 && !B.air) B.p.copy(B.tp);
+  B.ty = b[2];
+  B.v.set(clamp(b[3], -20, 20), 0, clamp(b[4], -20, 20));
+  Object.assign(B, { hp: clamp(b[5], 0, b[6]), max: b[6], ph: b[8] > 1 ? 2 : 1 });
+  if (!(b[9] > 0)) B.down = 0;
+  RAID.wreck = clamp(b[7], 0, 100);
+}
+// 지도와 화면 글
+export const raidPin = () => (/lobby|intro|fight/.test(RAID.st) ? [{ p: RAID.st === 'fight' ? B.p : RAID.p, c: '#' + col().toString(16).padStart(6, '0'), n: BOSS[RAID.k].ko }] : []);
+export const lobbyText = (key) =>
+  RAID.st !== 'lobby'
+    ? ''
+    : `레이드 모집  ${BOSS[RAID.k].ko} 레벨 ${RAID.lv}\n${[...RAID.who].map(nameOf).join(', ')}  ${RAID.who.size}/${MAXN}명\n${RAID.by === net.id ? `${key} 바로 시작` : mine() ? `${key} 참가 취소` : `${key} 참가`}   ${Math.max(0, Math.ceil(LOBBY - RAID.t))}초 뒤 자동 시작`;
+// 참가 키 하나로 상황에 맞는 일을 한다
+export const raidKey = () => {
+  if (RAID.st === 'lobby') ask(RAID.by === net.id ? 'go' : mine() ? 'leave' : 'join');
+  else if (/intro|fight/.test(RAID.st) && !mine()) ask('join');
+};

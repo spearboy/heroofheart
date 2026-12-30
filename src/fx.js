@@ -1,0 +1,384 @@
+// 효과: 판 한 묶음(연기, 획, 불꽃, 조각, 섬광, 번개, 기둥, 껍질, 바닥)과 활 한 묶음(충격파, 베기)을 두 번에 그린다
+import * as THREE from 'three';
+import { CALM, FWD, PI, UP, V, cos, sin } from './core.js';
+import { hemi, renderer, scene, sun, SUN } from './view.js';
+import { NOISE, U as SURF } from './surface.js';
+
+/* 종류. emit 은 k 가 없으면 넣은 값으로 고른다 */
+export const K = { smoke: 0, streak: 1, flame: 2, shard: 3, star: 4, drop: 5, line: 6, column: 7, shell: 8, field: 9, mark: 10 };
+const PN = 4200,
+  BN = 72, // 오래 남는 큰 면은 알갱이에 밀려 사라지지 않게 자리를 따로 둔다
+  AN = 64;
+const lamp = new THREE.PointLight(0xffffff, 0, 26, 1.6);
+scene.add(lamp);
+const uni = {
+  uN: SURF.uN,
+  uH: { value: 1 },
+  uT: { value: 0 },
+  uSun: { value: new THREE.Color() },
+  uSky: { value: new THREE.Color() },
+  uSd: { value: SUN },
+  uL: { value: lamp.position },
+  uLc: { value: new THREE.Color() },
+};
+const LIB = `${NOISE}
+uniform float uT;uniform vec3 uSun,uSd;
+float hh(float x){return fract(sin(x*91.7)*437.58);}
+// 어두운 끝, 주색, 흰 심지의 세 단계
+vec3 rmp(vec3 c,float h){return mix(mix(c*c*.55+c*.05,c*1.35,smoothstep(0.,.5,h)),mix(c,vec3(1.),.72)*2.1,smoothstep(.62,1.,h));}
+`;
+const END = `
+gl_FragColor=vec4(o,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+gl_FragColor=vec4(gl_FragColor.rgb*a,a*cov);}`;
+const OPT = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, uniforms: uni };
+// 인스턴스마다 넣는 값은 vec4 n 개를 이어 붙인 한 덩어리로 올린다
+function batch(g, names, n, mat) {
+  const G = new THREE.InstancedBufferGeometry(),
+    b = new THREE.InstancedInterleavedBuffer(new Float32Array(n * names.length * 4), names.length * 4).setUsage(THREE.DynamicDrawUsage);
+  G.setAttribute('position', g.attributes.position);
+  G.setIndex(g.index);
+  names.forEach((k, i) => G.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4)));
+  G.instanceCount = 0;
+  const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ ...OPT, ...mat }));
+  m.frustumCulled = false;
+  m.renderOrder = 4;
+  scene.add(m);
+  return {
+    a: b.array,
+    up(k) {
+      G.instanceCount = k;
+      b.clearUpdateRanges();
+      b.addUpdateRange(0, k * names.length * 4);
+      b.needsUpdate = k > 0;
+    },
+  };
+}
+const quads = batch(new THREE.PlaneGeometry(2, 2), ['aP', 'aQ', 'aC', 'aM'], PN + BN, {
+  vertexShader: `attribute vec4 aP,aQ,aC,aM;uniform float uH;uniform vec3 uSky,uL,uLc;
+varying vec2 q,e;varying vec3 nn;varying float wy;flat varying vec4 c,m;flat varying vec3 l;flat varying float k;
+void main(){k=aP.w;c=aC;m=aM;q=position.xy;e=q;nn=vec3(0.,1.,0.);vec3 p=aP.xyz,F=cameraPosition-p,R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),T=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+float s=m.x*.5,d=length(F),u=m.y,ln=length(aQ.xyz),px=1.1*d/(projectionMatrix[1][1]*uH);
+l=uSky+uLc/(pow(distance(p,uL),1.6)+1.5);
+// 눈앞에서 화면을 덮지 않게 가까우면 옅어진다
+if(k<8.5)c.a*=k<.5||k>6.5?smoothstep(.4+s*.4,1.+s*1.6,d):smoothstep(.25,.9,d);
+if(c.a<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
+if(k<.5||k==4.||k==8.){if(k==4.)s*=mix(.5,1.,min(1.,u*7.))*(1.-u*.3);float a=k==8.?0.:m.z*6.283+(k<.5?u*(m.z-.5)*1.4:0.);vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*q;e=r;p+=(R*r.x+T*r.y)*s;}
+else if(k==3.){vec3 w=normalize(vec3(fract(m.z*7.1),fract(m.z*13.7),fract(m.z*29.3))-.5);float a=m.z*40.+m.w;vec3 v=vec3(q*s,0.),z=vec3(0.,0.,1.);p+=v*cos(a)+cross(w,v)*sin(a)+w*dot(w,v)*(1.-cos(a));nn=z*cos(a)+cross(w,z)*sin(a)+w*w.z*(1.-cos(a));}
+else if(k>8.5){vec4 r=aQ;vec3 v=vec3(q*s,0.);p+=v+2.*cross(r.xyz,cross(r.xyz,v)+r.w*v);}
+else{vec3 ax=ln>1e-4?aQ.xyz/ln:T,sd=normalize(cross(ax,F)+R*1e-4);
+float hl=k==7.?ln*.5:k==6.?ln*.5+s*.12:k==2.?s*1.9:s+ln*.5;if(k==7.)p+=ax*ln*.5;
+if(k==1.||k==5.){m.w=hl/s;float w=max(s,px);c.a*=s/w;s=w;}
+p+=sd*q.x*s+ax*q.y*hl;}
+wy=p.y;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+  fragmentShader: `varying vec2 q,e;varying vec3 nn;varying float wy;flat varying vec4 c,m;flat varying vec3 l;flat varying float k;
+${LIB}
+void main(){float u=m.y,s=m.z*50.,r=length(q),a=0.,cov=0.,h;vec3 o=c.rgb;
+if(k<.5){if(r>1.)discard;float n=n3(vec3(q*1.5,s+u*.9))*.6+n3(vec3(q*4.,s+u*1.6))*.4;h=(1.-r)*1.25+(n-.5)*1.7;
+a=smoothstep(u*.75,u*.75+.55,h)*min(1.,u*10.)*(1.-u*u)*smoothstep(-.02,.45,wy);
+vec3 N=normalize(vec3(e+(n-.5)*1.3,.7)),S=(viewMatrix*vec4(uSd,0.)).xyz;o*=l+uSun*(.22+.78*max(0.,dot(N,S)*.7+.3));o*=.72+.5*n;cov=1.;}
+else if(k==1.){float y=q.y*.5+.5,w=smoothstep(0.,.8,y)*(1.-smoothstep(.86,1.,y));h=mix((1.-r)*1.2,(1.-abs(q.x)/max(w,.04))*(.3+.75*y),smoothstep(1.2,2.4,m.w));
+a=smoothstep(0.,.3,h)*(1.-u*u);o=rmp(c.rgb,h*(1.35-u*.8));cov=.4;}
+else if(k==2.){float y=q.y*.5+.5,n=n3(vec3(q.x*1.5,y*1.7-u*2.2,s))-.5,n2=n3(vec3(q.x*3.6,y*3.8-u*4.4,s+9.))-.5;
+h=(1.-abs(q.x+n*.5*y)*(1.05+y*1.5))*smoothstep(0.,.22,y)*(1.15-y*.75)+n*.8+n2*.65*y-u*.85;
+a=smoothstep(.02,.24,h)*smoothstep(1.,.8,y);o=mix(vec3(.32,.018,.004),vec3(1.5,.27,.025),smoothstep(.08,.42,h));o=mix(o,vec3(2.3,1.3,.42),smoothstep(.42,.9,h));if(c.a<0.)a=0.;cov=.62;}
+else if(k==3.){float b=0.;for(int i=0;i<4;i++){float t=float(i)*1.571+hh(s+float(i))*1.2;b=max(b,dot(q,vec2(cos(t),sin(t)))/(.4+.5*hh(s*3.+float(i))));}if(b>1.)discard;
+float L=dot(normalize(nn),uSd);o*=l*(.8+.3*nn.y)+uSun*abs(L);o+=(uSun+l*.4)*pow(abs(L),18.)*.8;a=1.-smoothstep(.75,1.,u);cov=1.;}
+else if(k==4.){vec2 w=vec2(q.x+q.y,q.x-q.y)*.7071;float A=max(0.,1.-abs(q.x))/(1.+abs(q.y)*46.),B=max(0.,1.-abs(q.y)*1.5)/(1.+abs(q.x)*46.),C=max(0.,1.-abs(w.x)*2.1)/(1.+abs(w.y)*34.),D=max(0.,1.-abs(w.y)*2.6)/(1.+abs(w.x)*34.);
+h=(A*A+B*B+.7*(C+D)+.75*smoothstep(.3,0.,r))*(1.-u*u);a=smoothstep(.03,.55,h);o=rmp(c.rgb,h*1.15);cov=.45;}
+else if(k==5.){float y=q.y*.5+.5,w=max(.12,smoothstep(0.,.75,y)*(1.-smoothstep(.85,1.,y)));h=1.-abs(q.x)/w;a=smoothstep(0.,.5,h)*(1.-u*u);o*=l*1.2+uSun*(.45+.9*smoothstep(.55,1.,h));cov=.85;}
+else if(k==6.){float w=(n3(vec3(q.y*2.6+s,s,u*9.))-.5)*m.w*(1.-q.y*q.y),d=abs(q.x-w*1.1);h=exp(-d*d*95.)*1.15+exp(-d*8.)*.42;h*=(1.-u)*mix(1.,.6+.4*hh(floor(u*7.)+s),m.w);
+a=smoothstep(.04,.75,h)*(1.-smoothstep(.9,1.,abs(q.x)));o=rmp(c.rgb,h*1.1);cov=.35;}
+else if(k==7.){float y=q.y*.5+.5,x=q.x/mix(m.w,1.,y*(1.6-.6*y));if(abs(x)>1.)discard;float t=asin(x)*.7,T=uT;
+float n=n3(vec3(t*2.2+y*3.4-T*3.1,y*4.5-T*1.6,s))*.6+n3(vec3(t*5.-y*6.+T*5.6,y*9.-T*2.3,s+7.))*.4;
+h=(n-.36)*2.1+x*x*.42-y*.42-smoothstep(.5,1.,u)*1.3;a=smoothstep(0.,.6,h)*smoothstep(0.,.07,y)*smoothstep(1.,.72,y)*(1.-pow(abs(x),7.))*min(1.,u*14.);o=rmp(c.rgb,h*.95);cov=.55;}
+else if(k==8.){if(r>1.)discard;float z=sqrt(1.-r*r),n=n3(vec3(q*2.4,z*2.4+uT*.7+s)),f=pow(r,4.),v=1.-smoothstep(0.,.07,abs(n-.5));
+h=f*.95+v*.6*(.25+f)-smoothstep(.65,1.,u)*1.2;a=smoothstep(.05,.95,h)*smoothstep(1.,.97,r)*min(1.,u*16.);o=rmp(c.rgb,h*.85);cov=.3+m.w;}
+else if(k==9.){if(r>1.)discard;float R=m.x*.5,g=atan(q.y,q.x)+(1.-r)*m.w*3.2+uT*m.w*1.5;vec2 d=vec2(cos(g),sin(g))*r*R;
+float n=n3(vec3(d*.95,s+uT*.25))*.62+n3(vec3(d*2.6,s-uT*.4))*.38,v=1.-smoothstep(0.,.085,abs(n-.5)),b=smoothstep(1.-.7/R,1.-.12/R,r)*smoothstep(1.,1.-.06/R,r),f=min(1.,u*14.)*(1.-smoothstep(.82,1.,u));
+h=(v*.72*(1.-r*.35)+b*.8+max(0.,n-.56)*1.7)*f;a=clamp(smoothstep(.02,.6,h)+.3*f*smoothstep(1.,.8,r)*step(m.w,.01),0.,1.);o=rmp(c.rgb,h*.85)*smoothstep(0.,.3,h);cov=mix(.75,.4,step(.01,m.w));}
+else{if(r>1.)discard;float R=m.x*.5,n=n3(vec3(q*R*1.1,s))*.6+n3(vec3(q*R*3.4,s+5.))*.4;h=1.-r+(n-.5)*1.1;a=smoothstep(.08,.6,h)*.8*(1.-smoothstep(.55,1.,u));
+float g=smoothstep(.35,.95,h+(n-.5)*.9)*max(0.,1.-u*3.2);o=vec3(.012,.01,.012)+rmp(c.rgb,g*.9)*g;a=max(a,g*.8);cov=1.;}
+a*=c.a;if(a<.003)discard;${END}`,
+});
+// 활: 고리는 한 바퀴, 베기는 일부. 세로 단 두 줄뿐이라 빈 화소를 거의 칠하지 않는다
+const arcs = batch(new THREE.PlaneGeometry(1, 1, 56, 1).translate(0.5, 0.5, 0), ['aP', 'aQ', 'aC', 'aM', 'aW'], AN, {
+  vertexShader: `attribute vec4 aP,aQ,aC,aM,aW;varying vec2 v,d;flat varying vec4 c,m;flat varying float R;
+void main(){v=position.xy;c=aC;m=aM;R=m.x;float sg=m.w<0.?-1.:1.,full=step(6.2,abs(m.w)),g=(v.x-.5)*m.w,w=aW.x*mix(pow(max(0.,sin(v.x*3.14159)),.65),1.,full);
+if(m.w<0.)g=(v.x-.5)*m.w;d=vec2(sin(g),cos(g));float rr=max(0.,R-w*(1.-v.y));vec3 o=vec3(d*rr,aW.y*v.y*v.y),p=aP.xyz;vec4 r=aQ;p+=o+2.*cross(r.xyz,cross(r.xyz,o)+r.w*o);
+c.a*=smoothstep(.3,1.3,distance(p,cameraPosition));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+  fragmentShader: `varying vec2 v,d;flat varying vec4 c,m;flat varying float R;
+${LIB}
+void main(){float u=m.y,s=m.z*50.,y=v.y,h,a,f=max(fwidth(y),.004);
+if(abs(m.w)>6.2){float n=n3(vec3(d*(2.5+R*.9),s+y*.5))*.6+n3(vec3(d*(7.+R*2.6),s+y*2.2+4.))*.4;h=y*y*1.1+(n-.5)*1.15*(1.15-y)-u*.8;
+a=smoothstep(.12,.75,h);h=h*.62+smoothstep(.8,.97,y)*.55*(1.-u*1.1);a*=(1.-u)*(1.-u*.3);}
+else{float L=abs(m.w)*R,t=v.x,hd=min(1.,u*3.4),n=n3(vec3(t*L*.75,y*5.5,s))*.58+n3(vec3(t*L*1.9,y*15.,s+9.))*.42;
+h=y*1.05+(n-.5)*1.05-(hd-t)*.45-max(0.,u-.26)*1.75;a=smoothstep(.05,.42,h)*step(t,hd)*(1.-smoothstep(hd-.04,hd,t)*step(hd,.99));h=h*.8+smoothstep(.78,.97,y)*.35*(1.-u);}
+a*=smoothstep(1.,1.-f*1.6,y)*c.a;if(a<.004)discard;vec3 o=rmp(c.rgb,h);float cov=.5;${END}`,
+});
+
+export const rv = () => Math.random() * 2 - 1;
+const slot = () => ({ p: V(), v: V(), x: V(), q: new THREE.Quaternion(), c: new THREE.Color(), t: 1, life: 1, on: null }),
+  pt = Array.from({ length: PN }, slot),
+  big = Array.from({ length: BN }, slot),
+  arc = Array.from({ length: AN }, slot);
+let pi = 0,
+  bi = 0,
+  ai = 0;
+const _e = V(),
+  _f = V(),
+  _c = new THREE.Color(),
+  _q = new THREE.Quaternion(),
+  FLOW = [2, 7]; // 그림 축이 속도와 다른 종류
+const guess = (v, o) =>
+  o.fire ? (o.size > 0.13 ? 2 : 1) : o.grow > 1 ? 0 : o.add ? (o.life <= 0.35 && o.size >= 0.4 && v.lengthSq() < 9 ? (o.size >= 0.9 ? 4 : 6) : 1) : o.g ? ((o.a ?? 0.8) > 0.85 ? 3 : 5) : 0;
+export function emit(p, v, o) {
+  const q = pt[(pi = (pi + 1) % PN)],
+    j = 0.7 + Math.random() * 0.6,
+    k = (q.k = o.k ?? guess(v, o));
+  q.p.copy(p);
+  q.v.copy(v);
+  q.t = 0;
+  q.life = (o.life || 0.6) * (0.7 + Math.random() * 0.6);
+  q.size = (o.size || 0.3) * j * (k === 1 ? 0.42 : k === 5 ? 0.5 : k === 2 ? 1.35 : 1);
+  if (k === 1 && !o.w) q.size = Math.min(0.13, Math.max(0.022, q.size));
+  q.grow = o.grow || (k === 0 ? 0.6 : 0);
+  q.g = o.g || 0;
+  q.drag = o.drag ?? 2;
+  q.a = o.a ?? 0.8;
+  q.c.setHex(o.fire ? 0xff8a2a : o.c);
+  q.sw = o.swirl ?? (o.grow > 1 ? 0.9 : o.add ? 1.6 : 0);
+  q.r = Math.random();
+  q.ex = o.ex ?? (k === 6 ? 1 : 0);
+  q.fix = o.x ? 1 : 0; // 축을 직접 준 획은 속도를 따라 돌지 않는다
+  if (o.x) q.x.copy(o.x);
+  else if (k === 6) q.x.set(rv() * 0.5, 1.4, rv() * 0.5);
+  return q;
+}
+/* 큰 면 하나. x 는 기둥의 축과 길이 또는 바닥의 법선, on 은 따라다닐 위치 */
+export function surface(k, p, o) {
+  const q = big[(bi = (bi + 1) % BN)];
+  q.k = k;
+  q.on = o.on || null;
+  q.p.copy(p);
+  if (q.on) q.p.sub(q.on);
+  q.t = 0;
+  q.life = o.life || 0.6;
+  q.size = o.size * 2;
+  q.grow = o.grow || 0;
+  q.a = o.a ?? 1;
+  q.c.setHex(o.c);
+  q.r = Math.random();
+  q.ex = o.ex || 0;
+  q.x.copy(o.x || UP);
+  if (k > 8) q.q.setFromUnitVectors(FWD, o.x || UP);
+  return q;
+}
+export const star = (p, size, c, life = 0.16) => emit(p, _f.set(0, 0, 0), { k: 4, c, size: size * 2, life, drag: 0, a: CALM ? 0.45 : 1, swirl: 0 });
+export const mark = (p, size, c, n = UP, life = 3.6) => surface(K.mark, _f.copy(p).addScaledVector(n, 0.03), { size, c, x: n, life });
+// 두 점을 잇는 획. w 폭, ex 1 이면 번개처럼 떨린다
+export const line = (a, b, w, c, life = 0.18, ex = 0, al = 1) =>
+  emit(_f.addVectors(a, b).multiplyScalar(0.5), _e.set(0, 0, 0), { k: 6, x: V().subVectors(b, a), c, size: w, life, ex, drag: 0, a: al, swirl: 0 });
+
+export function burst(p, n, o) {
+  for (let i = 0; i < n; i++)
+    emit(
+      p,
+      _e
+        .set(rv(), rv(), rv())
+        .normalize()
+        .multiplyScalar((o.sp || 5) * (0.3 + Math.random() * 0.7)),
+      o,
+    );
+}
+export function dust(p, n, sp, size, c = 0xd9c2b4) {
+  const m = Math.min(n, 26);
+  size *= 1 + (n - m) * 0.012;
+  for (let i = 0; i < m; i++) {
+    const a = Math.random() * 2 * PI,
+      k = sp * (0.4 + Math.random() * 0.6);
+    _f.copy(p);
+    _f.x += sin(a) * 0.3;
+    _f.z += cos(a) * 0.3;
+    emit(_f, _e.set(sin(a) * k, Math.random() * sp * 0.25 + 0.3, cos(a) * k), { c, size: size * 1.25, life: 0.95, grow: 2.4, drag: 3.2, a: 0.5 });
+    if (i % 2) emit(_f, _e.set(sin(a) * k * 1.5, Math.random() * sp * 0.5 + 0.6, cos(a) * k * 1.5), { c: i % 4 > 1 ? 0x9a8a82 : c, size: 0.07, life: 0.7, g: 9, drag: 1.4, a: 0.95 });
+  }
+}
+/* 활 면. q 면의 회전, r 반지름, w 띠 폭, arc 벌어진 각(음수는 반대로 휘두름), v 날아가는 속도 */
+export function band(p, o) {
+  const q = arc[(ai = (ai + 1) % AN)];
+  q.p.copy(p);
+  if (o.v) q.v.copy(o.v);
+  else q.v.set(0, 0, 0);
+  q.q.copy(o.q);
+  q.t = -(o.wait || 0);
+  q.life = o.life || 0.4;
+  q.size = o.r;
+  q.w = o.w;
+  q.up = o.up || 0;
+  q.arc = o.arc || 6.2832;
+  q.grow = o.grow ?? 0;
+  q.a = o.a ?? 1;
+  q.c.setHex(o.c);
+  q.r = Math.random();
+  q.on = o.on || null;
+  if (q.on) q.p.sub(q.on);
+  return q;
+}
+export function ring(p, n, size, life, c, wait = 0) {
+  _q.setFromUnitVectors(FWD, n);
+  return band(_f.copy(p).addScaledVector(n, 0.05), { q: _q, r: size, w: Math.min(size * 0.5, 2.3), up: Math.min(size * 0.13, 0.9), life: life * 1.15, c, grow: 1, wait });
+}
+/* 초승달 베기. f 앞, roll 면의 기울기(0 수평, π/2 수직), arc 양수는 왼쪽에서 오른쪽 */
+const _X = V(),
+  _Y = V(),
+  _Z = V(),
+  _M = new THREE.Matrix4();
+export function slash(p, f, o) {
+  _Y.copy(f).normalize();
+  _Z.copy(Math.abs(_Y.y) > 0.98 ? FWD : UP);
+  _X.crossVectors(_Y, _Z).normalize();
+  _Z.crossVectors(_X, _Y);
+  _q.setFromRotationMatrix(_M.makeBasis(_X, _Y, _Z)).multiply(new THREE.Quaternion().setFromAxisAngle(_e.set(0, 1, 0), o.roll || 0));
+  return band(p, { w: o.r * 0.42, up: o.r * 0.06, life: 0.34, ...o, q: _q });
+}
+// 조금 뒤에 이어질 여운
+let later = [];
+export const after = (t, f) => later.push({ t, f });
+export const clearLater = () => (later.length = 0);
+
+// 화면을 약하게 일그러뜨리는 충격파. 후처리가 읽는다: xyz 중심, r 반지름, a 세기
+export const warp = { p: V(), r: 0, a: 0, t: 1, life: 1, size: 0, k: 0 };
+export function bend(p, size, k = 1, life = 0.5) {
+  if (CALM) return;
+  Object.assign(warp, { t: 0, life, size, k });
+  warp.p.copy(p);
+}
+
+export function updateParticles(dt) {
+  for (const o of later) if ((o.t -= dt) <= 0) o.f();
+  if (later.length) later = later.filter((o) => o.t > 0);
+  warp.t += dt;
+  const w = Math.min(1, warp.t / warp.life);
+  warp.r = warp.size * (1 - (1 - w) ** 3);
+  warp.a = warp.k * (1 - w) ** 1.5;
+  lamp.intensity = lamp.intensity < 0.05 ? 0 : lamp.intensity * Math.exp(-10 * dt);
+  uni.uH.value = renderer.domElement.height * 0.5;
+  uni.uT.value = (uni.uT.value + dt) % 600;
+  uni.uSun.value.copy(sun.color).multiplyScalar(sun.intensity * 0.28);
+  uni.uSky.value.copy(hemi.color).lerp(hemi.groundColor, 0.3).multiplyScalar(hemi.intensity * 0.3).add(_c.setScalar(0.02));
+  uni.uLc.value.copy(lamp.color).multiplyScalar(lamp.intensity * 0.3);
+  const A = quads.a;
+  let n = 0;
+  const put = (q, u) => {
+    const i = n++ * 16,
+      f = q.k > 8;
+    A[i] = q.p.x;
+    A[i + 1] = q.p.y;
+    A[i + 2] = q.p.z;
+    if (q.on) {
+      A[i] += q.on.x;
+      A[i + 1] += q.on.y;
+      A[i + 2] += q.on.z;
+    }
+    A[i + 3] = q.k;
+    A[i + 4] = f ? q.q.x : q.x.x;
+    A[i + 5] = f ? q.q.y : q.x.y;
+    A[i + 6] = f ? q.q.z : q.x.z;
+    A[i + 7] = f ? q.q.w : 0;
+    A[i + 8] = q.c.r;
+    A[i + 9] = q.c.g;
+    A[i + 10] = q.c.b;
+    A[i + 11] = q.a;
+    A[i + 12] = q.size * (1 + q.grow * u);
+    A[i + 13] = u;
+    A[i + 14] = q.r;
+    A[i + 15] = q.k === 3 ? q.t * (6 + q.r * 9) : q.ex;
+  };
+  for (const q of big) if (q.t < q.life) put(q, Math.min(1, (q.t += dt) / q.life));
+  for (const q of pt) {
+    if (q.t >= q.life) continue;
+    q.t += dt;
+    const v = q.v;
+    v.multiplyScalar(Math.exp(-q.drag * dt));
+    v.y -= q.g * dt;
+    if (q.sw) {
+      const w = q.r * 6.3 + q.t * 7 + q.p.y * 2.2;
+      v.x += sin(w) * q.sw * dt;
+      v.z += cos(w * 1.13) * q.sw * dt;
+    }
+    q.p.addScaledVector(v, dt);
+    if ((q.k === 1 || q.k === 3) && q.g && q.p.y < 0.03 && v.y < 0) {
+      // 불똥과 조각은 길에서 한 번 튄다
+      q.p.y = 0.03;
+      v.y *= -0.35;
+      v.x *= 0.6;
+      v.z *= 0.6;
+    }
+    if (!q.fix) {
+      if (q.k === 1 || q.k === 5) q.x.copy(v).multiplyScalar(0.034);
+      else if (q.k === FLOW[0]) q.x.set(v.x * 0.16, 1, v.z * 0.16);
+    }
+    put(q, Math.min(1, q.t / q.life));
+  }
+  quads.up(n);
+  const B = arcs.a;
+  n = 0;
+  for (const q of arc) {
+    if (q.t >= q.life) continue;
+    q.t += dt;
+    if (q.t <= 0) continue;
+    const u = Math.min(1, q.t / q.life),
+      i = n++ * 20;
+    q.p.addScaledVector(q.v, dt);
+    B[i] = q.p.x + (q.on?.x || 0);
+    B[i + 1] = q.p.y + (q.on?.y || 0);
+    B[i + 2] = q.p.z + (q.on?.z || 0);
+    B[i + 3] = 0;
+    B[i + 4] = q.q.x;
+    B[i + 5] = q.q.y;
+    B[i + 6] = q.q.z;
+    B[i + 7] = q.q.w;
+    B[i + 8] = q.c.r;
+    B[i + 9] = q.c.g;
+    B[i + 10] = q.c.b;
+    B[i + 11] = q.a;
+    const e = 1 - (1 - u) ** 3;
+    B[i + 12] = q.size * (q.grow > 0 ? 0.12 + 0.88 * e : q.grow < 0 ? 1 - 0.85 * u * u : 0.92 + 0.12 * e); // 퍼지는 고리, 모여드는 고리, 제자리 베기
+    B[i + 13] = q.grow < 0 ? 0.55 * (1 - u) : u;
+    B[i + 14] = q.r;
+    B[i + 15] = q.arc;
+    B[i + 16] = q.w * (q.grow > 0 ? 0.35 + 0.65 * e : 1);
+    B[i + 17] = q.up;
+  }
+  arcs.up(n);
+}
+
+/* 불똥: 속도 방향으로 늘어난 가는 획 */
+export function spark(p, n, sp, dir, c = 0xffb45a) {
+  for (let i = 0; i < n; i++) {
+    _e.set(rv(), Math.random() * 1.2, rv()).multiplyScalar(sp * (0.4 + Math.random()));
+    if (dir) _e.addScaledVector(dir, 0.25);
+    emit(p, _e, { k: 1, c, size: 0.07, life: 0.5, g: 16, drag: 0.6, a: 1, swirl: 0 });
+  }
+}
+/* 순간 조명. 약한 빛은 가까이만 비춰 길 전체가 물들지 않게 한다 */
+export function flash(p, c, k) {
+  const I = k * 60 * Math.min(1, 0.3 + k * 0.15);
+  if (I < lamp.intensity) return;
+  lamp.position.copy(p);
+  lamp.position.y += 0.8;
+  lamp.color.set(c);
+  lamp.distance = Math.min(60, 7 + k * 8);
+  lamp.intensity = I;
+}
+export function fire(p, n, sp, size = 0.5, up = 2.5) {
+  for (let i = 0; i < n; i++) {
+    emit(p, _e.set(rv() * sp, up * (0.5 + Math.random()), rv() * sp), { k: 2, c: 0xff8a2a, size, life: 0.55, grow: 0.45, drag: 1.8, a: 0.85, swirl: 1.6 });
+    if (i % 2) emit(p, _e.set(rv() * sp * 1.4, up * (1 + Math.random()), rv() * sp * 1.4), { k: 1, c: 0xff7a22, size: 0.05, life: 0.8, drag: 1.2, a: 1, swirl: 6 }); // 불티
+  }
+}
+export function smokeUp(p, n, c = 0x4a4650, size = 0.8) {
+  for (let i = 0; i < n; i++) emit(p, _e.set(rv() * 0.8, 1 + Math.random() * 1.4, rv() * 0.8), { k: 0, c, size: size * 1.2, life: 1.8, grow: 2.2, drag: 1, a: 0.5, swirl: 0.9 });
+}

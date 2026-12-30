@@ -1,0 +1,240 @@
+import { makePost } from './post.js';
+import * as THREE from 'three';
+import { G, V } from './core.js';
+
+/* 그래픽 등급. 0 매우 낮음 … 4 매우 높음 */
+export const GFX = ['매우 낮음', '낮음', '중간', '높음', '매우 높음'];
+// near: 영웅 둘레 near 미터는 촘촘한 그림자 지도를 따로 쓴다. 4096 한 장보다 선명하고 훨씬 싸다
+const LV = [
+  { ratio: 0.6, shadow: 1024, area: 40, near: 0, msaa: 0, post: 0, tex: 0.5, detail: 0, rooms: 0, view: 250, aniso: 2 },
+  { ratio: 0.8, shadow: 1024, area: 50, near: 0, msaa: 0, post: 0, tex: 1, detail: 0, rooms: 0, view: 340, aniso: 4 },
+  { ratio: 1, shadow: 2048, area: 60, near: 0, msaa: 2, post: 1, tex: 1, detail: 1, rooms: 0, view: 460, aniso: 8 },
+  { ratio: 1.25, shadow: 2048, area: 90, near: 24, msaa: 4, post: 2, tex: 2, detail: 1, rooms: 1, view: 460, aniso: 16 },
+  { ratio: 2, shadow: 2048, area: 110, near: 19, msaa: 4, post: 3, tex: 2, detail: 1, rooms: 1, view: 560, aniso: 16 },
+];
+let level = 3,
+  chosen = false;
+try {
+  if (/^[0-4]$/.test(localStorage.neonGfx)) {
+    level = +localStorage.neonGfx;
+    chosen = true; // 직접 고른 등급은 자동으로 낮추지 않는다
+  }
+} catch {}
+export const Q = { ...LV[level] };
+const hooks = [];
+export const onGfx = (f) => hooks.push(f);
+export const gfx = () => level;
+let composer = null;
+export const renderer = globalThis.__renderer?.() ?? new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); // 점검 환경은 가짜 렌더러를 넣는다
+renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.body.prepend(renderer.domElement);
+export const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xe79a86, 90, 430);
+export const camera = new THREE.PerspectiveCamera(65, 1, 0.15, 900);
+export const resize = () => {
+  renderer.setSize(innerWidth, innerHeight);
+  composer?.resize();
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+};
+addEventListener('resize', resize);
+resize();
+export const hemi = new THREE.HemisphereLight(0xffd9c4, 0x54407a, 1.9);
+scene.add(hemi);
+export const SUN = V(-0.62, 0.55, -0.56).normalize();
+export const sun = new THREE.DirectionalLight(0xffc48a, 3.2);
+sun.castShadow = true;
+// 그림자는 깊이만 읽으므로 색을 쓰지 않는다. 먼 그림자 6.2ms → 1.5ms
+THREE.Object3D.prototype.onBeforeShadow = (r, o, c, sc, g, m) => (m.colorWrite = false);
+// 먼 그림자 전용 빛. 밝기는 없고 그림자 지도만 쓴다. 그림자를 만드는 빛 가운데 두 번째여야 하므로 해 다음에 넣는다
+const sunFar = new THREE.DirectionalLight(0, 0);
+sunFar.shadow.autoUpdate = false;
+{
+  const C = THREE.ShaderChunk,
+    at = (i) => `getShadow(directionalShadowMap[${i}],directionalLightShadows[${i}].shadowMapSize,directionalLightShadows[${i}].shadowIntensity,directionalLightShadows[${i}].shadowBias,directionalLightShadows[${i}].shadowRadius,vDirectionalShadowCoord[${i}])`,
+    a = C.lights_fragment_begin,
+    m = a.match(/directionalLightShadow = directionalLightShadows\[ i \];\s*(directLight\.color \*= [^;]*;)/),
+    k = a.indexOf('RE_Direct( directLight', m.index),
+    e = a.indexOf(';', k) + 1;
+  C.lights_fragment_begin =
+    a.slice(0, k) + `\n#if !(defined(USE_SHADOWMAP)&&NUM_DIR_LIGHT_SHADOWS>1&&UNROLLED_LOOP_INDEX==1)\n${a.slice(k, e)}\n#endif\n` + a.slice(e);
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(
+    m[1],
+    `
+#if NUM_DIR_LIGHT_SHADOWS>1
+#if UNROLLED_LOOP_INDEX==0
+if(directLight.visible&&receiveShadow){vec2 cq=abs(vDirectionalShadowCoord[0].xy-.5);float cf=smoothstep(.41,.48,max(cq.x,cq.y)),c0=1.,c1=1.;
+if(cf<1.)c0=${at(0)};if(cf>0.)c1=${at(1)};directLight.color*=mix(c0,c1,cf);}
+#endif
+#else
+${m[1]}
+#endif
+`,
+  );
+}
+const SH = () => (Q.near ? [[sun, Q.near], [sunFar, Q.area]] : [[sun, Q.area]]);
+function shadowQ() {
+  sunFar.visible = sunFar.castShadow = !!Q.near;
+  for (const [l, a] of SH()) {
+    const h = l.shadow;
+    h.mapSize.set(Q.shadow, Q.shadow);
+    h.bias = -0.00025;
+    h.normalBias = (a / Q.shadow) * 1.6;
+    Object.assign(h.camera, { left: -a, right: a, top: a, bottom: -a, near: 1, far: 320 });
+    h.camera.updateProjectionMatrix();
+    h.map?.dispose();
+    h.map = null;
+    h.needsUpdate = true;
+  }
+}
+shadowQ();
+onGfx(shadowQ);
+// 그림자 칸에 맞춰 조명을 옮긴다. 이동할 때 그림자 가장자리가 자글거리지 않는다
+const _r = V(),
+  _u = V(),
+  _f = V();
+let odd = 0;
+export function aimSun(p) {
+  _r.set(SUN.z, 0, -SUN.x).normalize();
+  _u.crossVectors(SUN, _r);
+  for (const [l, a] of SH()) {
+    const s = (2 * a) / Q.shadow,
+      x = Math.round(p.dot(_r) / s) * s,
+      y = Math.round(p.dot(_u) / s) * s;
+    _f.copy(SUN).multiplyScalar(p.dot(SUN)).addScaledVector(_r, x).addScaledVector(_u, y);
+    l.target.position.copy(_f);
+    l.position.copy(_f).addScaledVector(SUN, 160);
+  }
+  if ((odd ^= 1)) sunFar.shadow.needsUpdate = true; // 먼 그림자는 두 프레임에 한 번
+}
+export const rim = new THREE.DirectionalLight(0xbfd0ff, 1.1);
+scene.add(sun, sun.target, sunFar, sunFar.target, rim, rim.target);
+export const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(800, 24, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false, // 안개도 톤매핑을 거치지 않으므로 지평선 색을 맞춘다
+    uniforms: {
+      s: { value: SUN },
+      a: { value: new THREE.Color() },
+      b: { value: new THREE.Color() },
+      c0: { value: new THREE.Color() },
+      g: { value: new THREE.Color() },
+      st: { value: 0 },
+      cl: { value: 0.2 },
+      tt: { value: 0 },
+    },
+    vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 d;uniform vec3 s,a,b,c0,g;uniform float st,cl,tt;
+  float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.,1.)),f.x),f.y);}
+  float fbm(vec2 p){float v=0.,k=.5;for(int i=0;i<4;i++){v+=k*noise2(p);p=p*2.03+17.;k*=.5;}return v;}
+  void main(){vec3 n=normalize(d);float h=max(n.y,0.);
+  vec3 c=mix(a,b,smoothstep(0.,.3,h));c=mix(c,c0,smoothstep(.25,.85,h));
+  float k=max(dot(n,s),0.);c+=g*(pow(k,14.)*.35+smoothstep(.9965,.998,k));
+  vec3 q3=floor(n*170.);float r3=hash2(q3.xy+q3.z*17.3);c+=st*step(.9975,r3)*fract(r3*7919.)*smoothstep(.02,.25,n.y)*vec3(.9,.95,1.);
+  if(n.y>.02){vec2 q=n.xz/(n.y+.12)*1.7+tt*.006;float w=fbm(q)+.35*fbm(q*2.7+7.);float m=smoothstep(.72-cl*.5,1.12-cl*.55,w)*smoothstep(.02,.16,n.y)*(1.-smoothstep(.5,.95,n.y)*.6);c=mix(c,mix(b*.75,g*.75+a*.45,pow(k,3.)*.7+.25),m*(.45+cl*.45));}
+  gl_FragColor=vec4(pow(max(c,0.),vec3(2.2))*.95,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  }`,
+  }),
+);
+sky.renderOrder = 2; // 건물과 길이 가린 곳은 칠하지 않게 맨 나중에
+scene.add(sky);
+export function lock() {
+  if (!G.locked)
+    try {
+      renderer.domElement.requestPointerLock()?.catch?.(() => {});
+    } catch {}
+} // 실패해도 마우스 이동만으로 회전
+
+/* 하늘을 비추는 환경맵과 빛 번짐. 실제 그래픽 장치가 있을 때만 만든다 */
+let bake = null;
+export const bakeEnv = () => bake?.();
+export function initLook() {
+  if (!renderer.isWebGLRenderer) return;
+  const s = new THREE.Scene(),
+    d = new THREE.Mesh(sky.geometry, sky.material),
+    f = new THREE.Mesh(
+      new THREE.CircleGeometry(700, 24).rotateX(-Math.PI / 2).translate(0, -30, 0),
+      new THREE.MeshBasicMaterial({ color: 0x4a3c4c }),
+    );
+  s.add(d, f);
+  const g = new THREE.PMREMGenerator(renderer);
+  let old = null;
+  bake = () => {
+    const n = g.fromScene(s, 0, 1, 900);
+    scene.environment = n.texture;
+    f.material.color.copy(scene.fog.color).multiplyScalar(0.45);
+    old?.dispose();
+    old = n;
+  };
+  buildPost();
+  onGfx(buildPost);
+}
+function buildPost() {
+  composer?.free();
+  composer = null;
+  if (Q.post) composer = makePost(renderer, scene, camera, Q);
+}
+export function draw() {
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
+}
+export function setGfx(i, auto, over) { // over: 성능 측정 때 항목 하나만 바꿔 본다
+  if (!LV[i]) return;
+  level = i;
+  Object.assign(Q, LV[i], over);
+  if (!auto) {
+    chosen = true;
+    try {
+      localStorage.neonGfx = i;
+    } catch {}
+  }
+  dyn = 1;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
+  for (const f of hooks) f();
+  resize();
+}
+let up = false;
+// 등급을 직접 고르지 않았으면 느린 컴퓨터에서 한 단계씩 낮춘다 (0.2초 넘게 멈춘 프레임은 창이 가려진 것이므로 제외)
+let slow = 0,
+  seen = 0,
+  dyn = 1, // 해상도 배율. 화면이 60번을 못 채우면 조금씩 낮추고 여유가 생기면 되돌린다
+  sum = 0,
+  num = 0,
+  good = 0,
+  hold = 6;
+export function watchSpeed(ms) {
+  if (ms > 200) return;
+  sum += ms;
+  if (++num === 40) {
+    const avg = sum / num,
+      was = dyn;
+    sum = num = 0;
+    good = avg < 17.4 ? good + 1 : 0;
+    if (avg > 18.6 && dyn > 0.7) {
+      if (up) hold = Math.min(90, hold * 2); // 올리자마자 느려졌으면 다음에는 더 오래 기다린다
+      dyn = Math.max(0.7, dyn * 0.9);
+    } else if (good >= hold && dyn < 1) dyn = Math.min(1, dyn / 0.9);
+    up = dyn > was;
+    if (dyn !== was) {
+      good = 0;
+      renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio) * dyn);
+      resize();
+    }
+  }
+  if (chosen || level === 0 || dyn > 0.7) return;
+  seen++;
+  if (ms > 25) slow++;
+  if (seen < 150) return;
+  if (slow > 90) setGfx(level - 1, true);
+  seen = slow = 0;
+}

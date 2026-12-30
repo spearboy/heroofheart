@@ -1,0 +1,195 @@
+import * as THREE from 'three';
+import { $, CALM, DT, G, PI, S, UP, cam, clamp, cos, damp, sin, wrap } from './core.js';
+import { net, netTick, updateRemote } from './net.js';
+import { step } from './moves.js';
+import { _t, pose, updateRope, updateScarf, updateWind } from './motion.js';
+import { updateFx } from './heroFx.js';
+import { rv, updateParticles } from './fx.js';
+import { cast } from './rays.js';
+import { SUN, aimSun, camera, draw, watchSpeed, rim, scene, sky } from './view.js';
+import { layTrees, streamCity, watchZone } from './city.js';
+import { physStep, syncGhosts } from './physics.js';
+import { updateWorld } from './world.js';
+import { updateTime } from './time.js';
+import { cullSlots } from './pool.js';
+import { fpEye, fpLook } from './poseFight.js';
+import { orbs } from './orbs.js';
+import { drawBig, drawMini } from './map.js';
+import { updateHud } from './hud.js';
+import { wind } from './audio.js';
+import { menuView } from './ui.js';
+import { TAG, watched } from './tag.js';
+
+const _a = new THREE.Vector3(),
+  _c = new THREE.Vector3(),
+  _e = new THREE.Vector3();
+
+// 메뉴에서 영웅이 설 자리: 메뉴 오른쪽 끝(x)과 창 끝의 가운데.
+// 카메라를 옮기지 않고 화면만 밀어서 벽에 끼거나 모습이 일그러지지 않는다
+const menuShift = (x) => {
+  const w = innerWidth,
+    h = innerHeight;
+  if (x) camera.setViewOffset(w, h, -x / 2, 0, w, h);
+  else if (camera.view?.enabled) camera.clearViewOffset();
+};
+export let acc = 0;
+let tick = 0,
+  free = 6;
+export const eye = new THREE.Vector3();
+export let last = performance.now();
+export function frame(dt) {
+  const root = G.me.root;
+  if (G.stop > 0) {
+    G.stop -= dt;
+    dt *= 0.05;
+  } // 타격 순간 멈칫
+  G.clock += dt;
+  for (const q of net.players.values()) updateRemote(q, dt);
+  acc += dt;
+  syncGhosts(net.players);
+  while (acc >= DT) {
+    step(DT);
+    acc -= DT;
+    if ((tick ^= 1)) physStep();
+  } // 주인공 120Hz, 세계 60Hz
+  root.position.lerpVectors(S.prev, S.p, acc / DT);
+  // 카메라는 발 접지 보정 전 위치를 쓴다. 땅에서는 턱 높이도 부드럽게 따라간다
+  eye.x = root.position.x;
+  eye.z = root.position.z;
+  const ey = root.position.y;
+  eye.y = S.ground && Math.abs(ey - eye.y) < 1.2 ? damp(eye.y, ey, 14, dt) : Math.abs(ey - eye.y) < 1.2 ? damp(eye.y, ey, 40, dt) : ey;
+  const hs = Math.hypot(S.v.x, S.v.z);
+  let want = S.yaw;
+  if (cam.fp && S.mode === 'play') want = cam.yaw;
+  else if (S.ground && S.wish.lengthSq()) want = Math.atan2(S.wish.x, S.wish.z);
+  else if (hs > 2) want = Math.atan2(S.v.x, S.v.z);
+  const act = !S.hook.zip && (S.atk || S.cast || S.tug || S.hookT > 0); // 공격 중에는 상대를 본다
+  if (act && !cam.fp) want = S.face ?? want;
+  if (S.down > 0 || S.sink > 0 || (S.gasp > 0.5 && !cam.fp)) want = S.yaw;
+  const dy = wrap(want - S.yaw) * (1 - Math.exp(-(act ? 20 : S.ground ? 11 : 5) * dt));
+  S.yaw += dy;
+  S.yawRate = damp(S.yawRate, dy / Math.max(dt, 0.001), 10, dt);
+  pose(G.me, dt);
+  updateRope(G.me, dt);
+  updateScarf(G.me, dt);
+  updateFx(G.me, dt);
+  updateParticles(dt);
+  // 카메라. 관전 중이면 보는 사람을 따라간다
+  const spy = watched(),
+    H = spy ? spy.S : S,
+    first = spy ? TAG.near : cam.fp,
+    mine = S.p;
+  if (G.spy !== (spy && first ? spy : null)) {
+    if (G.spy) G.spy.head.visible = G.spy.neck.visible = true;
+    G.spy = spy && first ? spy : null;
+    if (G.spy) spy.head.visible = spy.neck.visible = false;
+  }
+  if (spy) {
+    eye.copy(H.p);
+    if (first) cam.yaw += wrap(H.yaw - cam.yaw) * (1 - Math.exp(-5 * dt));
+  }
+  const sp = H.v.length(),
+    menu = S.mode === 'menu' && cam.dist == null;
+  if (!menu) G.viewH = null;
+  const M = menu && menuView(dt),
+    yaw = menu ? M.yaw : cam.yaw,
+    pit = menu ? M.pit : cam.pitch,
+    D = cam.dist ?? (menu ? M.D : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
+  _a.copy(eye);
+  _a.y += menu || cam.dist ? 0 : 0.85;
+  {
+    menuShift(menu && !G.shot ? M.x : 0);
+    const o = menu || S.swing || cam.dist ? 0 : -0.6;
+    _a.x += cos(yaw) * o;
+    _a.z -= sin(yaw) * o;
+  } // 일반 모드는 어깨 너머 시점
+  _c.set(-sin(yaw) * cos(pit), sin(pit), -cos(yaw) * cos(pit));
+  const hitD = Math.max(0.6, cast(_a, _c, D + 0.4) - 0.4);
+  free = hitD < free ? hitD : damp(free, hitD, 6, dt); // 벽에 가릴 때는 바로, 풀릴 때는 천천히
+  camera.position.copy(_a).addScaledVector(_c, Math.min(D, free));
+  camera.position.y = Math.max(camera.position.y, 0.35);
+  if (first && !menu && !cam.dist) {
+    if (spy) spy.J.head.localToWorld(camera.position.set(0, 0.09, 0)).add(_e.set(sin(yaw) * 0.16, 0, cos(yaw) * 0.16));
+    else fpEye(camera.position);
+    _a.copy(camera.position).sub(_c);
+  } // 눈 위치
+  camera.lookAt(_a);
+  if (cam.fp && !menu && !cam.dist) {
+    camera.rotateX(-fpLook.x);
+    camera.rotateZ(fpLook.z);
+  }
+  root.visible = !(cam.fp && S.trick);
+  if (cam.fp && S.trick && !cam.dist) {
+    camera.rotateX(-_t.x);
+    camera.rotateZ(-_t.z);
+  }
+  G.camRoll = damp(G.camRoll, menu || CALM ? 0 : H.ground ? 0 : clamp(H.yawRate * 0.035, -0.13, 0.13), 4, dt);
+  camera.rotateZ(G.camRoll);
+  G.shake = Math.max(0, G.shake - dt * 2.6);
+  if (!CALM && !menu) {
+    const k = G.shake * G.shake * 0.5 + (S.boost ? 0.018 : 0);
+    camera.position.x += rv() * k * 0.5;
+    camera.position.y = Math.max(0.3, camera.position.y + rv() * k * 0.5);
+    camera.rotateZ(rv() * k * 0.06);
+  }
+  updateWind();
+  const fov = cam.dist ? 45 : first ? 78 : 65 + clamp(sp - 10, 0, 30) * 0.55;
+  camera.fov = damp(camera.fov, fov, 4, dt);
+  if (menu && G.shot) G.shot(camera, dt); // 이야기 장면
+  camera.updateProjectionMatrix();
+  S.p = H.p; // 도시는 카메라가 있는 곳을 채운다
+  streamCity(S.p.x, S.p.z);
+  layTrees(S.p.x, S.p.z);
+  sky.position.copy(camera.position);
+  aimSun(H.p);
+  rim.target.position.copy(H.p);
+  rim.position.copy(H.p).add(_e.set(-SUN.x * 20, 9, -SUN.z * 20));
+  updateTime(dt, !net.up);
+  updateWorld(dt);
+  orbs.forEach((o, i) => {
+    o.rotation.y = G.clock + i;
+    o.scale.setScalar(1 + sin(G.clock * 3 + i) * 0.06);
+  });
+  $('rush').style.opacity = CALM ? 0 : damp(+$('rush').style.opacity || 0, S.boost ? 1 : clamp((sp - 32) / 40, 0, 0.4), 8, dt);
+  if (S.mode === 'play') {
+    watchZone(dt);
+    drawMini();
+    if (!$('map').hidden) drawBig();
+    updateHud(dt);
+  }
+  if (G.msgT > 0 && (G.msgT -= dt) <= 0) $('msg').style.opacity = 0;
+  if (wind) wind.gain.value = damp(wind.gain.value, S.mode === 'play' ? clamp((sp - 9) / 35, 0, 1) * 0.22 : 0, 5, dt);
+  cullSlots(S.p);
+  S.p = mine;
+  if (!hide) draw();
+}
+/* 창을 내리거나 다른 탭을 보면 브라우저가 화면 갱신을 멈춘다. 함께 하는 방에서는 그리지 않고 진행만 계속한다.
+   일꾼(Worker)의 시계는 숨은 창에서도 느려지지 않는다 */
+let hide = false,
+  bg = null;
+function away() {
+  if (!document.hidden || !net.live || G.paused) return;
+  const n = performance.now();
+  let dt = Math.min((n - last) / 1000, 0.5);
+  last = n;
+  net.now = n / 1000;
+  hide = true;
+  for (; dt > 0.001; dt -= 0.05) frame(Math.min(dt, 0.05));
+  hide = false;
+  netTick();
+}
+addEventListener('visibilitychange', () => {
+  if (!document.hidden || bg || typeof Worker === 'undefined') return;
+  try {
+    bg = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' })));
+    bg.onmessage = away;
+  } catch {}
+}, true);
+export function loop(n) {
+  if (!G.paused) watchSpeed(n - last);
+  const dt = Math.min((n - last) / 1000, 0.05);
+  last = n;
+  net.now = n / 1000;
+  if (!G.paused) frame(Math.max(dt, 0));
+  requestAnimationFrame(loop);
+}

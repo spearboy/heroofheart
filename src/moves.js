@@ -1,0 +1,595 @@
+import { $, DT, G, HH, R, S, UP, V, cam, clamp, cos, damp, keys, sin } from './core.js';
+import { burst, dust, ring } from './fx.js';
+import { noise, tone } from './audio.js';
+import { EDGE, SEA, near } from './city.js';
+import { drown } from './combat.js';
+G.drown = () => drown();
+import { cast, rayBox } from './rays.js';
+import { msg } from './hud.js';
+import { gain, trickXp } from './stats.js';
+import { levelUp } from './events.js';
+import { orbs } from './orbs.js';
+
+// c: 0~1 차지. 가득 모으면 약 16m
+export function jump(c = 0) {
+  if (S.lockT > 0 || S.down > 0 || S.gasp > 0.6 || S.tug || S.bound) return;
+  if (S.wall) return wallKick();
+  if ((S.rope.on || (S.swing && !S.ground && S.air > 0.15 && !G.me.ch.glide && !(G.me.ch.dbl && !S.jumped))) && zipLine()) return;
+  if (S.rope.on) {
+    releaseAll();
+    S.v.y = Math.max(S.v.y + 5, 10);
+  } else if (S.ground || S.air < 0.1 || (G.me.ch.dbl && !S.jumped)) {
+    if (!S.ground && S.air >= 0.1) {
+      S.jumped = true;
+      ring(S.p.clone().setY(S.p.y - HH), UP, 2.2, 0.35, G.me.ch.col[4]);
+    }
+    S.v.y = Math.min(40, G.me.ch.jump * (1 + 1.75 * c) * (S.quake > 0 ? 2 : 1));
+    if (c > 0.25) {
+      const f = S.p.clone();
+      f.y -= HH - 0.08;
+      S.leap = c;
+      ring(f, UP, 2 + c * 5, 0.45, G.me.ch.col[4]);
+      dust(f, (10 + c * 22) | 0, 4 + c * 7, 0.26);
+      burst(f, (c * 34) | 0, { c: G.me.ch.col[4], sp: 6 + c * 6, size: 0.09, life: 0.7, add: 1 });
+      G.shake = Math.max(G.shake, c * 0.5);
+      tone(160, 900, 0.3, 'triangle', 0.12);
+      noise(0.3, 900, 0.15 + c * 0.2);
+    }
+    S.quake = 0;
+    S.ground = false;
+    S.air = 1;
+    tone(220, 420, 0.12, 'triangle', 0.08);
+  }
+}
+// 벽을 차고 반대쪽으로 튕겨 나간다
+export function wallKick() {
+  const n = S.wall.n;
+  S.rope.on = S.rope2.on = false;
+  S.v.addScaledVector(n, 12.5);
+  S.v.x *= 1.06;
+  S.v.z *= 1.06;
+  S.v.y = Math.max(S.v.y, 0) * 0.4 + G.me.ch.jump * 0.92;
+  S.wall = null;
+  S.wallCd = 0.35;
+  S.kick = 0.45;
+  S.jumped = false;
+  S.air = 1;
+  S.energy = Math.min(100, S.energy + 10);
+  S.queue = null;
+  S.trick = !cam.fp && TRICKS['k' + G.me.ci] ? newTrick('k' + G.me.ci) : null;
+  G.shake = Math.max(G.shake, 0.22);
+  tone(200, 620, 0.16, 'triangle', 0.1);
+  noise(0.14, 700, 0.35);
+}
+// 스윙 중 공중 점프: 앞쪽 벽에 줄을 걸어 몸을 앞으로 쏜다
+export function zipLine() {
+  if (S.ground || S.zipCd > 0 || S.energy < 12) return false;
+  const h = findAnchor();
+  if (!h) return false;
+  const sp = Math.min(50, Math.max(30, S.v.length() + 12)),
+    hand = S.rope.hand === 'L' ? 'R' : 'L';
+  releaseAll();
+  _d.copy(h.q).sub(S.p).normalize();
+  _d.y = 0;
+  _d.normalize().multiplyScalar(0.25).add(h.f).normalize();
+  S.v.set(_d.x * sp, Math.max(S.v.y * 0.3, 5.5), _d.z * sp);
+  S.zip = 0.42;
+  S.zipCd = 0.9;
+  S.zipN = (S.zipN || 0) + 1;
+  S.energy -= 12;
+  S.trick = S.queue = null;
+  S.jumped = false;
+  S.air = 1;
+  Object.assign(S.hook, { on: true, t: 0, hand, L: 1, min: 1, car: null, foe: null, zip: true });
+  S.hook.a.copy(h.q);
+  S.hookT = 0.34;
+  ropeSound();
+  tone(260, 1100, 0.22, 'triangle', 0.1);
+  return true;
+}
+export const _a = V();
+export const _b = V();
+export const _c = V();
+export const _d = V();
+export function findAnchor(only) {
+  const far = G.me.ch.range; // 진행 방향 앞쪽 위, 실제 건물 표면에서 가장 좋은 지점
+  const f = V(-sin(cam.yaw), 0, -cos(cam.yaw)).negate();
+  if (S.wish.lengthSq()) f.copy(S.wish);
+  const side = V(f.z, 0, -f.x);
+  let best = null,
+    bs = 1e9;
+  for (const s of only ? [only] : [-9, 9]) {
+    const ideal = S.p.clone().addScaledVector(f, 17).addScaledVector(side, s);
+    ideal.y += 20;
+    for (const b of near(S.p.x - far, S.p.z - far, S.p.x + far, S.p.z + far)) {
+      if (!b.hook || b.y1 < S.p.y + 6) continue;
+      const q = V(clamp(ideal.x, b.x0, b.x1), clamp(ideal.y, b.y0 + 0.3, b.y1 - 0.4), clamp(ideal.z, b.z0, b.z1));
+      if (q.distanceToSquared(ideal) > 45 * 45) continue;
+      _a.copy(q).sub(S.p);
+      const d = _a.length();
+      _a.divideScalar(d);
+      const t = rayBox(S.p, _a, b, d + 1);
+      if (t === Infinity) continue;
+      q.copy(S.p).addScaledVector(_a, t); // 보이는 면으로 당김
+      if (t < 7 || t > far || q.y < S.p.y + 5 || _a.dot(f) < -0.1) continue;
+      const score = q.distanceTo(ideal) + (S.rope.hand === 'R') * (s < 0 ? 0 : 3) + (S.rope.hand === 'L') * (s > 0 ? 0 : 3);
+      if (score < bs && cast(S.p, _a, t, b) >= t - 0.01) {
+        bs = score;
+        best = { q, b, s, f, side };
+      }
+    }
+  }
+  return best;
+}
+export function attach(r, h, hand, btn) {
+  r.on = true;
+  r.t = r.held = r.tension = 0;
+  r.btn = btn;
+  r.a.copy(h.q);
+  // 도로 한가운데로 시원하게 흔들리도록 물리 고정점은 옆 방향 치우침을 줄인다
+  const lat = _a.copy(h.q).sub(S.p).dot(h.side);
+  r.phys.copy(h.q).addScaledVector(h.side, -lat * 0.7);
+  r.hand = hand || (lat > 0 ? 'L' : 'R');
+  r.L = S.p.distanceTo(r.phys);
+  r.min = Math.max(5, Math.min(r.L * 0.86, r.phys.y - HH - 4.5)); // 최저점이 땅 위에 남도록
+  if (S.ground) {
+    S.v.y = Math.max(S.v.y, 9);
+    S.ground = false;
+    S.air = 1;
+  }
+  S.trick = S.queue = null;
+  if (G.me.ch.snap) S.v.addScaledVector(_a.copy(h.f).setY(0.15), G.me.ch.snap);
+  ropeSound();
+}
+// 사슬, 윈치, 비단, 전격, 별빛
+export function ropeSound() {
+  [
+    () => {
+      noise(0.3, 2600, 0.3);
+      tone(1300, 320, 0.2, 'square', 0.03);
+    },
+    () => {
+      noise(0.16, 500, 0.5);
+      tone(150, 60, 0.25, 'sawtooth', 0.09);
+    },
+    () => {
+      noise(0.45, 900, 0.22);
+      tone(500, 900, 0.35, 'sine', 0.05);
+    },
+    () => {
+      noise(0.12, 6000, 0.25);
+      tone(1900, 180, 0.18, 'sawtooth', 0.06);
+    },
+    () => {
+      tone(1046, 1568, 0.35, 'sine', 0.07);
+      tone(1568, 2093, 0.5, 'sine', 0.04);
+    },
+  ][G.me.ci]();
+}
+export function grab(btn = 0) {
+  if (S.down > 0 || S.gasp > 0 || S.sink > 0 || S.tug || S.bound) return;
+  if (!S.swing || S.mode !== 'play' || S.rope2.on) return;
+  if (!S.rope.on) {
+    const h = findAnchor();
+    if (h) attach(S.rope, h, null, btn);
+    else {
+      msg('줄을 걸 만한 높은 곳이 없어요');
+      tone(180, 120, 0.15, 'square', 0.04);
+    }
+    return;
+  }
+  if (S.rope.btn === btn) return;
+  const H = S.rope.hand === 'L' ? 'R' : 'L',
+    h = findAnchor(H === 'L' ? 9 : -9);
+  if (h) {
+    attach(S.rope2, h, H, btn);
+    S.charge = 0;
+  }
+} // 반대 손으로 두 번째 줄
+// 반대 손으로 두 번째 줄
+export function letGo(btn) {
+  if (S.rope2.on && S.rope2.btn === btn) {
+    S.rope2.on = false;
+    S.swapT = 0.25;
+  } else if (S.rope.on && S.rope.btn === btn) release();
+}
+export function releaseAll() {
+  S.rope2.on = false;
+  release();
+}
+export function release() {
+  const r = S.rope;
+  if (!r.on) return;
+  r.on = false;
+  if (S.rope2.on) {
+    [S.rope, S.rope2] = [S.rope2, S.rope];
+    S.swapT = 0.25;
+    return;
+  } // 남은 손의 줄로 갈아탄다
+  S.air = 1;
+  if (S.swapT > 0 && S.charge > 0.4) {
+    S.v.multiplyScalar(1 + 0.28 * S.charge);
+    S.perfect = true;
+    msg('양손 발사!');
+    tone(330, 1320, 0.3, 'triangle', 0.12);
+    S.charge = S.swapT = 0;
+    S.v.y += 3;
+    return;
+  }
+  const sp = S.v.length(),
+    up = S.v.y / (sp || 1);
+  if (S.v.y > 3) {
+    S.v.multiplyScalar(1.05);
+    S.v.y += 3.5;
+    if (r.held > 0.5 && sp > 16 && up > 0.35 && up < 0.8) {
+      S.v.multiplyScalar(G.me.ch.perfect);
+      S.perfect = true;
+      S.energy = Math.min(100, S.energy + 25);
+      msg('완벽한 타이밍!');
+      tone(660, 1320, 0.22, 'triangle', 0.1);
+    } else if (sp > 17 && !cam.fp) S.trick = newTrick('auto');
+  }
+}
+// 곡예: 축별 회전 수(x 앞돌기, y 비틀기, z 옆돌기), 시간, 자세
+export const TRICKS = {
+  // 벽을 찰 때의 회전. 카르돈은 돌지 않고 묵직하게 민다
+  k0: { x: 0, y: 0, z: 1, dur: 0.62, star: 1 },
+  k2: { x: 0, y: 1, z: 0, dur: 0.8, star: 1 },
+  k3: { x: -1, y: 0, z: 0, dur: 0.5, tuck: 1 },
+  k4: { x: 0, y: 2, z: 0, dur: 0.85, slim: 1 },
+  auto: { x: 1, y: 0, z: 0, dur: 0.77, tuck: 1 },
+  KeyQ: { name: '뒤돌기', x: -1, y: 0, z: 0, dur: 0.75, tuck: 1, xp: 2 },
+  KeyF: { name: '옆돌기', x: 0, y: 0, z: 1, dur: 0.7, star: 1, xp: 2 },
+  KeyC: { name: '회오리 비틀기', x: 1, y: 2, z: 0, dur: 1.05, slim: 1, xp: 3 },
+  KeyX: { name: '두 바퀴 앞돌기', x: 2, y: 0, z: 0, dur: 1.1, tuck: 1, xp: 3 },
+};
+export const newTrick = (c, k = G.me.ch.trick) => ({ ...TRICKS[c], dur: TRICKS[c].dur / k, code: c, t: 0 });
+export function trick(c) {
+  if (!S.swing || S.ground || S.rope.on) return;
+  const t = S.trick;
+  if (!t || !t.name) {
+    S.trick = newTrick(c);
+    tone(300, 620, 0.18, 'sine', 0.07);
+  } else if (t.t / t.dur > 0.5) S.queue = c;
+}
+export function trickDone(t) {
+  if (t.name) {
+    S.combo++;
+    const xp = trickXp((S.lastTrick === t.code ? 0.5 : 1) * t.xp * G.me.ch.trickXp);
+    S.lastTrick = t.code;
+    S.energy = Math.min(100, S.energy + 22);
+    msg(t.name + (xp ? `  경험치 +${xp}` : ''));
+    if (xp && gain(xp)) levelUp();
+    tone(520, 1040, 0.2, 'sine', 0.09);
+  }
+  S.trick = S.queue ? newTrick(S.queue) : null;
+  S.queue = null;
+}
+// 고유 스킬: 순서는 CHARS 와 같다. false 를 돌려주면 재사용 대기를 쓰지 않는다
+export const aim = () => V(sin(cam.yaw) * cos(cam.pitch), -sin(cam.pitch), cos(cam.yaw) * cos(cam.pitch));
+export const SKILLS = [
+  () => {
+    releaseAll();
+    const f = aim(),
+      sp = Math.max(38, Math.min(56, S.v.length() + 14));
+    if (S.ground) f.y = Math.max(f.y, 0.12);
+    S.v.copy(f.normalize()).multiplyScalar(sp);
+  },
+  () => {
+    if (S.ground) {
+      msg('공중에서 써야 합니다');
+      return false;
+    }
+    releaseAll();
+    S.v.set(S.v.x * 0.2, -46, S.v.z * 0.2);
+    S.slam = true;
+  },
+  () => {
+    releaseAll();
+    S.v.y = Math.max(S.v.y, 0) + 25;
+    S.jumped = false;
+  },
+  () => {
+    S.over = 4;
+    S.energy = 100;
+  },
+  () => {
+    const f = aim(),
+      far = f.y < 0 ? Math.min(22, (S.p.y - HH - 0.1) / -f.y) : 22,
+      d = Math.min(20, cast(S.p, f, far) - 1.4);
+    if (d < 2) {
+      msg('앞이 막혀 있습니다');
+      return false;
+    }
+    releaseAll();
+    const sp = Math.max(12, S.v.length());
+    S.p.addScaledVector(f, d);
+    S.prev.copy(S.p);
+    S.v.copy(f).multiplyScalar(sp);
+  },
+];
+export function skill() {
+  if (S.mode !== 'play' || S.cd > 0) return;
+  const from = S.p.clone();
+  S.trick = S.queue = null;
+  if (SKILLS[G.me.ci]() === false) return;
+  S.cd = G.me.ch.cd;
+  S.skN++;
+  if (G.me.ci !== 1 && G.me.ci !== 3) {
+    S.ground = false;
+    S.air = 1;
+  }
+  if (G.me.ci === 4) burst(from, 30, { c: G.me.ch.col[4], sp: 7, size: 0.4, life: 0.6, add: 1 });
+  tone(240, 960, 0.3, 'sawtooth', 0.05);
+  noise(0.4, 1600, 0.2);
+}
+export function collide() {
+  let g = false;
+  const p = S.p,
+    v = S.v;
+  for (let pass = 0; pass < 2; pass++)
+    for (const b of near(p.x, p.z, p.x, p.z)) {
+      const ox = Math.min(p.x + R - b.x0, b.x1 - p.x + R),
+        oz = Math.min(p.z + R - b.z0, b.z1 - p.z + R),
+        top = b.y1 - (p.y - HH);
+      if (ox <= 0 || oz <= 0 || top <= 0 || p.y + HH * 0.88 <= b.y0) continue;
+      if (S.prev.y - HH >= b.y1 - 0.06 || (top < 0.3 && v.y <= 0)) {
+        p.y = b.y1 + HH;
+        if (v.y <= 0) {
+          g = true;
+          hit(-v.y);
+          v.y = 0;
+        }
+        continue;
+      }
+      if (S.prev.y + HH * 0.88 <= b.y0 + 0.06) {
+        p.y = b.y0 - HH * 0.88;
+        v.y = Math.min(v.y, 0);
+        continue;
+      } // 들보 밑면에 머리가 닿음
+      const ax = ox < oz ? 'x' : 'z',
+        n = p[ax] > (b[ax + 0] + b[ax + 1]) / 2 ? 1 : -1;
+      p[ax] += n * (ax === 'x' ? ox : oz);
+      const into = S.wish[ax] * n < -0.3;
+      const im = -v[ax] * n;
+      // 비스듬히 스치면 튕기지 않고 벽을 타고 달린다
+      const o = ax === 'x' ? 'z' : 'x',
+        tan = Math.abs(v[o]);
+      if (!S.ground && b.hook && top > 2.6 && !(S.wallCd > 0) && !S.slam && !S.dash && tan > 6 && im < tan * 1.5 && (S.wall || im > 0.4) && v.y > -26 && S.mode === 'play') {
+        if (!S.wall) {
+          S.wall = { n: V(ax === 'x' ? n : 0, 0, ax === 'z' ? n : 0), t: 0, dir: Math.sign(v[o]) };
+          v[o] = S.wall.dir * Math.min(30, Math.hypot(tan, Math.max(0, im) * 0.6));
+          v.y = clamp(v.y, -4, S.rope.on ? 5 : 3.5);
+          S.trick = S.queue = null;
+          tone(150, 260, 0.1, 'triangle', 0.07);
+        }
+        S.wall.n.set(ax === 'x' ? n : 0, 0, ax === 'z' ? n : 0);
+        S.wall.touch = 0.12;
+        v[ax] = 0;
+        continue;
+      }
+      if (im > 0) {
+        if (im > 7) {
+          S.bump = {
+            p: p.clone().setComponent(ax === 'x' ? 0 : 2, p[ax] - n * R),
+            n: V(ax === 'x' ? n : 0, 0, ax === 'z' ? n : 0),
+            k: clamp(im / 30, 0.15, 1),
+          };
+          v.multiplyScalar(0.93);
+        }
+        v[ax] = im > 5 ? im * 0.2 * n : 0;
+      } // 반발과 마찰
+      if (S.rope.on && !S.wall && v.y < G.me.ch.climb) v.y = Math.min(G.me.ch.climb, v.y + 70 * DT); // 줄을 당겨 벽을 타고 오름
+      if (into && top < 2.4 && !S.rope.on) v.y = Math.max(v.y, 7.5);
+    } // 옥상 턱 넘기
+  const land = Math.abs(p.x) < EDGE + 0.6 && Math.abs(p.z) < EDGE + 0.6;
+  if (!land && p.y < SEA + 0.7) {
+    p.y = Math.max(p.y, SEA - 2.2);
+    v.multiplyScalar(0.94);
+    G.drown?.();
+  }
+  if (land && p.y <= HH) {
+    p.y = HH;
+    if (v.y <= 0) {
+      g = true;
+      hit(-v.y);
+      v.y = 0;
+    }
+  }
+  return g;
+}
+export function hit(sp) {
+  if (S.ground) return;
+  if (S.slam) {
+    S.slam = false;
+    S.quake = 1.5;
+    S.trick = null;
+    const f = S.p.clone();
+    f.y -= HH - 0.08;
+    ring(f, UP, 12, 0.6, G.me.ch.col[4]);
+    ring(f, UP, 8, 0.45, 0xffffff);
+    dust(f, 54, 15, 0.45);
+    burst(f, 60, { c: G.me.ch.col[4], sp: 14, size: 0.12, life: 0.7, g: 16, add: 1 });
+    G.shake = 1.2;
+    noise(0.7, 300, 0.8);
+  }
+  S.landPow = clamp((sp - 5) / 22, 0, 1);
+  S.land = S.landPow > 0.05 ? 0.28 + S.landPow * 0.4 : 0;
+  if (S.trick?.name) {
+    S.landPow = 1;
+    S.land = 0.75;
+    S.v.x *= 0.3;
+    S.v.z *= 0.3;
+    msg('착지 실패! 기술을 끝내고 내려오세요');
+  }
+  else if (S.landPow > 0.25 && S.quake <= 0 && Math.hypot(S.v.x, S.v.z) > 9 && S.mode === 'play') {
+    // 빠른 전진 착지: 멈추지 않고 구르거나(애셔, 카젠, 셀레인) 가볍게 내달린다. 카르돈은 미끄러지며 버틴다
+    if (G.me.ci !== 1) S.land = G.me.ci === 2 ? 0.14 : 0;
+    if (G.me.ci !== 1 && G.me.ci !== 2) S.roll = 0.42;
+  }
+  S.trick = S.queue = null;
+  if (sp > 8) tone(110, 45, 0.18, 'sine', 0.25);
+}
+export function pull(r, dt) {
+  const v = S.v,
+    p = S.p,
+    ch = G.me.ch;
+  r.t += dt;
+  r.held = r.t;
+  r.L = Math.max(r.min, r.L - ch.reel * dt);
+  _a.copy(p).sub(r.phys);
+  const d = _a.length();
+  r.tension = 0;
+  if (d <= r.L) return;
+  _a.divideScalar(d);
+  const ext = d - r.L,
+    o = v.dot(_a);
+  r.tension = Math.max(0, ext * ch.spring + o * 12);
+  v.addScaledVector(_a, -r.tension * dt); // 탄성 줄: 용수철과 감쇠
+  if (ext > ch.stretch) {
+    p.copy(r.phys).addScaledVector(_a, r.L + ch.stretch);
+    const q = v.dot(_a);
+    if (q > 0) v.addScaledVector(_a, -q);
+  }
+}
+// 벽 달리기: 줄이 있으면 높이를 지키고, 없으면 점점 아래로 흐른다
+function wallRun(dt, W) {
+  const w = S.wall,
+    v = S.v,
+    n = w.n,
+    o = n.x ? 'z' : 'x',
+    a = n.x ? 'x' : 'z',
+    ch = G.me.ch;
+  w.t += dt;
+  w.dir = Math.sign(v[o]) || w.dir;
+  const want = W.x * (o === 'x' ? w.dir : 0) + W.z * (o === 'z' ? w.dir : 0),
+    away = W.x * n.x + W.z * n.z,
+    top = Math.max(ch.run * 1.25, 14);
+  if (away > 0.75 || want < -0.5 || Math.abs(v[o]) < 4 || S.p.y < HH + 0.5) {
+    S.wall = null;
+    S.wallCd = 0.25;
+    v[a] += n[a] * 2.5;
+    return;
+  }
+  v[o] = damp(v[o], w.dir * Math.max(top, Math.abs(v[o]) * 0.99), want > 0.2 ? 2.2 : 0.4, dt);
+  v[a] = -n[a] * 1.5; // 벽에 붙는 힘
+  v.y = S.rope.on ? damp(v.y, want > 0.2 ? 1.6 : -0.6, 4, dt) : damp(v.y, -0.6 - w.t * w.t * 5.5, 5, dt);
+}
+export function step(dt) {
+  S.prev.copy(S.p);
+  const v = S.v,
+    p = S.p,
+    r = S.rope;
+  const mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
+    mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const fs = sin(cam.yaw),
+    fc = cos(cam.yaw);
+  S.wish.set(fs * mz - fc * mx, 0, fc * mz + fs * mx);
+  const still = S.down > 0 || S.gasp > 0.5 || S.sink > 0 || S.tug || S.cast || S.bound;
+  if (S.mode !== 'play' || still || G.panel) S.wish.set(0, 0, 0);
+  for (const n of ['zip', 'zipCd', 'wallCd', 'kick', 'dash', 'lockT']) S[n] = Math.max(0, (S[n] || 0) - dt);
+  if (S.wish.lengthSq()) S.wish.normalize();
+  const ch = G.me.ch,
+    hs = Math.hypot(v.x, v.z),
+    W = S.wish;
+  S.cd = Math.max(0, S.cd - dt);
+  S.over = Math.max(0, S.over - dt);
+  S.quake = Math.max(0, S.quake - dt);
+  if (S.jcOn) {
+    if (!S.ground && S.air > 0.12) {
+      S.jcOn = false;
+      S.jc = 0;
+    } else S.jc = Math.min(1, S.jc + dt / 0.95);
+  }
+  const weak = S.hpMax ? clamp((0.42 - S.hp / S.hpMax) / 0.42, 0, 1) : 0, // 다치면 느려진다
+    top = ch.run * (S.over > 0 ? 1.8 : 1) * (S.buff?.haste ? 1.3 : 1) * (S.jcOn && S.jc > 0.1 ? 0.27 : 1) * (1 - weak * 0.3);
+  if (r.on) S.slam = false;
+  S.glide = !!(ch.glide && keys.Space && !S.ground && !r.on && !S.trick && !S.wall && S.air > 0.25 && v.y < 2 && S.mode === 'play' && !S.bound);
+  S.slide = S.ground && hs > top + 2.5 && !(S.roll > 0);
+  if (S.slide) {
+    S.land = Math.max(S.land, 0.26);
+    S.landPow = Math.max(S.landPow, 0.65);
+  } // 빠르게 내려오면 미끄러지며 멈춘다
+  if (S.bound) {
+    // 묶이면 그 자리에 멈추고, 공중이었으면 곧장 떨어진다
+    v.x = damp(v.x, 0, 9, dt);
+    v.z = damp(v.z, 0, 9, dt);
+    S.roll = 0;
+    S.slide = false;
+  } else if (S.dash > 0);
+  else if (S.ground && !r.on) {
+    const sp = S.land > 0.25 ? 4 : S.swing ? top : keys.ShiftLeft || keys.ShiftRight ? top * (S.fight ? 0.85 : 0.7) : (S.fight ? 6.4 : 2.6) * (1 - weak * 0.3),
+      k = S.slide ? 1.7 : W.lengthSq() ? 7 : 10;
+    v.x = damp(v.x, W.x * sp, k, dt);
+    v.z = damp(v.z, W.z * sp, k, dt);
+  } else v.addScaledVector(W, (r.on ? 13 : S.glide ? 17 : 11) * dt);
+  if (S.wall) wallRun(dt, W);
+  else v.y -= (24 - (r.on ? ch.lift : 0)) * dt * (S.zip > 0 ? 0.35 : 1);
+  if (S.glide && v.y < -3.5) {
+    const lift = v.y;
+    v.y = damp(v.y, -3.5, 11, dt);
+    const g = (v.y - lift) * 0.3;
+    v.x += sin(S.yaw) * g;
+    v.z += cos(S.yaw) * g;
+  } // 하강 속도를 전진 속도로
+  {
+    const sp = v.length(),
+      k = r.on ? 0.0022 : S.glide ? 0.011 : v.y < -15 ? 0.0055 : 0.0075;
+    v.multiplyScalar(1 - Math.min(0.5, k * sp * dt)); // 속도 제곱에 비례하는 공기저항
+    const cap = S.boost ? 60 : 50;
+    if (sp > cap) v.setLength(Math.max(cap, sp - 30 * dt));
+  }
+  p.addScaledVector(v, dt);
+  S.boost = !!(keys.ShiftLeft || keys.ShiftRight) && r.on && S.energy > 0;
+  if (S.boost) {
+    S.energy = Math.max(0, S.energy - (S.over > 0 ? 0 : ch.drain) * dt);
+    const sp = v.length() || 1;
+    v.multiplyScalar(1 + (ch.boost * (S.over > 0 ? 1.5 : 1) * dt) / sp);
+  } else S.energy = Math.min(100, S.energy + 9 * dt);
+  if (r.on && S.wall) {
+    // 벽에서는 줄이 몸을 당기지 않고 받쳐 준다. 지나친 고정점은 앞쪽으로 다시 건다
+    const w = S.wall;
+    for (const q of [r, S.rope2]) if (q.on) (q.t += dt), (q.L = Math.max(q.min, p.distanceTo(q.phys)));
+    if ((r.a.x - p.x) * w.n.z * w.n.z * w.dir + (r.a.z - p.z) * w.n.x * w.n.x * w.dir < -4 && r.t > 0.4) {
+      const h = findAnchor();
+      S.rope2.on = false;
+      if (h && (h.q.x - p.x) * w.n.z * w.n.z * w.dir + (h.q.z - p.z) * w.n.x * w.n.x * w.dir > 3) attach(r, h, r.hand, r.btn);
+      else r.on = false;
+    }
+    if (r.on && p.y > r.a.y - 1.5) r.on = S.rope2.on = false;
+  } else if (r.on) {
+    pull(r, dt);
+    if (S.rope2.on) {
+      pull(S.rope2, dt);
+      S.charge = Math.min(1, S.charge + dt / 0.7);
+      if (p.y > S.rope2.a.y - 1.5) S.rope2.on = false;
+    }
+    if (p.y > r.a.y - 1.5 && r.t > 0.3) release();
+  }
+  S.swapT = Math.max(0, S.swapT - dt);
+  if (!S.rope2.on && !S.swapT) S.charge = 0;
+  p.x = clamp(p.x, -EDGE - 160, EDGE + 160);
+  p.z = clamp(p.z, -EDGE - 160, EDGE + 160);
+  const g = collide() || S.onBody > 0;
+  for (const q of [S.rope, S.rope2]) if (q.on) q.L = Math.max(q.L, p.distanceTo(q.phys) - ch.stretch); // 벽에 막히면 줄도 그만큼 풀린다
+  if (g && S.rope.on && S.rope.t > 0.35) releaseAll();
+  if (S.wall && (g || (S.wall.touch -= dt) <= 0)) S.wall = null;
+  S.ground = g;
+  S.air = g ? 0 : S.air + dt;
+  if (g || r.on) S.jumped = false;
+  S.land = Math.max(0, S.land - dt);
+  if (g) S.combo = 0;
+  if (S.trick && (S.trick.t += dt) >= S.trick.dur) trickDone(S.trick);
+  if (S.mode === 'play')
+    orbs.forEach((o, i) => {
+      if (!o.visible || o.position.distanceToSquared(p) >= 3.4 * 3.4) return;
+      S.combo++;
+      if (gain(4)) levelUp();
+      S.energy = Math.min(100, S.energy + 30);
+      const f = 520 * 2 ** (Math.min(S.combo, 10) / 6);
+      tone(f, f * 2, 0.3);
+      burst(o.position, 26, { c: 0xffc65c, sp: 9, size: 0.5, life: 0.7, add: 1 });
+      ring(o.position, _c.copy(v).normalize(), 4, 0.45, 0xffc65c);
+      G.takeOrb(i);
+    });
+}
