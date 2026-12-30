@@ -184,6 +184,17 @@ function buildPost() {
   composer = null;
   if (Q.post) composer = makePost(renderer, scene, camera, Q);
 }
+// 큰 모델이 나타나는 순간 멈추지 않도록 무늬와 셰이더를 미리 준비한다
+export async function warm(o) {
+  if (!renderer.isWebGLRenderer) return;
+  const pics = new Set();
+  o.traverse((m) => m.material && Object.values(m.material).forEach((v) => v?.isTexture && pics.add(v)));
+  for (const t of pics) {
+    renderer.initTexture(t);
+    if (!document.hidden) await new Promise((r) => setTimeout(r, 25));
+  }
+  await (composer ? composer.warm(o) : renderer.compileAsync(o, camera, scene));
+}
 export function draw() {
   if (composer) composer.render();
   else renderer.render(scene, camera);

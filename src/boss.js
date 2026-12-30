@@ -1,7 +1,7 @@
 // 레이드 빌런 열 명: 수치, 공격, 몸짓. 모델은 assets/boss_<id>.glb (tools/char/boss_*.py), 진행은 raid.js
 import * as THREE from 'three';
 import { FOOT, G, PI, S, V, clamp, cos, damp, lerp, sin } from './core.js';
-import { scene } from './view.js';
+import { scene, warm } from './view.js';
 import { loadBoss, modelBody } from './models.js';
 import { scorch } from './rig.js';
 import { K, emit, fire, line as streak, rv, spark, star, surface } from './fx.js';
@@ -165,6 +165,7 @@ export async function bossRig(k) {
   root.scale.setScalar(q.tall / 1.82); // 뼈대의 선 키 1.82m
   root.visible = false;
   scene.add(root);
+  await warm(root).catch(() => {});
   const heart = root.getObjectByName('heart'); // 네크로스: 갈비뼈 안에서 뛰는 심장
   root.traverse((o) => /^spin[A-Z]/.test(o.name) && spin.push([o, o.quaternion.clone()])); // spin* 뼈: 늘 도는 장식(고리, 톱니)
   let ph = 0,

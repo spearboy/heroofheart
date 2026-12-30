@@ -53,6 +53,12 @@ if(role==='host'){
   T.it=1;T.it0=1;T.head=0;T.t=55;let out=0,far=0,last=null,jump=0;const b=T.bots[0];
   for(let i=0;i<60*200&&!T.over;i++){run(1);if(G.zoneAt(S.p.x,S.p.z)!==T.zone)out++;for(const q of T.bots)if(G.zoneAt(q.p.x,q.p.z)!==T.zone)far++;if(last)jump=Math.max(jump,last.distanceTo(b.p));last=b.p.clone();if(i===200){S.p.set(11.5,33,-9);S.prev.copy(S.p)}}
   ok(`한 판 종료: ${T.win==='it'?'술래':'도망자'} 승, 남은 시간 ${T.t.toFixed(0)}초, 잡힌 사람 ${T.out.size}`,T.over>0&&(T.win==='run'?T.t<=0:T.out.size===3));ok(`구역 이탈 ${out}/${far}프레임, 봇 한 프레임 최대 이동 ${jump.toFixed(2)}m`,out<20&&far===0&&jump<1);
+  { // 잡기: 가까이 보고 있으면 덮치고, 옥상에 있어도 봇이 따라 올라온다
+    tag.startTag();run(2);T.it=0;T.head=0;T.t=170;T.out.clear();const q=T.bots[0],V3=S.p.constructor,go=()=>{S.p.copy(q.p).add(new V3(0,0,-12));S.prev.copy(S.p);S.v.set(0,0,6);S.ground=false;G.cam.yaw=0;G.cam.pitch=0};let n=0;
+    go();for(;n<240&&!T.out.has(1);n++){const d=q.p.clone().sub(S.p);G.cam.yaw=Math.atan2(d.x,d.z);G.cam.pitch=-Math.atan2(d.y,Math.hypot(d.x,d.z));run(1)}ok(`술래가 12m 앞의 도망자를 덮쳐 잡음 ${(n/60).toFixed(1)}초`,T.out.has(1));
+    tag.startTag();run(2);T.it=1;T.head=0;T.t=170;T.out.clear();T.out.add(2);T.out.add(3);const c=T.bots[0].p,x=c.x,z=c.z;let top=0;for(let i=0;i<60*14&&!T.out.has(0);i++){S.p.set(x,45,z);S.prev.copy(S.p);S.v.set(0,0,0);run(1);top=Math.max(top,T.bots[0].p.y)}ok(`높은 곳에 있어도 술래 봇이 따라옴 ${top.toFixed(0)}m`,T.out.has(0));
+    T.over=1;T.win='it';
+  }
   const it=T.it;run(60*9);ok('다음 판은 다른 술래',T.over===0&&T.it!==it&&T.t>170);
   G.toMenu();const h=T.t;run(120);ok('메뉴에서는 멈춤',T.t===h);
   tag.stopTag();ok('끝내면 정리',net.players.size===0&&G.mods.events.EV.length===0);

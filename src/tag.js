@@ -10,7 +10,7 @@ import { alarm, resetEvents } from './events.js';
 import { scene } from './view.js';
 import { burst, dust, ring } from './fx.js';
 import { noise, tone } from './audio.js';
-import { releaseAll } from './moves.js';
+import { aim, releaseAll } from './moves.js';
 import { cast } from './rays.js';
 
 export const TAG = { on: false, zone: 0, it: 0, t: 0, out: new Set(), head: 0, over: 0, lost: 0, wait: false, bots: [], eye: null, eyeT: 0, near: false, fp: false };
@@ -299,10 +299,10 @@ function lunge(dt) {
   const [d, q] = nearest(true);
   if (!(d < LUNGE)) return;
   _u.copy(q).sub(S.p).divideScalar(d || 1);
-  if (_u.dot(look()) < 0.6 || cast(S.p, _u, d) < d - 0.8) return;
+  if (_u.dot(aim()) < 0.6 || cast(S.p, _u, d) < d - 0.8) return;
   S.v.lerp(_u.multiplyScalar(Math.max(24, Math.min(S.v.length(), 34))), 1 - Math.exp(-5 * dt));
+  if (S.ground) S.v.y = Math.max(S.v.y, 5); // 땅에서는 뛰어올라 덮친다
 }
-const look = () => _t.set(sin(cam.yaw) * Math.cos(cam.pitch), sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
 // 가장 가까운 상대: 술래에게는 도망자, 도망자에게는 술래
 function nearest(it) {
   let d = 1e9,

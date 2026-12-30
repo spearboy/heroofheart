@@ -103,6 +103,13 @@ export function makePost(renderer, scene, camera, Q) {
       U.apx.value.copy(aoU.px.value);
       grade.uniforms.px.value.set(1 / w, 1 / h);
     },
+    // 그리는 곳이 같아야 실제로 쓰일 셰이더가 준비된다
+    warm(o) {
+      renderer.setRenderTarget(main);
+      const p = renderer.compileAsync(o, camera, scene);
+      renderer.setRenderTarget(null);
+      return p;
+    },
     render() {
       renderer.setRenderTarget(main);
       renderer.render(scene, camera);
