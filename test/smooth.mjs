@@ -35,4 +35,22 @@ for (const [n, f] of Object.entries(steps)) {
     ok(`스윙 ${n}`, r.mean < 0.02, say(r));
   }
 }
+// 줄 던지기: 손이 뒤로 갔다가 던지고, 줄이 걸린 뒤에 몸이 끌려가며, 손과 몸의 방향이 한 프레임에 튀지 않는다
+if (!only || only === 'throw') for (let c = 0; c < 5; c++) {
+  G.setChar(c); G.start(); S.p.set(22, 40, -300); S.prev.copy(S.p); S.v.set(0, -6, 16); S.ground = false; S.air = 1; G.setSwing(true); key('KeyW', true); G.cam.pitch = 0.1;
+  const h = { L: null, R: null }, vel = { L: null, R: null }, up = new V(), was = new V(0, 1, 0); let jump = 0, kink = 0, spin = 0, n = 0, back = 0, early = 0, fwd = 0, skip = 9;
+  for (let i = 0; i < 420; i++) {
+    const k = i % 70; if (k === 6) G.grab(); if (k === 52) G.releaseAll(); G.cam.yaw = 0; S.hp = S.hpMax; G.frame(1 / 60);
+    const R = G.me, r = S.rope; if (S.ground || S.wall) { h.L = h.R = vel.L = vel.R = null; skip = 3; continue; }
+    if (r.on && r.t < 0.2 && r.tension > 0) early++;
+    up.set(0, 1, 0).applyQuaternion(R.root.quaternion); if (--skip < 0) spin = Math.max(spin, up.angleTo(was)); was.copy(up);
+    for (const X of ['L', 'R']) {
+      const p = R.J['wr' + X].getWorldPosition(new V()).sub(R.root.position);
+      if (r.on && r.hand === X && k > 6) { const z = p.x * Math.sin(S.yaw) + p.z * Math.cos(S.yaw); if (r.t < 0.12) back = Math.min(back, z); else if (r.t < 0.35) fwd = Math.max(fwd, z); }
+      if (h[X] && i > 10) { const d = p.clone().sub(h[X]); jump = Math.max(jump, d.length()); if (vel[X]) { kink = Math.max(kink, d.clone().sub(vel[X]).length()); n++; } vel[X] = d; } h[X] = p;
+    }
+  }
+  key('KeyW', false); G.releaseAll();
+  ok(`${G.CHARS[c].name} 줄 던지기`, jump < 0.4 && kink < 0.3 && spin < 0.35 && !early && n > 200, `손 한 프레임 최대 ${(jump * 100).toFixed(0)}cm, 갑자기 꺾임 ${(kink * 100).toFixed(0)}cm, 몸 회전 최대 ${(spin * 57.3).toFixed(0)}도, 뒤 ${back.toFixed(2)}m 앞 ${fwd.toFixed(2)}m, 걸리기 전에 당김 ${early}`);
+}
 process.exit(process.exitCode);

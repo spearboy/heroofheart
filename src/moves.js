@@ -9,6 +9,7 @@ import { msg } from './hud.js';
 import { gain, trickXp } from './stats.js';
 import { levelUp } from './events.js';
 import { orbs } from './orbs.js';
+import { ROPES } from './rig.js';
 
 // c: 0~1 차지. 가득 모으면 약 16m
 export function jump(c = 0) {
@@ -138,6 +139,7 @@ export function attach(r, h, hand, btn) {
     S.air = 1;
   }
   S.trick = S.queue = null;
+  S.flipT = 0;
   if (G.me.ch.snap) S.v.addScaledVector(_a.copy(h.f).setY(0.15), G.me.ch.snap);
   ropeSound();
 }
@@ -227,7 +229,7 @@ export function release() {
       S.energy = Math.min(100, S.energy + 25);
       msg('완벽한 타이밍!');
       tone(660, 1320, 0.22, 'triangle', 0.1);
-    } else if (sp > 17 && !cam.fp) S.trick = newTrick('auto');
+    } else if (sp > 17 && !cam.fp) S.flipT = 0.32; // 바로 다음 줄을 걸면 돌지 않는다
   }
 }
 // 곡예: 축별 회전 수(x 앞돌기, y 비틀기, z 옆돌기), 시간, 자세
@@ -437,9 +439,11 @@ export function pull(r, dt) {
     ch = G.me.ch;
   r.t += dt;
   r.held = r.t;
-  r.L = Math.max(r.min, r.L - ch.reel * dt);
   _a.copy(p).sub(r.phys);
-  const d = _a.length();
+  const d = _a.length(),
+    q = ROPES[G.me.ci];
+  if (r.t < q.wind + q.fly) r.L = Math.max(r.L, Math.min(d, r.phys.y - HH - 4.5)); // 줄이 날아가 걸리기 전에는 몸을 당기지 않는다
+  else r.L = Math.max(r.min, r.L - ch.reel * dt);
   r.tension = 0;
   if (d <= r.L) return;
   _a.divideScalar(d);
@@ -579,6 +583,7 @@ export function step(dt) {
   if (g || r.on) S.jumped = false;
   S.land = Math.max(0, S.land - dt);
   if (g) S.combo = 0;
+  if (S.flipT > 0 && (S.flipT -= dt) <= 0 && !g && !r.on && !S.trick && !S.wall && !S.glide && v.y > 1) S.trick = newTrick('auto');
   if (S.trick && (S.trick.t += dt) >= S.trick.dur) trickDone(S.trick);
   if (S.mode === 'play')
     orbs.forEach((o, i) => {

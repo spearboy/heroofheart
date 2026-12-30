@@ -4,6 +4,7 @@ import { FOOT, G, HH, PI, Q, R as RAD, SH, TH, UP, V, cam, clamp, cos, damp, ler
 import { RUN, T, pair, set } from './motion.js';
 import { near } from './city.js';
 import { foes } from './people.js';
+import { ROPES } from './rig.js';
 
 const _a = V(),
   _b = V(),
@@ -212,7 +213,78 @@ export function movePose(R, dt, K) {
   charge(R, dt, K, hs);
   if (S.wall && !S.ground) wall(R, dt, K, hs);
   else if (!S.ground && !S.rope.on) leap(R, K);
+  tossArms(R, dt, K);
   R.lastPh = S.phase;
+}
+/* 줄 던지기: 뒤로 젖히기 → 던지기 → 걸리며 당겨지기 → 놓은 손이 뒤로 흐르기 → 다음 손 미리 들기.
+   [어깨 앞뒤, 벌림, 팔꿈치, 몸통 비틀기]: 애셔 옆으로 채찍질, 카르돈 묵직한 밀어 던지기, 제피라 아래에서 위로, 카젠 짧은 손목 던지기, 셀레인 머리 뒤에서 */
+const TOSS = [
+  [-0.55, 1.75, -1.7, 0.8],
+  [-1.5, 1.05, -2.25, 0.7],
+  [1.15, 0.6, -0.35, 0.6],
+  [-1.2, 0.75, -2.4, 0.5],
+  [-2.3, 1.0, -2.1, 0.65],
+];
+function tossArms(R, dt, K) {
+  const { S } = R,
+    [ax, az, el, tw0] = TOSS[R.ci],
+    bd = R === G.me && cam.fp ? 0.12 : 1, // 1인칭에서는 어깨가 화면을 가리지 않게 몸통을 덜 비튼다
+    tw = tw0 * bd,
+    { wind, fly } = ROPES[R.ci],
+    land = wind + fly,
+    r = S.rope,
+    air = !S.ground && !S.wall && !S.slam && !S.glide && !(S.zip > 0) && !(S.kick > 0) && !S.bound && !S.tug && !S.hook?.on && !S.fight && !(S.down > 0) && !(S.gasp > 0);
+  for (const X of LR) {
+    const s = sg(X),
+      a = (R.toss[X] += dt),
+      l = (R.let[X] += dt),
+      on = (r.on && r.hand === X) || (S.rope2.on && S.rope2.hand === X);
+    if (on && a < land + 0.35) {
+      const go = ease((a - wind * 0.75) / 0.09),
+        c = 1 - go,
+        t = go * (1 - ease((a - land - 0.05) / 0.3)),
+        tuck = 1 - ease((a - land) / 0.25);
+      mixP('sh', X, c, ax, 0, az);
+      mix('el' + X, c, el);
+      T['wr' + X][0] += 0.75 * t - 0.7 * c;
+      T['cl' + X][2] += s * 0.2 * t;
+      T.chest[1] += s * tw * (c - t);
+      T.spine[1] += s * tw * 0.45 * (c - t);
+      T.spine[0] += (0.38 * t - 0.26 * c) * bd;
+      T.chest[0] += (0.12 * t - 0.16 * c) * bd;
+      T.head[0] += 0.2 * c - 0.3 * t; // 눈은 걸 곳을 떠나지 않는다
+      T.head[1] -= s * tw * 0.8 * (c - t);
+      for (const Y of LR) {
+        const lead = Y === X ? 0.25 : 0.6; // 던지는 손과 반대쪽 무릎이 먼저 올라온다
+        T['hip' + Y][0] -= lead * tuck;
+        T['kn' + Y][0] += lead * 1.3 * tuck;
+      }
+      const Y = X === 'L' ? 'R' : 'L';
+      if (!S.rope2.on) T['sh' + Y][0] += 0.55 * t; // 빈손은 반대로 흔들려 균형을 잡는다
+      if (a < land + 0.1) (K.arm = Math.max(K.arm, c > 0.5 ? 14 : 22)), (K.body = Math.max(K.body, 17));
+      R.grip[X] = c > 0.5 ? 1 : a < land ? 0.05 : 1;
+    } else if (!on && air && l < 0.6) {
+      const k = Math.min(1, l * 12) * (1 - ease((l - 0.24) / 0.36)) * (S.trick ? 0.5 : 0.9);
+      mixP('sh', X, k, 0.8, 0, 0.5);
+      mix('el' + X, k, -0.3);
+      T['wr' + X][0] += 0.5 * k;
+      T.chest[1] += s * 0.22 * k;
+      K.arm = Math.max(K.arm, 12);
+      R.grip[X] = 0.1;
+    }
+  }
+  // 줄을 놓고 떠 있는 동안 반대 손을 들어 다음에 걸 곳을 겨눈다
+  const N = r.hand === 'L' ? 'R' : 'L',
+    dive = clamp((-S.v.y - 18) / 14, 0, 1),
+    set1 = air && !r.on && !S.trick && Math.min(R.let.L, R.let.R) < 4;
+  R.rdy = damp(R.rdy || 0, set1 ? 1 - dive * 0.8 : 0, set1 ? 6 : 14, dt);
+  if (R.rdy > 0.02 && !r.on) {
+    const k = R.rdy * 0.85;
+    mixP('sh', N, k, R.ci === 2 ? 0.2 : ax * 0.8, 0, az * 0.75);
+    mix('el' + N, k, el * 0.7);
+    T.chest[1] += sg(N) * tw * 0.4 * k;
+    R.grip[N] = lerp(R.grip[N], 0.2, k);
+  }
 }
 // 벽에서는 몸의 위쪽을 벽 법선으로 눕히고, 앞쪽을 실제 진행 방향(위아래 포함)으로 돌린다
 export function wallTilt(R, q) {
@@ -324,7 +396,6 @@ function body(R, dt, K, hs) {
     T.chest[0] -= 0.3 * q;
     T.head[0] -= 0.15 * q;
     for (const X of LR) {
-      mixP('sh', X, q * 0.75, R.ci === 4 ? -2.4 : 0.75, 0, R.ci === 2 ? 1.5 : 0.75);
       T['hip' + X][0] += (X === 'L' ? 0.5 : 0.25) * q;
     }
   }

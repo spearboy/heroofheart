@@ -558,7 +558,7 @@ export function updateFx(R, dt) {
   }
   for (const r of [S.rope, S.rope2]) {
     if (!r.on) r.hit = false;
-    else if (!r.hit && r.t >= ROPES[R.ci].fly) {
+    else if (!r.hit && r.t >= ROPES[R.ci].wind + ROPES[R.ci].fly) {
       r.hit = true;
       hookFx(R, r);
     }

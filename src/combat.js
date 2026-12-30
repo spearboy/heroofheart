@@ -30,8 +30,8 @@ export const SK = [
     { ko: '거신의 일격', k: 'cone', r: 10, arc: 1.3, dmg: 4.6, kb: 15, up: 6, down: 1, cd: 28 },
   ],
   [
-    { ko: '칼날 바람', k: 'cone', r: 12, arc: 0.8, dmg: 2, kb: 7, cd: 5 },
-    { ko: '회오리', k: 'zone', r: 5.5, t: 4, dmg: 0.62, pull: 9, cd: 12 },
+    { ko: '칼날 바람', k: 'cone', r: 12, arc: 0.8, dmg: 2.5, kb: 7, cd: 5 },
+    { ko: '회오리', k: 'zone', r: 5.5, t: 4, dmg: 0.75, pull: 9, cd: 12 },
     { ko: '순풍 베기', k: 'dash', d: 13, r: 2.2, dmg: 2.4, cd: 8 },
     { ko: '태풍의 눈', k: 'nova', r: 13, dmg: 4.4, up: 12, down: 1, cd: 27 },
   ],

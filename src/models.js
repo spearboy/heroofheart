@@ -12,7 +12,7 @@ const M = [],
 export const bytes = async (n) => {
   const a = globalThis.__ASSETS?.[n]; // 파일 하나짜리 배포본은 안에 들어 있다
   if (!a) {
-    const r = await fetch(`assets/${n}.glb`);
+    const r = await fetch(`assets/${n}.glb?v=${__VER}`);
     if (!r.ok) throw new Error(`${n}.glb ${r.status}`);
     return r.arrayBuffer();
   }

@@ -350,7 +350,7 @@ const acts = [],
   _b = V(),
   _c = V();
 // 기회 세 번을 나눠 쓰므로 사람이 많을수록 한 대가 조금 가볍다
-const scale = () => (1 + (RAID.lv - 1) * 0.05) * 0.6 * (1 - 0.06 * (RAID.who.size - 1));
+const scale = () => (1 + (RAID.lv - 1) * 0.05) * 0.5 * (1 - 0.06 * (RAID.who.size - 1));
 const feet = () => S.p.y - HH;
 // 내 몸이 맞았는지. 바닥 공격은 뛰어올라 피할 수 있다
 function hitMe(d, from, test, tallOk = 2.4) {

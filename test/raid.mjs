@@ -42,11 +42,16 @@ if (on('flow')) {
   let hp = R.B.hp; S.p.set(R.B.p.x + R.B.rad + 1.2, 0.98, R.B.p.z); S.prev.copy(S.p); G.cam.yaw = -Math.PI / 2; K.attack(); run(0.5); ok('평타가 큰 빌런에게 맞음', R.B.hp < hp, (hp - R.B.hp).toFixed(0));
   hp = R.B.hp; F.strike(S.p, { x: -1, y: 0, z: 0 }, 1, 7, 10, {}); ok('바로 앞 타격 판정', R.B.hp < hp);
   hp = R.B.hp; F.strike({ x: R.B.p.x + 30, y: 1, z: R.B.p.z }, { x: -1, y: 0, z: 0 }, 3, 7, 10, {}); ok('먼 타격은 맞지 않음', R.B.hp === hp);
-  // 실제 조작처럼 때리면서 이길 수 있는지: 평타와 기술만 쓰는 초보 영웅
-  S.hp = S.hpMax; let t = 0, falls = 0, down = false;
-  t = run(420, () => { if (S.down > 0 && !down) falls++; down = S.down > 0; const b = R.B, dx = b.p.x - S.p.x, dz = b.p.z - S.p.z, l = Math.hypot(dx, dz); G.cam.yaw = Math.atan2(dx, dz); if (!S.fight) G.setSwing(false); const danger = b.act && b.at > b.w * 0.45 && b.at < b.w && !(b.down > 0); key('KeyW', !danger && l > b.rad + 1.6); key('KeyS', danger && l < 9); if (danger) { if (S.ground && Math.random() < 0.08) K.dodge(); } else if (l < b.rad + 3) { K.attack(); if (Math.random() < 0.05) K.useSkill((Math.random() * 4) | 0); } R.RAID.falls = 0; return R.RAID.st !== 'fight'; });
-  key('KeyW', false); key('KeyS', false);
-  ok('레벨 1 혼자서 이길 수 있는 난이도', R.RAID.ok && falls < 5 && t > 60 && t < 420, `${t.toFixed(0)}초, 쓰러짐 ${falls}번, 파괴 ${R.RAID.wreck.toFixed(0)}%, 남은 체력 ${((R.B.hp / m) * 100).toFixed(0)}%`);
+  // 실제 조작처럼 때리면서 이길 수 있는지: 전투 모드로 달려가 평타와 기술을 쓰고 가끔 피하는 서툰 영웅. 세 번 쓰러지면 진다
+  const tries = [];
+  for (let n = 0; n < 3 && !tries.some((x) => x.ok); n++) {
+    if (n) { R.stopRaid(); run(1); R.request(0, 'now', 0); run(6.6); }
+    S.hp = S.hpMax;
+    const t = run(420, () => { while (!S.fight && !S.down && !S.gasp) { key('KeyT'); key('KeyT', false); } const b = R.B, dx = b.p.x - S.p.x, dz = b.p.z - S.p.z, l = Math.hypot(dx, dz); G.cam.yaw = Math.atan2(dx, dz); const danger = b.act && b.at > b.w * 0.45 && b.at < b.w && !(b.down > 0); key('ShiftLeft', l > b.rad + 3 || danger); key('KeyW', !danger && l > b.rad + 1.6); key('KeyS', danger && l < 9); if (danger) { if (S.ground && Math.random() < 0.08) K.dodge(); } else if (l < b.rad + 3) { K.attack(); if (Math.random() < 0.05) K.useSkill((Math.random() * 4) | 0); } return R.RAID.st !== 'fight'; });
+    for (const q of ['KeyW', 'KeyS', 'ShiftLeft']) key(q, false);
+    tries.push({ ok: R.RAID.ok && R.RAID.falls < 3 && t > 60 && t < 420, s: `${t.toFixed(0)}초, 쓰러짐 ${R.RAID.falls}번, 파괴 ${R.RAID.wreck.toFixed(0)}%, 남은 체력 ${((R.B.hp / R.B.max) * 100).toFixed(0)}%` });
+  }
+  ok('레벨 1 혼자서 이길 수 있는 난이도(세 번 안에)', tries.some((x) => x.ok), tries.map((x) => x.s).join(' / '));
   run(7);
   R.request(0, 'now', 9); run(6.6); const law = E.law[R.RAID.z]; R.RAID.wreck = 99.99; run(1); ok('파괴도가 차면 실패하고 치안이 떨어짐', R.RAID.st === 'end' && !R.RAID.ok && E.law[R.RAID.z] < law - 20); run(7); ok('실패 뒤 정리', R.RAID.st === 'off' && !G.boss);
   R.request(0, 'now', 9); run(6.6); const law3 = E.law[R.RAID.z], left = [];

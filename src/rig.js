@@ -512,6 +512,7 @@ export const bow = (o, u, k) => {
     o.y -= sin(u * PI) * k;
   },
   jag = (i, t, k) => h01(i, Math.floor(t * 22), k) - 0.5;
+// wind: 손을 뒤로 젖히는 시간, fly: 줄이 날아가는 시간. 둘이 지나야 줄이 걸려 몸을 당긴다
 export const ROPES = [
   {
     core: 0,
@@ -519,7 +520,8 @@ export const ROPES = [
     color: 0x4a3038,
     glow: 0xff5a14,
     gi: 0.6,
-    fly: 0.2,
+    wind: 0.14,
+    fly: 0.16,
     link: () => flat(new THREE.TorusGeometry(0.075, 0.023, 6, 12), 1, 1.75, 1),
     turn: (i) => ((i % 2) * PI) / 2,
     tip: () => claw(3).scale(1.2, 1.2, 1.2),
@@ -539,7 +541,8 @@ export const ROPES = [
     color: 0xc3cbd3,
     glow: 0x35e6c4,
     gi: 0.02,
-    fly: 0.13,
+    wind: 0.15,
+    fly: 0.12,
     slide: 1,
     // 세 가닥을 꼰 강철 밧줄. 한 마디에 120도 돌아 다음 마디와 이어진다
     link: () =>
@@ -570,7 +573,8 @@ export const ROPES = [
     color: 0xffffff,
     glow: 0x2fae74,
     gi: 0.1,
-    fly: 0.25,
+    wind: 0.15,
+    fly: 0.18,
     taper: 1,
     // 주름진 비단 띠: 가장자리는 금실, 가운데는 비취색
     link: () => {
@@ -602,6 +606,7 @@ export const ROPES = [
     color: 0xe8ff9a,
     glow: 0xb4ff1e,
     gi: 1.4,
+    wind: 0.1,
     fly: 0.08,
     zig: 1,
     link: () => new THREE.TorusGeometry(0.1, 0.011, 5, 10).rotateX(PI / 2 - 0.4),
@@ -620,7 +625,8 @@ export const ROPES = [
     color: 0xf0f2ff,
     glow: 0x9a8cff,
     gi: 1.2,
-    fly: 0.15,
+    wind: 0.14,
+    fly: 0.14,
     orb: 0.17,
     link: () => new THREE.OctahedronGeometry(0.075).scale(1, 1.9, 1),
     turn: (i, t) => i + t * 4,
@@ -1427,6 +1433,9 @@ export function makeRig(ci, state) {
     clock: Math.random() * 9,
     runW: 0,
     ik: { L: 0, R: 0 },
+    toss: { L: 9, R: 9 }, // 스윙 줄을 던진 뒤, 놓은 뒤 지난 시간
+    let: { L: 9, R: 9 },
+    keep: { L: { q: Q(), e: 0, f: Q(), g: 0, t: 9 }, R: { q: Q(), e: 0, f: Q(), g: 0, t: 9 } }, // 줄을 잡은 팔의 모양(q e)과 놓는 순간의 모양(f g)
     ahead: 0,
     tilt: Q(),
     pitchNow: 0,

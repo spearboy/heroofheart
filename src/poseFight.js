@@ -656,13 +656,13 @@ export function fightPose(R, dt, K) {
     const s = X === 'L' ? 1 : -1,
       a = R.snap[X],
       b = R.snap[X.toLowerCase()];
+    if (Math.min(R.toss[X], R.let[X]) < 0.7) continue; // 스윙 줄은 poseMove 의 tossArms 가 맡는다
     if (a < 0.3) {
       const k = a < 0.06 ? a / 0.06 : 1 - (a - 0.06) / 0.24;
       T['wr' + X][0] += a < 0.05 ? -0.9 : 0.8 * k;
       T['cl' + X][2] += s * 0.22 * k;
       T.chest[1] -= s * 0.3 * k;
       T.spine[0] -= 0.1 * k;
-      if (a > 0.05 && a < 0.12) R.ik[X] = Math.max(0.55, R.ik[X] - dt * 7);
       R.grip[X] = a < 0.1 ? 0.05 : 1;
     } else if (b < 0.45 && !S.atk && !S.cast && !(S.roll > 0)) {
       const u = b / 0.45,
