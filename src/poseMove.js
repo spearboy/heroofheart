@@ -31,7 +31,7 @@ function leg(X, k, x, z, h, toe, pel) {
    L R 팔 [어깨x y z 팔꿈치], sw 걸을 때 팔 흔들기, tw 몸통 비틀기, bob 걸음 출렁임, len 보폭 배율, grip 손 */
 const CH = [
   { h: 0.5, w: 0.17, st: 0.24, lift: 0.13, toe: 0.12, b: [0.5, 0.24, -0.55], L: [-0.75, -0.2, 0.3, -0.45], R: [1.05, 0, 0.45, -0.95], sw: 0.25, tw: -0.4, bob: 0.02, len: 1, grip: 1 },
-  { h: 0.52, w: 0.34, st: 0.03, lift: 0.2, toe: 0, b: [0.24, 0.16, -0.25], L: [0.35, 0, 0.75, -1.75], R: [0.35, 0, 0.75, -1.75], sw: 0.12, tw: 0, bob: 0.05, len: 0.86, grip: 1 },
+  { h: 0.52, w: 0.26, st: 0.26, lift: 0.2, toe: 0.08, b: [0.42, 0.22, -0.48], L: [-0.85, -0.1, 0.3, -0.75], R: [0.85, 0, 0.5, -1.35], sw: 0.2, tw: -0.3, bob: 0.05, len: 0.92, grip: 1 },
   { h: 0.63, w: 0.07, st: 0.16, lift: 0.1, toe: 0.55, b: [0.22, 0.05, -0.2], L: [0.75, 0, 1.15, -0.2], R: [0.75, 0, 1.15, -0.2], sw: 0.1, tw: 0.12, bob: 0.03, len: 1.12, grip: 0.08 },
   { h: 0.44, w: 0.15, st: 0.36, lift: 0.1, toe: 0.4, b: [0.85, 0.3, -0.95], L: [-1.25, 0, 0.12, -0.12], R: [1.25, 0, 0.12, -1.2], sw: 0.5, tw: 0.2, bob: 0.01, len: 0.8, grip: 0.7 },
   { h: 0.56, w: 0.05, st: 0.3, lift: 0.16, toe: 0.3, b: [0.02, -0.06, -0.12], L: [-0.95, -0.7, 0.35, -1.6], R: [0.55, 0, 0.85, -0.25], sw: 0.08, tw: 0.35, bob: 0.02, len: 1.05, grip: 0.15 },
@@ -144,7 +144,7 @@ function wall(R, dt, K, hs) {
 /* 벽 차기 [엉덩이L 무릎L 엉덩이R 무릎R, 어깨Lx z 팔꿈치L, 어깨Rx z 팔꿈치R, 허리 가슴, 숙임] */
 const KICK = [
   [0.5, 0.15, -1.5, 1.9, 0.9, 0.5, -0.4, -1.5, 0.5, -0.5, 0.05, 0, 0.2],
-  [0.25, 0.1, 0.25, 0.1, -2.6, 0.5, -0.5, -2.6, 0.5, -0.5, -0.2, -0.2, 0.1],
+  [0.3, 0.15, -1.2, 1.55, 0.75, 0.55, -0.7, -1.7, 0.35, -0.9, 0.12, 0.05, 0.25],
   [0.35, 0.1, -0.7, 1.5, -0.3, 1.8, -0.15, -0.3, 1.8, -0.15, -0.2, -0.2, 0.1],
   [-1.7, 2.1, -1.6, 2.1, -0.6, 0.2, -1.7, -0.6, 0.2, -1.7, 0.4, 0.3, 0.1],
   [0.5, 0.05, 0.1, 0.3, -2.8, 0.15, -0.1, 0.7, 0.9, -0.15, -0.25, -0.3, 0.3],
@@ -205,7 +205,7 @@ export function movePose(R, dt, K) {
     hs = Math.hypot(S.v.x, S.v.z);
   R.lastPh ??= S.phase;
   const run = clamp(hs / R.ch.run, 0, 1);
-  R.phi = clamp((PI * lerp(0.98, 0.84, run) * R.ch.scale) / (R.cyc || 2), 0.4, 1.75); // 발이 땅에 붙어 있는 위상 반폭
+  R.phi = clamp((PI * lerp(0.9, 0.84, run) * R.ch.scale) / (R.cyc || 2), 0.4, 1.75); // 발이 땅에 붙어 있는 위상 반폭
   R.pm = PI + R.phi * 0.12 * run;
   // 골반 높이: 걸을 때는 디딤 한가운데서, 달릴 때는 떠 있을 때 가장 높다
   R.hh = S.ground && !(S.land > 0) ? R.ch.scale * (lerp(-0.04, -0.09, run) + cos(S.phase * 2) * lerp(0.014, -0.03 - RUN[R.ci].bounce * 0.12, clamp(run * 1.6, 0, 1))) : null;
@@ -233,7 +233,7 @@ function tossArms(R, dt, K) {
     { wind, fly } = ROPES[R.ci],
     land = wind + fly,
     r = S.rope,
-    air = !S.ground && !S.wall && !S.slam && !S.glide && !(S.zip > 0) && !(S.kick > 0) && !S.bound && !S.tug && !S.hook?.on && !S.fight && !(S.down > 0) && !(S.gasp > 0);
+    air = !S.ground && !S.wall && !S.slam && !S.glide && !(S.zip > 0) && !(S.kick > 0) && !S.bound && !S.tug && !(S.hook?.on && !S.hold) && !S.fight && !(S.down > 0) && !(S.gasp > 0);
   for (const X of LR) {
     const s = sg(X),
       a = (R.toss[X] += dt),
@@ -325,8 +325,18 @@ export function wallFoot(R, dt) {
 }
 
 /* ───── 무게와 관성 ───── */
-// 임계 감쇠 용수철: 목표가 튀어도 속도가 이어진다. o 는 {x, v}
-const spring = (o, to, w, dt) => {
+// 용수철: 목표가 튀어도 속도가 이어진다. o 는 {x, v}. z 가 1 보다 작으면 살짝 지나쳤다가 돌아온다
+const spring = (o, to, w, dt, z = 1) => {
+  if (z < 1) {
+    const f = w * Math.sqrt(1 - z * z),
+      d = o.x - to,
+      e = Math.exp(-z * w * dt),
+      b = (o.v + z * w * d) / f,
+      s = sin(f * dt),
+      c = cos(f * dt);
+    o.v = e * (o.v * c - (d * f + z * w * b) * s);
+    return (o.x = to + e * (d * c + b * s));
+  }
   const e = Math.exp(-w * dt),
     d = o.x - to,
     q = (o.v + w * d) * dt;
@@ -431,14 +441,23 @@ function idle(R, t, dt) {
     s = clamp(sin(c * 0.42 + R.ci) * 2.2, -1, 1) * a,
     u = ((t - 3.5) % 8) / 2.1,
     k = t > 3.5 ? bell(u) : 0;
-  T.pelvis[2] += s * 0.075;
-  T.pelvis[1] += s * 0.06;
-  T.spine[2] -= s * 0.1;
-  T.chest[2] -= s * 0.03;
-  T.head[2] += s * 0.045;
-  T.knL[0] += Math.max(0, -s) * 0.16;
-  T.knR[0] += Math.max(0, s) * 0.16;
-  R.in.shift = s * 0.035;
+  T.pelvis[2] += s * 0.1;
+  T.pelvis[1] += s * 0.1;
+  T.spine[2] -= s * 0.13;
+  T.spine[1] -= s * 0.05;
+  T.chest[2] -= s * 0.05;
+  T.head[2] += s * 0.06;
+  for (const X of LR) {
+    const e = sg(X),
+      f = Math.max(0, -s * e); // 무게가 빠진 다리는 무릎이 풀리고 바깥을 향한다
+    T['kn' + X][0] += f * 0.3;
+    T['hip' + X][0] -= f * 0.14;
+    T['hip' + X][1] += e * f * 0.22;
+    T['cl' + X][2] -= e * s * e * 0.05; // 어깨선은 골반과 반대로 기운다
+    T['sh' + X][0] += sin(c * 0.9 + e) * 0.03 * a;
+    T['sh' + X][2] += e * sin(c * 0.61 + e * 2) * 0.02 * a;
+  }
+  R.in.shift = s * 0.045;
   if (k <= 0) return;
   const q = sin(c * 9);
   if (R.ci === 0) {
@@ -553,9 +572,9 @@ export function footLock(R, dt) {
     sc = R.ch.scale,
     hs = Math.hypot(S.v.x, S.v.z),
     F = (R.ft ??= { L: foot0(), R: foot0() }),
-    act = S.atk || S.cast || S.hook?.on,
+    act = S.atk || S.cast || (S.hook?.on && !S.hold),
     on =
-      S.ground && R.lift == null && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5);
+      S.ground && R.lift == null && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.hold?.spin && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5);
   R.fw = damp(R.fw || 0, on ? 1 : 0, on ? 16 : 26, dt);
   if (!on) {
     F.L.s = F.R.s = '';

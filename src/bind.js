@@ -1,4 +1,4 @@
-// 속박: 술래잡기에서 잡힌 사람을 술래의 줄로 감는다. 몸통과 팔을 네 바퀴 반, 발목을 두 바퀴 감고 자세를 따라간다
+// 속박 두 가지: 술래잡기에서 잡힌 영웅(drawTie)과 사슬로 잡힌 시민과 적(drawHold). 술래잡기에서 잡힌 사람을 술래의 줄로 감는다. 몸통과 팔을 네 바퀴 반, 발목을 두 바퀴 감고 자세를 따라간다
 import * as THREE from 'three';
 import { PI, V, clamp, cos, sin } from './core.js';
 import { h01 } from './city.js';
@@ -93,18 +93,32 @@ const a0 = V(),
   a1 = V(),
   out = V();
 export function drawTie(R, B, T) {
-  const { core, links, d, ci } = B;
   R.root.updateMatrixWorld(true);
   girth(R);
-  at(R, B, 0, T, a0);
+  coil(B, R.clock, (u) => at(R, B, u, T, a1));
+}
+// 잡힌 사람: 가슴과 두 팔을 네 바퀴 감는다. C 는 가슴의 행렬, k 는 몸 두께
+export function drawHold(C, B, T, clock, k = 1) {
+  coil(B, clock, (u) => {
+    const e = clamp(T / 0.3 - u * 0.6, 0, 1),
+      loose = (1 - e * e * (3 - 2 * e)) * 0.5,
+      a = u * 4 * 2 * PI;
+    a1.set(sin(a) * (0.225 * k + loose), 0.27 - u * 0.27 + sin(a + 1) * 0.02, cos(a) * (0.15 * k + loose)).applyMatrix4(C);
+    return X.set(sin(a), 0, cos(a) * 1.5).normalize().transformDirection(C);
+  });
+}
+function coil(B, clock, step) {
+  const { core, links, d, ci } = B;
+  step(0);
+  a0.copy(a1);
   let n = 0;
   for (let i = 0; i < SEG; i++) {
-    out.copy(at(R, B, (i + 1) / SEG, T, a1));
+    out.copy(step((i + 1) / SEG));
     t.subVectors(a1, a0);
     const l = t.length() || 1e-4;
     t.divideScalar(l);
     // 몸통에서 발목으로 건너가는 한 칸은 그리지 않는다
-    const jump = i / SEG < 0.78 && (i + 1) / SEG >= 0.78;
+    const jump = l > 0.4;
     s.crossVectors(t, out).normalize();
     out.crossVectors(s, t);
     M.makeBasis(s, t, out);
@@ -113,8 +127,8 @@ export function drawTie(R, B, T) {
     core.setMatrixAt(i, M.compose(c, q, X.set(jump ? 0 : 1, l * 1.05, jump ? 0 : 1)));
     if (!jump) {
       const k = K[ci];
-      if (ci !== 2) q.multiply(_r.setFromAxisAngle(UPY, d.turn(i, R.clock)));
-      if (d.orb) c.addScaledVector(out, 0.02 + 0.02 * sin(i * 2.1 + R.clock * 4));
+      if (ci !== 2) q.multiply(_r.setFromAxisAngle(UPY, d.turn(i, clock)));
+      if (d.orb) c.addScaledVector(out, 0.02 + 0.02 * sin(i * 2.1 + clock * 4));
       links.setMatrixAt(n++, M.compose(c, q, X.set(k, ci === 2 ? l / 0.13 : ci > 2 ? k : l / (d.gap * 0.86), k)));
     }
     a0.copy(a1);

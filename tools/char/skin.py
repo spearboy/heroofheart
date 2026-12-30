@@ -50,3 +50,8 @@ def eyes(b, r=.0146):
         p = revolve('eye' + S, prof[::-1], c + [0, 0, -.0004], R, 'eye', {'head': 1}, 'head', 24); a = p.A['u'] * 2 * pi; rr = np.linalg.norm((p.V - c) - np.outer((p.V - c) @ Z, Z), axis=1); ang = np.arctan2(rr, (p.V - c) @ Z)
         p.uv = np.stack([ang * np.sin(a), ang * np.cos(a)], -1) * .0146; p.A['ang'] = ang; p.A['tha'] = a; p.mirror = 'eyeL' if S == 'R' else None; p.dens = 1.0; out.append(p)
     return out
+
+def lean(b, over, k=.8, sleeve=None):
+    """suit + glove 에서 겉옷(over: 몸과 같은 가중치를 쓰는 옷)에 덮여 안 보이는 면을 빼고 장갑 삼각형을 k 배로 줄인다. 번 삼각형은 겉에 쓴다. sleeve 는 팔을 덮은 옷"""
+    from bosskit import thin
+    arm, _, body, _ = suit(b); body = tuck(body, over); arm = tuck(arm, sleeve) if sleeve else arm; gl = thin(glove(b)[0], k); return [arm, flip(arm, b), body, flip(body, b), gl, flip(gl, b)]

@@ -8,7 +8,7 @@ export class FakeRenderer{constructor(){this.shadowMap={};this.domElement={heigh
 def('__FR',FakeRenderer);
 def("__renderer",()=>new FakeRenderer());
 def('self',globalThis);def('createImageBitmap',async()=>({width:4,height:4,close(){}}));if(!process.env.HTML&&fs.existsSync('assets'))def('__ASSETS',Object.fromEntries(fs.readdirSync('assets').filter(f=>f.endsWith('.glb')).map(f=>[f.slice(0,-4),new Uint8Array(fs.readFileSync('assets/'+f)).buffer])));
-const WEB=process.env.HTML==='web'&&'web/';if(WEB){const real=globalThis.fetch;def('fetch',async(u,...a)=>/^blob:/.test(u.url||u)?real(u,...a):new Response(fs.readFileSync(WEB+u)));}
+const WEB=process.env.HTML==='web'&&'web/';if(WEB){const real=globalThis.fetch;def('fetch',async(u,...a)=>/^blob:/.test(u.url||u)?real(u,...a):new Response(fs.readFileSync(WEB+String(u).split('?')[0])));}
 if(process.env.HTML)(0,eval)(WEB?fs.readFileSync(WEB+'game.js','utf8'):fs.readFileSync(process.env.OUT?`test/out/${process.env.OUT}/index.html`:'네온하르트시티.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1].replaceAll('<\\/script','</script'));else await import(process.env.OUT?`./out/${process.env.OUT}/game.mjs`:'./game.mjs'); // HTML=1 이면 배포 파일 속 코드를 그대로 실행
 await globalThis.__game.ready();export const G=globalThis.__game;if(G.conf&&!process.env.CRIME)G.conf.crime=false;export const N=globalThis.__game.netTest,key=(c,d=true)=>H[d?'keydown':'keyup'].forEach(f=>f({code:c,preventDefault(){}})),E=el;
 const SUN=new THREE.Vector3(-.62,.55,-.56).normalize(),A=new THREE.Vector3(),RIM=new THREE.Vector3(.62,.4,.56).normalize();

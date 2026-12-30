@@ -235,7 +235,8 @@ renderer.domElement.addEventListener('mousedown', (e) => {
   if (S.bound) lookNext(e.button === 2 ? -1 : 1);
   else if (S.tug) {
     if (e.button === 0) yank();
-  } else if (S.fight) {
+  } else if (S.hold && e.button === 2) throwHook(); // 어느 모드든 잡고 있으면 돌려 던진다
+  else if (S.fight) {
     if (e.button === 0) attack();
     if (e.button === 2) throwHook();
   } else {

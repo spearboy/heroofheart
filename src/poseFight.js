@@ -294,27 +294,56 @@ function mix(o, w) {
 const ease = (x) => ((x = clamp(x, 0, 1)), x * x * (3 - 2 * x)),
   ratio = (S) => (Number.isFinite(S.hp) ? clamp(S.hp / (S.hpMax || 1), 0, 1) : 1);
 // 힘은 발과 골반에서 시작해 허리, 가슴, 어깨, 손 순으로 전해진다(앞서는 만큼의 시간)
+// 거둘 때는 거꾸로 손이 먼저 돌아오고 발이 마지막에 돌아온다
+const BACK = { e: 0, a: 0.02, h: 0, c: 0.04, s: 0.06, p: 0.09, l: 0.12 };
 const LEAD = { l: 0.09, p: 0.08, s: 0.045, c: 0.015, h: 0.03, a: -0.015, e: -0.045 };
 // 골반도 따라 돌도록 허리 비틀기의 일부를 골반에 나눈다
 const hipTurn = (o) => (o.p || !o.s ? o : { ...o, p: [0.04, o.s[1] * 0.9] });
 for (const k in MOVE) for (const i of [0, 1]) MOVE[k][i] = hipTurn(MOVE[k][i]);
+// 같은 이름이라도 몸이 무거운 카르돈은 온몸을 감았다가 푸는 훅, 바디, 어퍼로 친다
+const OWN = {
+  1: {
+    R: [
+      { p: [0.02, -0.5], s: [-0.06, -0.42], c: [-0.04, -0.6], h: [0.05, 0.75], aR: [0.35, 1.05, -2.0], aL: [-1.25, 0.3, -1.0], lL: [-0.42, 0.24, 0.7], lR: [0.05, 0.3, 1.05] },
+      { p: [0.14, 0.42], s: [0.34, 0.42], c: [0.2, 0.62], h: [-0.32, -0.75], aR: [-1.5, -0.42, -0.5], aL: [0.45, 0.55, -1.8], lL: [-1.1, 0.2, 1.25], lR: [0.55, 0.26, 0.4] },
+    ],
+    L: [
+      { p: [0.16, 0.5], s: [0.42, 0.4], c: [0.24, 0.55], h: [-0.4, -0.7], aL: [0.7, 0.55, -1.55], aR: [-0.95, 0.25, -2.1], lL: [-0.75, 0.3, 1.5], lR: [-0.5, 0.36, 1.35] },
+      { p: [0.0, -0.45], s: [0.1, -0.45], c: [0.02, -0.68], h: [-0.1, 0.85], aL: [-1.3, -0.35, -1.0], aR: [0.25, 0.6, -2.0], lL: [-0.35, 0.22, 0.45], lR: [-0.7, 0.3, 0.95] },
+    ],
+    upper: [
+      { p: [0.2, -0.45], s: [0.55, -0.4], c: [0.28, -0.5], h: [-0.55, 0.6], aR: [0.6, 0.35, -1.35], aL: [-1.0, 0.25, -1.9], lL: [-1.25, 0.3, 1.75], lR: [-0.6, 0.36, 1.75] },
+      { p: [-0.12, 0.4], s: [-0.26, 0.4], c: [-0.26, 0.5], h: [-0.2, -0.5], aR: [-2.3, -0.16, -1.2], aL: [0.65, 0.6, -1.3], lL: [-0.45, 0.16, 0.3], lR: [0.5, 0.2, 0.55] },
+    ],
+  },
+};
 // 예비 → 가속 → 타격 → 여운 → 회수. at 은 타격 순간(0~1)
 function strike(R, m, u, at, K, kick) {
   const [a, b, turn] = m,
     g = STANCE[R.ci],
     t0 = at * 0.62,
-    hold = 0.7;
+    hold = 0.6;
   mix(g, 1);
   mix(a, (k) => ease((u + LEAD[k] * 0.5) / (at * 0.5)));
   // 채찍처럼 뒤로 갈수록 빨라진다. 손끝은 타격 순간에 도착
   mix(b, (k) => clamp((u + LEAD[k] - t0) / (at - t0 - 0.045), 0, 1) ** 2.4);
   if (u > at && u < hold) {
-    // 여운: 관성으로 조금 더 나갔다가 멎는다
-    const o = Math.exp(-(u - at) * 14);
-    T.chest[1] += (b.c?.[1] || 0) * 0.35 * o;
-    T.spine[0] += 0.12 * o;
+    // 여운: 관성으로 조금 더 돌아가고, 굳지 않게 팔꿈치와 무릎이 풀리며 체중이 내려앉는다
+    const o = Math.exp(-(u - at) * 12),
+      r = 1 - Math.exp(-(u - at) * 7);
+    T.chest[1] += (b.c?.[1] || 0) * 0.45 * o;
+    T.spine[0] += 0.14 * o;
+    for (const X of ['L', 'R']) {
+      T['el' + X][0] -= 0.42 * r;
+      T['sh' + X][0] += 0.2 * r;
+      T['wr' + X][0] += 0.25 * r;
+      if (!kick) {
+        T['hip' + X][0] -= 0.12 * r;
+        T['kn' + X][0] += 0.24 * r;
+      }
+    }
   }
-  mix(g, (k) => ease((u - hold + LEAD[k] * 0.6) / (1 - hold)));
+  mix(g, (k) => ease((u - hold - BACK[k]) / (0.88 - hold)));
   if (!kick && u < at) {
     // 앞발을 들어 내딛는다
     const st = sin(clamp((u - at * 0.3) / (at * 0.65), 0, 1) * PI),
@@ -441,6 +470,12 @@ export function fightPose(R, dt, K) {
     grip = (g) => (R.grip.L = R.grip.R = g);
   R.lift = null;
   R.turn.set(0, 0, 0);
+  // 돌릴 때는 몸이 잡힌 사람을 마주 보고 함께 돈다. 놓은 뒤 남은 각도는 부드럽게 풀린다
+  const hd = S.hold,
+    fpv = cam.fp && R === (G.spy || G.me);
+  if (hd?.spin && !fpv) R.hy = (R.hy || 0) + wrap(Math.atan2(S.hook.a.x - S.p.x, S.hook.a.z - S.p.z) - S.yaw - (R.hy || 0)) * (1 - Math.exp(-28 * dt));
+  else if (R.hy) R.hy = Math.abs((R.hy = wrap(R.hy))) < 0.01 ? 0 : damp(R.hy, 0, 9, dt);
+  R.turn.y = R.hy || 0;
   R.dmg.value = damp(R.dmg.value, clamp((0.75 - hp) / 0.7, 0, 1), 3, dt);
   if (hp < 0.35 && !S.down && dt > 0 && R.root.visible) {
     // 심하게 다치면 연기와 불꽃이 샌다
@@ -488,7 +523,7 @@ export function fightPose(R, dt, K) {
   const at = S.atk,
     c = S.cast;
   if (at && MOVE[at.mv]) {
-    strike(R, MOVE[at.mv], clamp(at.t / (at.dur || 0.4), 0, 1), 0.42, K, /kick|spinK/.test(at.mv));
+    strike(R, OWN[R.ci]?.[at.mv] || MOVE[at.mv], clamp(at.t / (at.dur || 0.4), 0, 1), 0.42, K, /kick|spinK/.test(at.mv));
     if (!S.ground) K.pitch *= 0.3;
     grip(/palm/.test(at.mv) ? 0.05 : 1);
     if (/palm/.test(at.mv))
@@ -498,7 +533,7 @@ export function fightPose(R, dt, K) {
   } else if (c && CAST[ci][c.i]) {
     const u = clamp(c.t / (c.dur || 0.6), 0, 1),
       n = CAST[ci][c.i];
-    strike(R, MOVE[n], u, 0.5, K, n === 'stomp');
+    strike(R, OWN[R.ci]?.[n] || MOVE[n], u, 0.5, K, n === 'stomp');
     if (n === 'dash') K.pitch = 0.35 * ease(u * 2);
     if (c.i === 3 && u < 0.45) for (const X of ['L', 'R']) T['sh' + X][0] += sin(t * 60) * 0.04; // 힘을 모으는 떨림
     grip([1, 1, 0.1, 0.4, 0.05][ci]);
@@ -525,6 +560,39 @@ export function fightPose(R, dt, K) {
     grip(1);
     if (dt > 0 && S.ground && Math.hypot(S.v.x, S.v.z) > 2 && Math.random() < dt * 30)
       dust(_p.set(S.p.x + rv() * 0.3, S.p.y - HH + 0.05, S.p.z + rv() * 0.3), 2, 1.4, 0.25);
+  } else if (hd) {
+    grip(1);
+    const a = Math.atan2(S.hook.a.x - S.p.x, S.hook.a.z - S.p.z);
+    if (hd.spin) {
+      // 해머던지기: 뒤로 누워 무게와 버티며 발을 바꿔 디딘다. 돌수록 더 눕는다
+      const q = S.ground ? sin(a * 2.5) : 0,
+        w = ease(hd.spin * 7);
+      mix({ p: [-0.06, 0], s: [-0.1, 0], c: [-0.12, 0], h: [0.22, 0], aL: [-1.45, -0.12, -0.2], aR: [-1.45, -0.12, -0.2], lL: [-0.62 + q * 0.3, 0.24, 0.85 - q * 0.45], lR: [-0.62 - q * 0.3, 0.24, 0.85 + q * 0.45] }, w);
+      K.pitch -= (0.2 + 0.16 * hd.spin) * w;
+      K.leg = K.body = 26;
+      K.arm = 34;
+      if (dt > 0 && S.ground && Math.random() < dt * 26) dust(_p.set(S.p.x + rv() * 0.4, S.p.y - HH + 0.05, S.p.z + rv() * 0.4), 2, 1.6, 0.25);
+    } else {
+      // 끌기: 어깨가 사슬 쪽으로 당겨지고 몸은 반대로 버틴다
+      const la = wrap(a - S.yaw),
+        back = clamp(-cos(la), 0, 1),
+        far = clamp((Math.hypot(S.hook.a.x - S.p.x, S.hook.a.z - S.p.z) - 1.2) / 1.6, 0, 1) * (S.ground ? 1 : 0.5),
+        pull = far * (0.5 + 0.5 * R.runW),
+        tw = (-0.42 * back + 0.4 * sin(la) * (1 - back)) * far;
+      T.spine[1] += tw * 0.5;
+      T.chest[1] += tw * 0.6;
+      T.head[1] -= tw * 0.9;
+      T.spine[0] += 0.1 * pull * back;
+      T.clR[2] += 0.12 * far;
+      K.pitch += 0.13 * pull * back;
+      if (S.ground) for (const X of ['L', 'R']) (T['hip' + X][0] -= 0.12 * pull), (T['kn' + X][0] += 0.22 * pull);
+    }
+  } else if (S.tossT > 0) {
+    // 놓는 순간의 뻗음이 몸 앞을 가로질러 흘러나간다
+    const u = 1 - S.tossT / 0.5;
+    mix(MOVE.whipR[1], (k) => 1 - ease((u - 0.35 - BACK[k]) / 0.5));
+    K.pitch += 0.16 * (1 - u);
+    K.arm = K.body = 26;
   } else if (S.hook?.on && !S.hook.zip) {
     const m = ci === 1 ? MOVE.R : ci === 4 ? MOVE.point : MOVE.whipR,
       h = S.hook.t;
@@ -1068,6 +1136,14 @@ function hands(R) {
     l = [-0.02, -0.2 + j - y * 0.06, 0.34 - y * 0.14];
     w = 1;
     k = 28;
+  } else if (S.hold) {
+    // 1인칭: 사슬 쥔 손. 돌릴 때는 두 손을 모아 머리 앞에서 크게 휘두른다
+    const h = S.hold.spin,
+      a = h ? Math.atan2(S.hook.a.x - S.p.x, S.hook.a.z - S.p.z) - S.yaw : 0;
+    r = h ? [0.08 - sin(a) * 0.2, -0.1, 0.4 + cos(a) * 0.08] : [0.26, -0.24, 0.24];
+    if (h) l = [r[0] - 0.12, r[1] - 0.03, r[2] - 0.02];
+    w = 1;
+    k = h ? 30 : 16;
   } else if (S.hook?.on) {
     r = S.hook.t < 0.17 ? [0.06, -0.08, S.hook.t < 0.05 ? 0.3 : 0.54] : [0.24, -0.18, 0.28];
     w = 1;
@@ -1170,8 +1246,18 @@ export function fightIK(R, dt) {
   } else R.fpw.L = R.fpw.R = 0;
   for (const X of ['L', 'R']) if (R.fpw[X] <= 0.01) J['cl' + X].position.set(X === 'L' ? 0.06 : -0.06, 0.19, 0);
   const h = S.hook;
-  R.hk = damp(R.hk || 0, h?.on && (S.tug || h.zip || (h.t > 0.05 && h.t < 0.18)) ? 1 : 0, 24, dt);
-  if (h?.on && R.hk > 0.01 && !(fp && (S.tug || h.zip))) {
+  R.hk = damp(R.hk || 0, h?.on && (S.tug || h.zip || (h.t > 0.05 && h.t < 0.18) || S.hold) ? 1 : 0, 24, dt);
+  if (h?.on && S.hold && !fp) {
+    // 팔이 잡힌 사람 쪽으로 당겨진다. 달리면 팔꿈치가 흔들리고, 돌릴 때는 두 팔을 다 편다
+    const z = S.hold.spin;
+    for (const X of z ? ['R', 'L'] : ['R']) {
+      J['sh' + X].getWorldPosition(_p);
+      _q.copy(h.a).sub(_p);
+      const n = _q.length(),
+        g = clamp((n - 0.5) / 1.6, 0, 1);
+      armIK(R, X, _u.copy(_p).addScaledVector(_q, ((z ? 0.62 : 0.36 + 0.14 * g + 0.04 * sin(S.phase) * R.runW) * R.ch.scale) / (n || 1)), R.hk * (z ? 1 : 0.55 + 0.4 * g), true);
+    }
+  } else if (h?.on && R.hk > 0.01 && !(fp && (S.tug || h.zip || S.hold))) {
     const X = h.hand,
       Y = X === 'L' ? 'R' : 'L';
     armIK(R, X, h.a, R.hk);

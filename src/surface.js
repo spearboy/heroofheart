@@ -1,6 +1,7 @@
 // 표면 셰이더: 재질마다 얼룩, 먼지, 젖은 길, 눈, 창문 안쪽 방을 더한다. three 기본 재질에 끼워 넣는다
 import * as THREE from 'three';
 import { onGfx, Q } from './view.js';
+import { paint } from './geo.js';
 
 // 얼룩 무늬의 난수 격자. 픽셀마다 난수 8개를 계산하는 대신 그림에서 한 번 읽는다
 const grid = new THREE.Data3DTexture(new Uint8Array(64 ** 3), 64, 64, 64);
@@ -16,16 +17,23 @@ float fb(vec3 p){return n3(p)*.55+n3(p*2.1+3.)*.28+n3(p*4.3+7.)*.17;}
 float hc(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}`;
 // 창문 뒤의 방: 시선과 상자의 교점을 구해 깊이가 느껴지게 한다. p2 칸 안 좌표, d 칸 기준 시선, r 칸마다 다른 수
 const ROOM_FN = `
+vec3 pal(float h){return mix(vec3(.4),.5+.5*cos(6.283*(h+vec3(0.,.33,.67))),.5)*(.5+.5*fract(h*7.));}
 vec4 room(vec2 p2,vec3 d,float r,float shop){vec3 p=vec3(p2,0.);float dep=.7+r*.7;
 vec3 tt=vec3((d.x>0.?1.-p.x:p.x)/max(abs(d.x),1e-3),(d.y>0.?1.-p.y:p.y)/max(abs(d.y),1e-3),dep/d.z);
 float k=min(tt.x,min(tt.y,tt.z));vec3 h=p+d*k,wall=mix(vec3(.62,.55,.47),mix(vec3(.42,.5,.58),vec3(.66,.6,.62),step(.5,fract(r*7.))),step(.4,r)),c;
 if(k==tt.z){c=wall;
-if(shop>.5){float row=floor(h.y*5.),cl=floor(h.x*11.);vec2 g=fract(vec2(h.x*11.,h.y*5.));float it=step(.14,g.x)*step(g.x,.86)*step(.1,g.y)*step(g.y,.35+.5*hc(vec2(cl,row+r*9.)));
-vec3 ic=.25+.65*vec3(hc(vec2(cl,row)),hc(vec2(cl+3.,row)),hc(vec2(cl,row+5.)));c=mix(vec3(.3,.22,.16),ic,it*step(row,3.));}
+if(shop>.5){vec2 gi=vec2(h.x*12.,h.y*5.),id=floor(gi),g=fract(gi);float a=hc(id+r*9.),ht=.4+.42*hc(id+3.),w=a<.4&&g.y>ht*.6?.13:a<.75?.36:.44;
+float it=step(abs(g.x-.5),w)*step(.1,g.y)*step(g.y,ht)*step(id.y,3.);
+c=mix(vec3(.2,.15,.115),vec3(.45,.34,.24),step(g.y,.1)*step(id.y,3.));c=mix(c,pal(hc(id+7.))*(1.15-1.1*abs(g.x-.42)),it);c=mix(c,c*.55,step(ht,g.y)*step(.8,g.y));}
 else{float a=step(.18+r*.3,h.x)*step(h.x,.42+r*.35)*step(h.y,.34);c=mix(c,vec3(.2,.13,.1),a);
 float pic=step(.55-r*.2,h.x)*step(h.x,.8-r*.2)*step(.45,h.y)*step(h.y,.7);c=mix(c,vec3(.25,.33,.4)+r*.3,pic*.8);}}
 else if(k==tt.y)c=d.y<0.?vec3(.24,.17,.13)*(1.+.25*step(.5,fract(h.x*6.))):vec3(.72)+shop*2.*smoothstep(.1,.06,abs(fract(h.x*2.)-.5));
 else c=wall*.72;
+if(shop>.5){float dt=.13/d.z;vec3 q=p+d*dt;if(dt<k&&abs(q.x-.5)>.16&&q.x>0.&&q.x<1.){
+if(q.y<.2){c=mix(vec3(.3,.21,.14),vec3(.55,.42,.3),step(.186,q.y));h=q;}
+else{float sl=floor(q.x*6.),id=hc(vec2(sl,r*31.));vec2 g=vec2((fract(q.x*6.)-.5)*.667,(q.y-.2)*2.9);
+float w=id<.34?(g.y<.36?.075+.05*sin(g.y*13.):0.):id<.67?(g.y<.2?.17:g.y<.34?.11:g.y<.44?.05:0.):g.y>.1&&g.y<.42?sqrt(max(0.,.0256-(g.y-.26)*(g.y-.26))):g.y<.1?.03:0.;
+if(abs(g.x)<w){c=pal(id*3.7+sl*.21)*(1.25-.8*abs(g.x+w*.3)/w);h=q;}}}}
 c*=1.15-h.z/dep*.6;return vec4(c,max(.15,1.15-.75*distance(h,vec3(.5,.95,dep*.5))));}`;
 const ROOM = `
 #ifdef ROOMS
@@ -63,17 +71,42 @@ if(r>=9.4)t.y+=.5*mod(floor(t.x),2.);vec2 f=abs(fract(t)-.5);float gap=smoothste
 vec3 s=vec3(.235,.215,.19)*(.82+.3*h2+.25*(mid-.5))*(1.-.5*gap);s=mix(s,vec3(.33,.31,.285),kerb);
 if(fine>0.)s*=1.+(n3(w*39.)-.5)*.25*fine;
 col=mix(g,s,path);rough=mix(.96,.8,path);}`;
-/* 종류: wall 외벽, street 길, paint 색칠한 물건, leaf 잎 */
+// 차 유리 너머: 물체 좌표에서 시선을 따라가 좌석, 계기판, 반대쪽 창을 찾는다. b 창턱 높이, up 천장까지
+const CAB_FN = `
+varying vec3 vCam;
+vec3 cabin(vec3 p,vec3 d,float b,float up){vec3 c=vec3(.02,.021,.025);float best=9.,t;vec3 e;
+t=((d.x>0.?.76:-.76)-p.x)/d.x;if(t>0.){best=t;e=p+d*t;c=e.y>b&&e.y<b+up-.04&&abs(e.z+.3)>.06?vec3(.062,.078,.088)*(.3+uDay):vec3(.02);}
+t=(b-.42-p.y)/d.y;if(t>0.&&t<best){best=t;c=vec3(.018);}
+t=(b+up-p.y)/d.y;if(t>.02&&t<best){best=t;c=vec3(.055,.053,.05);}
+for(int i=0;i<2;i++){t=((i==0?-.12:-1.08)-p.z)/d.z;if(t>0.&&t<best){e=p+d*t;float x=abs(abs(e.x)-.37),h=e.y-b;
+if((x<.25-max(0.,h)*.5&&h<.14)||(x<.13&&h>.1&&h<.3)){best=t;c=vec3(.05,.044,.04)*(.45+.9*smoothstep(-.3,.25,h))*(x<.17?1.:.72);}}}
+t=(.72-p.z)/d.z;if(t>0.&&t<best){e=p+d*t;if(e.y<b+.05+.06*smoothstep(.2,.1,abs(e.x-.37)))c=vec3(.028);}
+return c;}`;
+// 간판: 물건이 선 자리로 이름을 고르고(그림의 여섯 줄 × 빨강, 초록, 파랑) 바탕 밝기에 맞춰 글자색을 정한다
+const SIGN = `
+{float hs=hc(floor(vSeat*3.)+.5)*17.99;vec3 tx=texture2D(map,vec2(vMapUv.x,(vMapUv.y+floor(hs/3.))/6.)).rgb;
+float on=smoothstep(.3,.62,dot(tx,vec3(equal(vec3(floor(mod(hs,3.))),vec3(0.,1.,2.))))),lum=dot(vColor.rgb,vec3(.3,.6,.1));
+vec3 ink=lum>.3?vec3(.03,.028,.03):vec3(.93,.87,.74);diffuseColor.rgb=mix(diffuseColor.rgb,ink,on);roughnessFactor=mix(roughnessFactor,.35,on);
+totalEmissiveRadiance+=(lum>.3?diffuseColor.rgb*.9:mix(diffuseColor.rgb*.5,ink*1.7,on))*(1.-uDay);}`;
+/* 종류: wall 외벽, street 길, paint 색칠한 물건, shop 상가와 옥상 설비, car 차 유리와 부속, sign 간판, leaf 잎
+   finish() 로 마감한 물건은 꼭짓점 색의 알파에 재질을 담는다: 소수부 거칠기, 1 대 금속, 2 대 나무, 3 이상 차 유리(천장 높이별). 음수면 인스턴스 색을 입히지 않는다 */
 export function surf(m, kind) {
   const old = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     old?.call(m, s, r);
     Object.assign(s.uniforms, U);
     s.vertexShader =
+      (kind === 'car' ? 'varying vec3 vCam;' : kind === 'sign' ? 'flat varying vec2 vSeat;' : '') +
       'varying vec3 vW,vWN,vO;varying float vDist;uniform float uT;\n' +
       s.vertexShader.replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+#if defined(USE_COLOR_ALPHA)&&defined(USE_INSTANCING_COLOR)
+if(color.a<0.)vColor.rgb=color.rgb;
+#endif`,
+      ).replace(
         '#include <project_vertex>',
-        `${kind === 'leaf' ? 'transformed.xz+=vec2(sin(uT*1.7+position.y*2.1+position.x*3.),cos(uT*1.3+position.z*2.7))*.035*smoothstep(-.4,1.6,position.y);' : ''}
+        `${kind === 'car' ? 'vCam=(inverse(instanceMatrix)*vec4(cameraPosition,1.)).xyz;' : kind === 'sign' ? 'vSeat=instanceMatrix[3].xz;' : ''}${kind === 'leaf' ? 'transformed.xz+=vec2(sin(uT*1.7+position.y*2.1+position.x*3.),cos(uT*1.3+position.z*2.7))*.035*smoothstep(-.4,1.6,position.y);' : ''}
 vec4 wp4=vec4(transformed,1.);vec3 wn=objectNormal;
 #ifdef USE_INSTANCING
 wp4=instanceMatrix*wp4;wn=mat3(instanceMatrix)*wn;
@@ -110,22 +143,29 @@ if(pud>.02){vec3 fl=normalize((viewMatrix*vec4(vWN,0.)).xyz);vec2 rq=vW.xz*2.6,r
 float wv=sin((rl-rt*.5)*46.)*smoothstep(.1,0.,abs(rl-rt*.5))*(1.-rt)*step(.75,uWet);
 fl=normalize(fl+(viewMatrix*vec4(rd.x/max(rl,.01)*wv*.25,0.,rd.y/max(rl,.01)*wv*.25,0.)).xyz);
 normal=normalize(mix(normal,fl,pud));}}`,
-      paint: `if(DETAIL>0){float a=fb(vO*5.5),b=n3(vO*34.);float fade=1.-smoothstep(12.,45.,vDist);
-diffuseColor.rgb*=1.+((a-.5)*.3+(b-.5)*.1)*fade;roughnessFactor=clamp(roughnessFactor*(1.+(a-.5)*.7*fade),.04,1.);}`,
-      leaf: `if(vMapUv.y>.975&&vMapUv.x<.025)diffuseColor.rgb*=.4+.75*n3(vO*vec3(24.,2.5,24.));else diffuseColor.rgb*=1.15+.5*h3(floor(vO*3.));totalEmissiveRadiance+=diffuseColor.rgb*uDay*.2;`,
-    }[kind === 'shop' ? 'paint' : kind];
+      paint: `
+#ifdef USE_COLOR_ALPHA
+float ma=abs(vColor.a),mk=floor(ma);roughnessFactor=ma-mk;metalnessFactor=mk==1.?1.:0.;
+if(mk==2.&&DETAIL>0){float g=n3(vO*vec3(2.5,55.,55.))*.65+n3(vO*vec3(7.,140.,140.))*.35;diffuseColor.rgb*=.62+.72*g;roughnessFactor+=.2*(g-.5);}
+diffuseColor.rgb*=mix(.72,1.,smoothstep(.1,.55,vW.y));
+#endif
+if(DETAIL>0){float a=fb(vO*5.5),b=n3(vO*34.);float fade=1.-smoothstep(12.,45.,vDist);
+diffuseColor.rgb*=1.+((a-.5)*.3+(b-.5)*.1)*fade;roughnessFactor=clamp(roughnessFactor*(1.+(a-.5)*.7*fade),.04,1.);}${kind === 'car' ? `
+if(mk>=3.){vec3 cb=cabin(vO,normalize(vO-vCam),fract(ma)+.5,mk==3.?.46:mk==4.?.62:.95);diffuseColor.rgb=vec3(.01);roughnessFactor=.045;totalEmissiveRadiance+=cb*(.06+.62*uDay);}` : ''}`,
+      leaf: `if(vMapUv.y>.975&&vMapUv.x<.025)diffuseColor.rgb*=vColor.r>vColor.b*1.6?.4+.75*n3(vO*vec3(24.,2.5,24.)):.85+.3*fb(vO*7.);else diffuseColor.rgb*=1.15+.5*h3(floor(vO*3.));totalEmissiveRadiance+=diffuseColor.rgb*uDay*.2;`,
+    }[/shop|car|sign/.test(kind) ? 'paint' : kind];
     s.fragmentShader =
       'varying vec3 vW,vWN,vO;varying float vDist;uniform float uSnow,uWet,uT,uShop,uDay;\n' +
       NOISE +
       ROOM_FN +
-      (kind === 'wall' ? '\n#define GARDEN' + GARDEN_FN : '') +
+      (kind === 'wall' ? '\n#define GARDEN' + GARDEN_FN : kind === 'car' ? CAB_FN : kind === 'sign' ? 'flat varying vec2 vSeat;' : '') +
       '\n' +
-      s.fragmentShader.replace(
+      (kind === 'sign' ? s.fragmentShader.replace('#include <map_fragment>', '') : s.fragmentShader).replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 float rough0=roughnessFactor;
 ${F}
-${kind === 'wall' ? ROOM : kind === 'shop' ? SHOP : ''}
+${kind === 'wall' ? ROOM : kind === 'shop' ? SHOP : kind === 'sign' ? SIGN : ''}
 if(uSnow>.01){float sn=uSnow*smoothstep(.45,.85,vWN.y+(n3(vW*1.7)-.5)*.35);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.88,.95),sn*.92);roughnessFactor=mix(roughnessFactor,.85,sn);}
 {vec3 dx=dFdx(normal),dy=dFdy(normal);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(.3,.6*(dot(dx,dx)+dot(dy,dy)))));}`,
       );
@@ -184,7 +224,7 @@ function leafTex() {
 export const LEAF = leafTex();
 export const leafMaterial = () => surf(new THREE.MeshStandardMaterial({ vertexColors: true, map: LEAF, alphaTest: 0.38, roughness: 0.8, side: THREE.DoubleSide }), 'leaf');
 // 잎 카드 n장으로 된 수관. 법선은 바깥을 향해 둥글게 빛을 받는다
-export function crown(n, size, r = [1.25, 1.05, 1.25], y0 = 0) {
+export function crown(n, size, r = [1.25, 1.05, 1.25], y0 = 0, lumps = 0) {
   const P = [],
     N = [],
     U2 = [],
@@ -193,7 +233,9 @@ export function crown(n, size, r = [1.25, 1.05, 1.25], y0 = 0) {
     e = new THREE.Euler(),
     v = new THREE.Vector3(),
     o = new THREE.Vector3(),
-    d = new THREE.Vector3();
+    d = new THREE.Vector3(),
+    c0 = new THREE.Vector3(),
+    b0 = new THREE.Vector3();
   let sd = 11;
   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < n; i++) {
@@ -203,11 +245,24 @@ export function crown(n, size, r = [1.25, 1.05, 1.25], y0 = 0) {
       k = i % 4 === 0 ? 0.4 : 0.72 + rnd() * 0.3,
       s = size * (0.8 + rnd() * 0.45);
     o.set(Math.sin(a) * q * r[0] * k, y0 + y * r[1] * k, Math.cos(a) * q * r[2] * k);
+    let lit = y * 0.5 + 0.5; // 덩어리로 뭉친 나무는 덩어리마다 위가 밝고 아래가 어둡다
+    if (lumps) {
+      const j = i % lumps,
+        Y = 0.95 - (j / (lumps - 1)) * 1.45,
+        A = j * 2.39996,
+        W = Math.sqrt(1 - Math.min(1, Y * Y)) * (j ? 0.68 : 0),
+        big = r[0] * (0.31 + 0.08 * Math.sin(j * 5.1));
+      o.set(Math.sin(a) * q * big, y * big * 0.8, Math.cos(a) * q * big);
+      c0.set(Math.sin(A) * W * r[0], y0 + Y * 0.62 * r[1], Math.cos(A) * W * r[2]);
+      o.add(c0);
+      lit = y * 0.42 + 0.42 + Y * 0.16;
+    }
     m.makeRotationFromEuler(e.set((rnd() - 0.5) * 2.2, rnd() * 6.3, (rnd() - 0.5) * 2.2));
-    const sh = 0.5 + 0.5 * k * (0.62 + 0.38 * (y * 0.5 + 0.5)); // 안쪽과 아래쪽은 어둡게
+    const sh = 0.5 + 0.5 * k * (lumps ? 0.3 + 0.7 * lit : 0.62 + 0.38 * lit); // 안쪽과 아래쪽은 어둡게
     for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
       v.set((x * s) / 2, (z * s) / 2, 0).applyMatrix4(m).add(o);
       d.set(v.x, (v.y - y0) * 1.1 + 0.25, v.z).normalize();
+      if (lumps) d.addScaledVector(b0.subVectors(v, c0).normalize(), 1.1).normalize();
       P.push(v.x, v.y, v.z);
       N.push(d.x, d.y, d.z);
       U2.push(x * 0.5 + 0.5, z * 0.5 + 0.5);
@@ -216,5 +271,126 @@ export function crown(n, size, r = [1.25, 1.05, 1.25], y0 = 0) {
   }
   const g = new THREE.BufferGeometry();
   for (const [k, a, w] of [['position', P, 3], ['normal', N, 3], ['uv', U2, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, w));
+  return g;
+}
+
+/* ───── 물건 마감 ───── */
+// 모서리를 깎은 상자(삼각형 44개). 넓은 면은 평평하고 깎은 면에서 빛이 둥글게 꺾인다
+export function cbox(c, w, h, d, b = 0.012, x = 0, y = 0, z = 0) {
+  const S = [w / 2, h / 2, d / 2],
+    P = [],
+    N = [],
+    // 모서리 (sx, sy, sz) 에서 축 a 면에 놓인 점
+    v = (s, a) => [S.map((q, i) => s[i] * (i === a ? q : q - b)), [0, 1, 2].map((i) => (i === a ? s[i] : 0))],
+    tri = (...t) => {
+      const [p, q, r] = t.map((k) => k[0]),
+        n = [0, 1, 2].map((i) => (q[(i + 1) % 3] - p[(i + 1) % 3]) * (r[(i + 2) % 3] - p[(i + 2) % 3]) - (q[(i + 2) % 3] - p[(i + 2) % 3]) * (r[(i + 1) % 3] - p[(i + 1) % 3]));
+      if (n[0] * (p[0] + q[0] + r[0]) + n[1] * (p[1] + q[1] + r[1]) + n[2] * (p[2] + q[2] + r[2]) < 0) t.reverse();
+      for (const [p1, n1] of t) (P.push(p1[0] + x, p1[1] + y, p1[2] + z), N.push(...n1));
+    },
+    quad = (a, e, f, g) => (tri(a, e, f), tri(a, f, g)),
+    at = (a, s, u, t) => { const r = [0, 0, 0]; r[a] = s; r[(a + 1) % 3] = u; r[(a + 2) % 3] = t; return r; };
+  for (let a = 0; a < 3; a++)
+    for (const s of [-1, 1]) {
+      quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, t]) => v(at(a, s, u, t), a)));
+      for (const u of [-1, 1]) {
+        const e = at(a, -1, s, u),
+          f = at(a, 1, s, u);
+        quad(v(e, (a + 1) % 3), v(f, (a + 1) % 3), v(f, (a + 2) % 3), v(e, (a + 2) % 3));
+        tri(...[0, 1, 2].map((k) => v(at(a, 1, s, u), k)));
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  return paint(g, c);
+}
+// 점을 부드럽게 잇는 관
+export const tube = (c, pts, r, seg = 8, n = 5) => paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, n), c);
+// 재질표 { 색: [거칠기, 종류] } 를 꼭짓점 알파에 적고 구석을 어둡게 한다. size 3 이면 색만 남긴다(잎 재질). 구석은 거친 격자에 물건을 채워 넣고 빛줄기를 몇 가닥 쏘아 찾는다
+const DIRS = Array.from({ length: 14 }, (_, i) => {
+  const y = (i + 0.5) / 14,
+    r = Math.sqrt(1 - y * y),
+    a = i * 2.39996;
+  return [Math.cos(a) * r, y, Math.sin(a) * r];
+});
+export function finish(g, M, { ao = 0.8, floor = true, cell = 0, size = 4 } = {}) {
+  const P = g.attributes.position.array,
+    N = g.attributes.normal.array,
+    C = g.attributes.color.array,
+    n = P.length / 3,
+    out = new Float32Array(n * size),
+    c = new THREE.Color(),
+    T = new Map(Object.entries(M).map(([k, v]) => [c.set(k).getHex(), v])),
+    lo = [1e9, 1e9, 1e9],
+    hi = [-1e9, -1e9, -1e9];
+  for (let i = 0; i < P.length; i++) ((lo[i % 3] = Math.min(lo[i % 3], P[i])), (hi[i % 3] = Math.max(hi[i % 3], P[i])));
+  const h = cell || Math.min(0.12, Math.max(0.018, Math.max(...hi.map((v, i) => v - lo[i])) / 44)),
+    D = hi.map((v, i) => Math.ceil((v - lo[i]) / h) + 3),
+    G = new Uint8Array(D[0] * D[1] * D[2]),
+    at = (x, y, z) => {
+      const i = ((x - lo[0]) / h + 1) | 0,
+        j = ((y - lo[1]) / h + 1) | 0,
+        k = ((z - lo[2]) / h + 1) | 0;
+      return i < 0 || j < 0 || k < 0 || i >= D[0] || j >= D[1] || k >= D[2] ? -1 : i + D[0] * (j + D[1] * k);
+    };
+  if (ao)
+    for (let t = 0; t < P.length; t += 9) {
+      const e = (a, b) => Math.hypot(P[t + a] - P[t + b], P[t + a + 1] - P[t + b + 1], P[t + a + 2] - P[t + b + 2]),
+        m = Math.min(60, Math.ceil(Math.max(e(0, 3), e(3, 6), e(6, 0)) / h) + 1);
+      for (let u = 0; u <= m; u++)
+        for (let v = 0; v <= m - u; v++) {
+          const a = u / m,
+            b = v / m,
+            q = 1 - a - b;
+          G[at(P[t] * q + P[t + 3] * a + P[t + 6] * b, P[t + 1] * q + P[t + 4] * a + P[t + 7] * b, P[t + 2] * q + P[t + 5] * a + P[t + 8] * b)] = 1;
+        }
+    }
+  let was = '',
+    m;
+  for (let i = 0; i < n; i++) {
+    const o = i * 3,
+      k = C[o] + ',' + C[o + 1] + ',' + C[o + 2];
+    if (k !== was) {
+      was = k;
+      const x = c.setRGB(C[o], C[o + 1], C[o + 2]).getHex(),
+        [r, kind = 0, dark = 1] = T.get(x) ?? [0.62];
+      m = [(Math.min(0.98, Math.max(0.03, r)) + kind) * (x === 0xffffff ? 1 : -1), dark];
+    }
+    let s = 1;
+    if (ao && m[1]) {
+      const nx = N[o],
+        ny = N[o + 1],
+        nz = N[o + 2];
+      // 법선 둘레 좌표
+      const f = Math.abs(ny) > 0.9 ? [1, 0, 0] : [0, 1, 0],
+        l = Math.hypot(ny * f[2] - nz * f[1], nz * f[0] - nx * f[2], nx * f[1] - ny * f[0]),
+        ux = (ny * f[2] - nz * f[1]) / l,
+        uy = (nz * f[0] - nx * f[2]) / l,
+        uz = (nx * f[1] - ny * f[0]) / l,
+        wx = ny * uz - nz * uy,
+        wy = nz * ux - nx * uz,
+        wz = nx * uy - ny * ux;
+      let hit = 0,
+        sum = 0;
+      for (const [a, b, q] of DIRS) {
+        const dx = ux * a + nx * b + wx * q,
+          dy = uy * a + ny * b + wy * q,
+          dz = uz * a + nz * b + wz * q;
+        sum += b;
+        for (let j = 0, r = 1; j < 5; j++, r *= 1.65) {
+          const y = P[o + 1] + (ny * 1.3 + dy * r) * h,
+            p = at(P[o] + (nx * 1.3 + dx * r) * h, y, P[o + 2] + (nz * 1.3 + dz * r) * h);
+          if ((floor && y < lo[1]) || (p >= 0 && G[p])) {
+            hit += b * (1 - j * 0.17);
+            break;
+          }
+        }
+      }
+      s = 1 - Math.min(0.85, (hit / sum) * ao);
+    }
+    out.set([C[o] * s, C[o + 1] * s, C[o + 2] * s, m[0]].slice(0, size), i * size);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(out, size));
   return g;
 }

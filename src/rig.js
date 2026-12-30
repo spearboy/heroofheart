@@ -710,6 +710,7 @@ function makeTrail(c) {
     ix = [];
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rows * 12), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rows * 12), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from({ length: rows * 8 }, (_, i) => (i % 2 ? ((i >> 2) % rows) / (rows - 1) : (i >> 1) % 2 ? 0 : 1)), 2));
   for (let k = 0; k < 2; k++)
     for (let i = 0; i < rows - 1; i++) {
       const a = (k * rows + i) * 2;
@@ -1453,6 +1454,7 @@ export function makeRig(ci, state) {
     wb: false,
     stepN: 0,
     dispose() {
+      this.wrap?.free();
       for (const o of [root, scarf, trail.m, ...ropeV.flatMap((q) => q.all)]) {
         scene.remove(o);
         o.traverse((m) => {

@@ -12,9 +12,10 @@ export let world = null;
 export const H = 1 / 60;
 const FIXED = 1,
   DYN = 2,
-  HERO = 4;
+  HERO = 4,
+  TIED = 8;
 const grp = (is, sees) => (is << 16) | sees;
-export const GROUP = { fixed: grp(FIXED, DYN), dyn: grp(DYN, FIXED | DYN | HERO), body: grp(DYN, FIXED | DYN), hero: grp(HERO, DYN) };
+export const GROUP = { fixed: grp(FIXED, DYN | TIED), dyn: grp(DYN, FIXED | DYN | HERO | TIED), body: grp(DYN, FIXED | DYN), tied: grp(TIED, FIXED | DYN), hero: grp(HERO, DYN) }; // tied: 사슬에 묶인 몸. 제 팔다리끼리는 부딪히지 않는다
 export const owners = new Map(); // 충돌체 번호 → 게임 물체
 export const before = []; // 물리 단계 직전에 부를 함수들
 

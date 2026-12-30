@@ -4,6 +4,7 @@ import numpy as np
 import bosskit as K
 from bosskit import axes, bump, frame, lin, loft, loop, oval, ring, rod, rv, shell, turn
 from kit import *
+from kit import _h
 import skin as skinlib
 spec, W, BONES = K.shape('brute')
 SIZE, SKINSIZE, HALF, WEBP = 1536, 64, ('orm',), 71
@@ -35,18 +36,18 @@ def cluster(name, O, n, out, W, rng, size, spread=.7, m=3, side=(0, 0, 1), **k):
     out = unit(np.asarray(out, float)); s = unit(np.asarray(side, float) - (np.asarray(side, float) @ out) * out); t = np.cross(out, s); L = [[] for _ in range(m)]
     for i, (w, h) in enumerate(size): f = i * 2.4 + rng.uniform(-.4, .4); rr = 0 if i == 0 else spread * (.35 + .65 * (i / len(size)) ** .6); d = unit(out + rr * (cos(f) * s + sin(f) * t)); L[i % m].append((np.asarray(O) + n * rr * (cos(f) * s + sin(f) * t), axes(d, s, rng.uniform(0, 6)), (w, h, w * rng.uniform(.7, 1.))))
     return [berg(f'{name}{i}', q, W, seed=i * 7 + len(name), **k) for i, q in enumerate(L) if q]
-def fur(name, it, W, mat='fur', dens=1.2):
+def fur(name, it, W, mat='fur', dens=2.6):
     """털뭉치: 한 뿌리에서 세 갈래로 갈라지는 뾰족한 털. it: [(밑, 끝 방향, 바깥 방향, 길이, 너비)]"""
-    V = np.array([(-.40, 0, 0), (-.14, 0, .10), (.14, 0, .10), (.40, 0, 0), (-.52, .42, .16), (-.17, .50, .27), (.18, .46, .27), (.52, .40, .16), (-.62, .84, .10), (.05, 1.06, .16), (.60, .90, .06)]); F = np.array([(0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (4, 5, 8), (5, 6, 9), (6, 7, 10)]); n = normals(V, F); n = unit(n + [0, 0, .25] + V * [.7, 0, 0])
+    V = np.array([(-.40, 0, 0), (-.14, 0, .10), (.14, 0, .10), (.40, 0, 0), (-.52, .42, .16), (-.17, .50, .27), (.18, .46, .27), (.52, .40, .16), (-.50, .78, .05), (.02, 1.12, .03), (.66, .92, -.03)]); F = np.array([(0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (4, 5, 8), (5, 6, 9), (6, 7, 10)]); n = normals(V, F); n = unit(n + [0, 0, .25] + V * [.7, 0, 0])
     p = Part('t', V, F, V[:, :2] * [.075, .12], mat, W, 'outfit', dens, None, dict(u=V[:, 0] + .5, v=V[:, 1], d=np.full(11, .05)), n); L = []
     for O, d, o, l, w in it: d = unit(np.asarray(d, float)); o = unit(np.asarray(o, float) - (np.asarray(o, float) @ d) * d); L.append((O, np.stack([np.cross(d, o), d, o], 1), (w, l, l)))
-    return K.scatter(name, p, L)
+    q = K.scatter(name, p, L); q.dens = dens * .8; return q                      # 가닥 결이 살게 scatter 의 상한보다 촘촘히
 def furband(name, P, N, down, W, rng, l=.07, w=.05, tilt=.35, jit=.18, rows=1, dy=.03, close=True):
     """길 P(n,3) 을 따라 늘어선 털. N 바깥, down 아래 방향"""
     it = []; n = len(P); t = np.roll(P, -1, 0) - np.roll(P, 1, 0) if close else np.gradient(P, axis=0); t = unit(t)
     for r in range(rows):
         for i in range(n):
-            o = unit(N[i]); d = unit(np.broadcast_to(down, P.shape)[i]); k = rng.normal(size=3) * jit; f = .5 * (r % 2); j = min(i + 1, n - 1) if not close else (i + 1) % n; O = lerp(P[i], P[j], f) + d * dy * r + o * (.004 + .004 * (rows - r)); it.append((O - d * l * .12, d + o * tilt + t[i] * k[0] + o * k[1] * .5, o, l * rng.uniform(.80, 1.25), w * rng.uniform(.85, 1.2)))
+            o = unit(N[i]); d = unit(np.broadcast_to(down, P.shape)[i]); k = rng.normal(size=3) * jit; f = .5 * (r % 2); j = min(i + 1, n - 1) if not close else (i + 1) % n; O = lerp(P[i], P[j], f) + d * dy * r + o * (.004 + .004 * (rows - r)); it.append((O - d * l * .12, d + o * tilt + t[i] * k[0] + o * k[1] * .5, o, l * rng.uniform(.70, 1.35), w * rng.uniform(.70, 1.2)))
     return fur(name, it, W)
 
 def build(b):
@@ -140,7 +141,7 @@ def build(b):
     for i, (x, y, w, h) in enumerate(((o_ - .1, -.085, .110, .30), (o_ + .75, -.110, .090, .22), (o_ - .95, -.120, .085, .19), (o_ + .25, -.170, .085, .19), (o_ - .60, -.200, .070, .13), (o_ + .9, -.205, .060, .11), (o_ + 1.35, -.150, .065, .13))): O, R = frame(F, x, y, .020); d = unit(R[:, 2] * .80 + B['elL'].R[:, 1] * .75); add(berg(f'armice{i}', [(O, axes(d, B['elL'].R[:, 0], i * 1.3), (w, h, w * .8))], LA, 30 + i))
     k = np.linspace(-.200, -.080, 3); add(K.other(K.studs('armnut', G(0 * k + o_ - .55, k, .014), up_(G, 0 * k + o_ - .55, k, .014), .0120, 'brass', LA)))
     # ───── 도끼: 부러진 돛대 자루, 쇠 머리, 부채처럼 자란 얼음 날
-    O, R, r = K.grip(b, 'R', -.03); L_ = .580; at = lambda s, x=0., z=0.: O + R @ np.array([x, s, z]); add(K.haft('haft', O, R, -.200, L_ + .085, lambda v: .024 + .006 * bump(v, .0, .05) + .005 * v, HR, 'oak', wrap='ropef', n=9, bands=(-.180, .150, .400), band='steelf', hold=.085))
+    O, R, r = K.grip(b, 'R', .1, -.05); q = -.25; R = R @ np.array([[cos(q), 0, sin(q)], [0, 1, 0], [-sin(q), 0, cos(q)]]); L_ = .580; at = lambda s, x=0., z=0.: O + R @ np.array([x, s, z]); add(K.haft('haft', O, R, -.172, L_ + .085, lambda v: .024 + .006 * bump(v, .0, .05) + .005 * v, HR, 'oak', wrap='ropef', n=9, bands=(-.150, .150, .400), band='steelf', hold=.085))
     HX = np.stack([R[:, 0], R[:, 1], R[:, 2]], 1); add(revolve('axeh', [(.040, -.075), (.052, -.068), (.056, -.030), (.056, .030), (.052, .068), (.040, .075)], at(L_), HX, 'steelf', HR, 'outfit', 12, sq=.35)); f = np.linspace(-1.02, 1.02, 13); arc = lambda f, r, x=0.: at(L_ - .015) + np.multiply.outer(r * sin(f), R[:, 1]) + np.multiply.outer(r * cos(f), R[:, 2]) + R[:, 0] * x
     def bladef(u, v): f = lerp(-1.02, 1.02, u); w = lerp(.32, 1., v ** 1.3); r = lerp(.040, .190, v); return at(L_ - .015) + (r * sin(f * w))[..., None] * R[:, 1] + (r * cos(f * w))[..., None] * R[:, 2]
     for s in (1, -1): add(turn(sheet('axeb%d' % (s > 0), lambda u, v, s=s: bladef(u, v) + R[:, 0] * (s * lerp(.026, .011, v))[..., None], loop(11), loop(4), 'steelf', HR, 'outfit', back=False, hem=(0, 0, 0, 1))[0], at(L_ - .015, -s * 9.)))
@@ -151,7 +152,7 @@ def build(b):
 MATS = K.MATS + ('ice', 'icicle', 'fur', 'pelt', 'coat', 'steelf', 'ropef', 'mask', 'eyes', 'felt', 'oak', 'flap')
 def frost(c, q, amt=1., hem=.0):
     """윗면과 가장자리에 앉은 서리와 눈"""
-    P = c['P']; n = fbm(P, 15, 4, 51); g = fbm(P, 90, 3, 52); k = amt * clamp(ss(.25, .95, c['N'][..., 1] + 1.1 * (n - .5)) + .75 * ss(.60, .74, n) + hem * ss(.05, .0, c['d'] + .05 * (n - .5))); k = clamp(k * (.65 + .7 * g)); q['col'] = K.mix(q['col'], FROST * (.78 + .44 * g)[..., None], k); q['rough'] = lerp(q['rough'], .80 - .35 * ss(.5, .8, g), k); q['metal'] = q['metal'] * (1 - .9 * k); q['h'] = q['h'] + .0030 * k + .0010 * k * g; return q
+    P = c['P']; f = 1 - abs(fbm(P, 34, 3, 53) * 2 - 1); n = .70 * fbm(P, 13, 4, 51) + .30 * f; g = fbm(P, 90, 3, 52); k = amt * clamp(ss(.45, .85, c['N'][..., 1] + 1.3 * (n - .55)) + .80 * ss(.66, .74, n) + hem * ss(.62, .74, n + .30 * ss(.050, .0, c['d']))); k = clamp(k * (.60 + .8 * g)); k = .55 * k + .45 * ss(.25, .70, k) * amt; q['col'] = K.mix(q['col'], FROST * (.78 + .44 * g)[..., None], k); q['rough'] = lerp(q['rough'], .80 - .35 * ss(.5, .8, g), k); q['metal'] = q['metal'] * (1 - .9 * k); q['h'] = q['h'] + .0030 * k + .0010 * k * g; return q
 def material(mt, c, m):
     P, z = c['P'], 0 * c['d']
     if mt == 'ice':                                                         # 깊은 속은 짙은 푸른빛, 모서리와 끝은 희다. 금 간 결이 속에서 비친다
@@ -159,23 +160,27 @@ def material(mt, c, m):
         return dict(col=col, rough=clamp(.07 + .20 * e + .60 * sn + .10 * n), metal=z, h=.0025 * vein + .004 * e + .003 * sn * n, emi=DEEP * ((1 - .7 * e) * (1 - sn) * (.012 + .16 * ss(.70, .10, v) * ss(.40, .68, n) + .02 * fa) + .03 * vein)[..., None])
     if mt == 'icicle': n = fbm(P, 34, 3, 3); v = c['v']; col = K.mix(K.rgb(.16, .33, .47) + 0 * P, K.rgb(.74, .85, .91), clamp(.42 + 1.1 * (n - .4) + .35 * ss(.3, .0, v))); return dict(col=col, rough=.10 + .30 * ss(.45, .7, n), metal=z, h=.003 * n, emi=DEEP * (.01 + .05 * ss(.2, 1., v))[..., None])
     if mt == 'fur':                                                         # 결은 길이 방향. 뿌리는 어둡고 끝에는 서리
-        x, v = c['u'], c['v']; s = fbm(np.stack([x * 7, v * 1.2, 0 * x], -1), 1., 3, 5); s2 = abs(np.mod(x * 8 * (1 - .35 * v) + 1.1 * s, 1) - .5) * 2; t = clamp(-.02 + 1.0 * v + .45 * (s - .5) + .40 * (s2 - .5)); col = K.mix(K.rgb(.028, .036, .055) + 0 * P, K.rgb(.25, .29, .34), ss(.0, .5, t)); col = K.mix(col, K.rgb(.72, .77, .81), ss(.42, .95, t)); return dict(col=col, rough=.90 + z, metal=z, h=.0040 * s2)
+        x, v = c['u'], c['v']; s = fbm(np.stack([x * 6, v * 1.6, 0 * x], -1), 1., 3, 5); q = (x + .10 * (s - .5) * (1 + v)) * 17; i = np.floor(q); a = _h(i.astype(np.int64), 0 * i.astype(np.int64), 3); s2 = 1 - abs(np.mod(q, 1) - .5) * 2; s2 = s2 ** .7      # 가닥마다 밝기와 시작 자리가 다르다
+        t = clamp(-.10 + 1.02 * v + .55 * (a - .5) + .25 * (s2 - .5)); col = K.mix(K.rgb(.016, .020, .032) + 0 * P, K.rgb(.20, .225, .26), ss(.0, .55, t)); col = K.mix(col, K.rgb(.74, .79, .83), ss(.50, 1., t)); return dict(col=col * (.45 + .55 * ss(.0, .45, s2))[..., None], rough=.82 + .1 * a, metal=z, h=.0032 * s2 + .0012 * a)
     if mt == 'pelt': s = fbm(P * [60, 9, 60], 1., 3, 4); n = fbm(P, 12, 3, 5); t = clamp(.25 + .8 * (s - .5) + .8 * (n - .4)); col = K.mix(K.rgb(.050, .064, .088) + 0 * P, K.rgb(.42, .47, .52), t); return dict(col=col * (.35 + .65 * c['ao'])[..., None], rough=.92 + z, metal=z, h=.005 * s)
     if mt in ('coat', 'felt'):                                              # 짙은 남색 두꺼운 모직. 단에는 서리
-        q = K.cloth(c, (.017, .036, .088), .88); q['col'] = q['col'] * 1.12; return frost(c, q, .70 if mt == 'coat' else .50, .9)
-    if mt == 'steelf': q = K.metal(c, base=.20, tint=(.80, .93, 1.12), edge=.70, rough=.36, rust=.12, dent=1.4); return frost(c, q, .85, .35)
+        q = K.cloth(c, (.017, .036, .088), .88); q['col'] = q['col'] * 1.12; d, (s, L) = c['d'], K.border(c); big = (np.minimum(c['L'], c['H']) > .20) * (L > .10); y = abs(d - .052); t = abs(np.mod(s / .030, 1) - .5) * .030; br = np.maximum(ss(.0036, .0018, y - .0085 * abs(sin(s / .030 * pi))) * ss(-.0036, -.0010, y - .0085 * abs(sin(s / .030 * pi))), ss(.0044, .0024, np.hypot(t, y))) * big; br = np.maximum(br, ss(.0036, .0018, abs(d - .034)) * big); br = np.maximum(br, ss(.0036, .0018, abs(d - .070)) * big)
+        q['col'] = K.mix(q['col'], K.rgb(.42, .265, .085) * (.5 + .8 * fbm(P, 60, 2, 3))[..., None], br); q['metal'] = np.maximum(q['metal'], .7 * br); q['rough'] = lerp(q['rough'], .42, br); q['h'] = q['h'] + .0024 * br
+        if mt == 'coat': K.tailor(q, c, S['b'], (.017, .036, .088))
+        return frost(c, q, .58 if mt == 'coat' else .50, .8)
+    if mt == 'steelf': q = K.metal(c, base=.20, tint=(.80, .93, 1.12), edge=.75, rough=.34, rust=.16, dent=1.6, rivet=.070); return frost(c, q, .50, .55)
     if mt == 'ropef': q = K._rope(c); q['col'] = q['col'] * .85; n = fbm(P, 30, 3, 7); k = ss(.42, .66, n + .20 * (c['N'][..., 1])); q['col'] = K.mix(q['col'], FROST, k * .85); q['rough'] = lerp(q['rough'], .5, k); return q
     if mt == 'mask':                                                        # 얼음이 된 얼굴: 움푹한 곳은 짙고 튀어나온 곳은 희다
         n = fbm(P, 24, 4, 3); e = S['eye']; X = P * [1, 1, 1]; X[..., 0] = abs(X[..., 0]); r = np.linalg.norm((X - e) * [1, 1.35, .6], axis=-1); so = ss(.052, .026, r); vein = ss(.07, .012, abs(fbm(P, 17, 3, 9) - .5)); t = clamp(.10 + 1.0 * (n - .4) + 1.5 * (c['ao'] - .50)); col = K.mix(K.rgb(.020, .070, .150) + 0 * P, K.rgb(.42, .58, .68), t); col = K.mix(col, K.rgb(.75, .86, .92), .55 * vein); col = K.mix(col, K.rgb(.004, .012, .030), so); core = ss(.022, .008, np.linalg.norm((X - e) * [1, 1.9, .5], axis=-1)); return dict(col=col, rough=.14 + .25 * n, metal=z, h=.003 * vein + .002 * n, emi=DEEP * (.015 + .05 * vein * (1 - so) + .16 * so)[..., None] + ACC * [.8, 1, 1] * core[..., None])
     if mt == 'eyes': t = clamp(c['v']); return dict(col=K.rgb(.3, .6, .8) + 0 * P, rough=z + .15, metal=z, h=z, emi=K.mix(DEEP + 0 * P, ACC * [.75, 1, 1], ss(.35, .8, t)) * (.55 + .45 * t)[..., None])
-    if mt == 'glow': n = fbm(P * [1, .5, 1], 26, 3, 2); return dict(col=DEEP * .25 + 0 * P, rough=z + .12, metal=z, h=z, emi=K.mix(DEEP * .8 + 0 * P, ACC * [.7, 1, 1], ss(.40, .70, n)) * (.55 + .5 * n)[..., None])
+    if mt == 'glow': n = fbm(P * [1, .5, 1], 26, 3, 2); return dict(col=DEEP * .25 + 0 * P, rough=z + .12, metal=z, h=z, emi=(lambda k: K.mix(DEEP * .28 + 0 * P, ACC * [.75, 1, 1], k) * (.40 + .75 * k)[..., None])(clamp(bump(c['v'], .42, .42) * (.45 + 1.1 * n))))
     if mt == 'heart': return K._heartmat(c, DEEP * 1.)
     if mt == 'brass': return frost(c, K.material(mt, c, ACC, base=.42, tint=(1, .66, .30), verd=0.), .45, .15)
     if mt == 'oak': g = fbm(P * 1., 20, 4, 4); w = abs(np.mod(fbm(P * [26, 26, 26], 1., 3, 6) * 4, 1) - .5) * 2; col = K.rgb(.120, .075, .048) * (.35 + .8 * g + .35 * w)[..., None]; return frost(c, dict(col=col, rough=.78 + .1 * g, metal=z, h=.0022 * w), .75, 0)
     if mt == 'strap': return frost(c, K.material(mt, c, ACC, tint=(.050, .036, .032)), .45)
-    if mt == 'boot': return frost(c, K.material(mt, c, ACC, tint=(.034, .030, .034)), .55)
+    if mt == 'boot': return frost(c, K.material(mt, c, ACC, tint=(.050, .036, .030)), .42)
     if mt == 'flap': return frost(c, K.tanned(c, (.090, .060, .048), .5), .55, .5)
-    if mt == 'glove': return frost(c, K.material(mt, c, ACC, tint=(.040, .034, .036)), .35)
+    if mt == 'glove': return frost(c, K.material(mt, c, ACC, tint=(.052, .038, .032)), .25)
     if mt == 'lead': return K.material(mt, c, ACC)
     return K.material(mt, c, ACC)
 

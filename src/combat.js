@@ -1,6 +1,6 @@
 // 전투: 체력, 평타 연속기, 스킬 1~4, 사슬 잡기, 투사체, 익수와 쓰러짐
 import * as THREE from 'three';
-import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, sin, wrap } from './core.js';
+import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, lerp, sin, wrap } from './core.js';
 import { D, me } from './stats.js';
 import { aim, releaseAll, ropeSound } from './moves.js';
 import { HC, castFx, dropFx, hitFx } from './heroFx.js';
@@ -10,7 +10,10 @@ import { noise, tone } from './audio.js';
 import { msg } from './hud.js';
 import { camera, scene } from './view.js';
 import { cast } from './rays.js';
-import { foes, pull, strike, nearestFoe } from './foes.js';
+import { alive, strike, nearestFoe, wound } from './foes.js';
+import { carry, crowd, holder, lead, leash, limp, sway, tie, toss } from './people.js';
+import { walkers } from './cars.js';
+import { before } from './physics.js';
 import { EDGE } from './city.js';
 import { jackCar, nearestBase, startTug } from './events.js';
 import { skillAt } from './craft.js';
@@ -82,7 +85,7 @@ export const COMBO = [
     ['palm2', 0.6, 1.8, 3.6, 1],
   ],
 ];
-Object.assign(S, { iv: 0, sk: [0, 0, 0, 0], buff: null, atk: null, cast: null, combo2: 0, comboT: 0, dash: 0, down: 0, gasp: 0, flin: 0, tug: 0, hookT: 0 });
+Object.assign(S, { iv: 0, sk: [0, 0, 0, 0], buff: null, atk: null, cast: null, combo2: 0, comboT: 0, dash: 0, down: 0, gasp: 0, flin: 0, tug: 0, hookT: 0, hold: null, tossT: 0 });
 export const busy = () => S.down > 0 || S.gasp > 0;
 const zones = [],
   rains = [],
@@ -97,7 +100,7 @@ const say = (i) => tone([130, 90, 420, 700, 560][G.me.ci] * (1 + i * 0.12), [60,
 
 /* ───── 평타 ───── */
 export function attack() {
-  if (busy() || S.cast || S.tug || S.rope.on) return;
+  if (busy() || S.cast || S.tug || S.rope.on || full()) return;
   if (S.atk) {
     if (S.atk.t / S.atk.dur > 0.45) S.atk.queue = true;
     return;
@@ -137,7 +140,7 @@ function land(a) {
   }
 }
 export function dodge() {
-  if (busy() || S.tug || !S.ground || (S.dodgeCd || 0) > 0) return;
+  if (busy() || S.tug || !S.ground || (S.dodgeCd || 0) > 0 || S.hold?.spin) return;
   const d = S.wish.lengthSq() ? _d.copy(S.wish) : front().negate();
   S.atk = S.cast = null;
   S.v.x = d.x * 17;
@@ -153,7 +156,7 @@ export function dodge() {
 /* ───── 스킬 ───── */
 export function useSkill(i) {
   const q = skillAt(i);
-  if (!q || busy() || S.cast || S.tug || S.mode !== 'play') return;
+  if (!q || busy() || S.cast || S.tug || S.mode !== 'play' || full()) return;
   if (S.sk[i] > 0) return msg(`${q.ko} ${Math.ceil(S.sk[i])}초 남음`);
   S.sk[i] = q.cd * D.cdr;
   S.atk = null;
@@ -231,10 +234,11 @@ function fire4(c) {
 
 /* ───── 사슬 잡기 ───── */
 export function throwHook() {
+  if (S.hold) return windup(S, cam.yaw);
   if (busy() || S.cast || S.atk || S.hook.on || S.tug || S.rope.on || S.mode !== 'play') return;
   const d = front(),
     car = jackCar();
-  let best = nearestFoe(S.p, d, D.grab, 0.55),
+  let best = nearestFoe(S.p, d, D.grab, 0.55, { has: holder }),
     c = null;
   if (car) {
     const t = car.b.translation(),
@@ -243,7 +247,9 @@ export function throwHook() {
     if (l < D.grab + 12 && a > 0.6) c = car;
   }
   const h = S.hook;
+  if (!best && !c && !G.boss) best = nearestFoe(S.p, d, D.grab, 0.55, { has: (p) => p.r.gentle || holder(p) }, crowd); // 적이 없으면 앞쪽 시민. 어린이와 어르신은 잡지 않는다
   h.on = true;
+  h.zip = h.done = false;
   h.t = 0;
   h.hand = 'R';
   h.L = h.min = 1;
@@ -272,9 +278,10 @@ export function throwHook() {
 }
 function hookStep(dt) {
   const h = S.hook;
+  S.hookT = Math.max(0, S.hookT - dt);
   if (!h.on) return;
   h.t += dt;
-  S.hookT -= dt;
+  if (S.hold) return;
   if (h.car) {
     const t = h.car.b.translation();
     h.a.set(t.x, t.y + 0.7, t.z);
@@ -283,25 +290,200 @@ function hookStep(dt) {
   } else if (h.foe && h.t > 0.15) {
     if (!h.done) {
       h.done = true;
-      const heavy = h.foe.r.type >= 2,
-        l = Math.hypot(h.foe.p.x - S.p.x, h.foe.p.z - S.p.z);
+      const l = Math.hypot(h.foe.p.x - S.p.x, h.foe.p.z - S.p.z);
       _d.set(h.foe.p.x - S.p.x, 0, h.foe.p.z - S.p.z).divideScalar(l || 1);
       hitFx(G.me.ci, h.a.clone(), _d, 0.8);
-      if (heavy || !S.ground) {
-        // 무거운 적이나 공중에서는 내가 날아간다
+      if (h.foe.big) {
+        // 레이드 빌런에게는 내가 날아간다
         S.v.copy(_w.copy(h.a).sub(S.p)).multiplyScalar(3.4);
         S.v.y = Math.max(S.v.y, 3);
         S.dash = 0.24;
         S.ground = false;
         S.air = 1;
-      } else pull(h.foe, S.p, D.dmg * 0.6);
+      } else if (seize(S, h.foe)) {
+        S.hookT = 0;
+        if (h.foe.r.foe) wound(h.foe, D.dmg * 0.6, 0, 0, 0, 0, 0);
+        noise(0.25, 1900, 0.35);
+      }
       G.shake = Math.max(G.shake, 0.25);
+      if (S.hold) return;
     }
     h.a.set(h.foe.p.x, h.foe.p.y + (h.foe.big ? h.foe.tall * 0.55 : 1.1), h.foe.p.z);
   }
   if (S.hookT <= 0) {
     h.on = h.done = false;
     h.car = h.foe = null;
+  }
+}
+
+/* ───── 사슬로 묶어 끌고, 돌리고, 던지기 ─────
+   s.hold = null | { p 잡힌 사람, t 잡은 뒤 초, spin 0(끌기) 또는 돌리기 진행도 0~1 }. 다른 참가자의 상태에도 같은 모양으로 채운다(net.js).
+   몸의 움직임은 화면마다 따로 계산하고, 피해는 잡은 사람의 화면만 계산한다 */
+const CHAIN = 3.2, // 사슬 길이(m)
+  flung = [], // 던져져 날아가는 사람들
+  heavy = (p) => p.r.type === 2;
+// 잡고 있어 다른 것을 쓸 수 없으면 알려 준다
+export const full = () => !!S.hold && (msg('사슬로 잡고 있습니다. 오른쪽 버튼으로 던지세요'), true);
+export function seize(s, p) {
+  const l = Math.hypot(p.p.x - s.p.x, p.p.z - s.p.z) || 1,
+    m = p.r.foe ? 30 : 12; // 시민은 화면마다 다른 곳에 있어, 남이 잡은 시민은 그 사람 곁으로 옮긴다. 적은 자리가 같으니 보이는 대로 끌려온다
+  if (holder(p) || (p.r.foe && !alive(p)) || !limp(p, _w.set(((s.p.x - p.p.x) / l) * 3, 3, ((s.p.z - p.p.z) / l) * 3))) return false;
+  if (s !== S && (l > m || Math.abs(p.p.y - s.p.y) > m)) carry(p, _w.copy(s.p).setY(s.p.y + 0.5).addScaledVector(_p.set(sin(s.yaw), 0, cos(s.yaw)), -2));
+  s.hold = { p, t: 0, spin: 0, L: Math.max(CHAIN, s.p.distanceTo(p.B.chest.translation())) };
+  s.tossT = 0;
+  return true;
+}
+export function loose(s) {
+  if (s.hold) tie(s.hold.p, false);
+  s.hold = null;
+  if (s !== S) return;
+  s.hook.on = s.hook.done = false;
+  s.hook.foe = null;
+  s.hookT = 0;
+}
+// 돌리기 시작: 한 바퀴를 넘겨 많게는 1.9바퀴. 되도록 던질 방향으로 튀어 나가는 자리에서 끝난다
+export function windup(s, yaw) {
+  const h = s.hold;
+  if (h.spin || !h.p.B || (s === S && busy())) return;
+  const c = h.p.B.chest.translation(),
+    x = c.x - s.p.x,
+    z = c.z - s.p.z;
+  h.a = Math.atan2(x, z);
+  h.r = clamp(Math.hypot(x, z), 1.4, 5);
+  h.y = clamp(c.y - s.p.y, -3, 1);
+  h.turn = PI * 2 + wrap(yaw - PI / 2 - h.a);
+  h.turn = Math.max(h.turn < 5.7 ? h.turn + PI * 2 : h.turn, 6.7);
+  h.spin = 0.001;
+  h.p.once = h; // 도는 몸에 맞는 것은 다른 적뿐이고 한 번씩만 맞는다
+  if (s === S) noise(0.7, 800, 0.3);
+}
+const span = (h) => (heavy(h.p) ? 1 : 0.7),
+  turned = (h) => h.a + h.turn * h.spin * (0.7 + 0.3 * h.spin);
+export function hurl(s, p, v, ci) {
+  loose(s);
+  if (!p.B) return;
+  toss(p, v);
+  const o = { p, ci, mine: s === S, v: V().copy(v), t: 0, wait: 0, n: 0 };
+  p.once = o;
+  flung.push(o);
+}
+function throwHeld(h) {
+  const { p } = h,
+    c = p.B.chest.translation(),
+    sp = heavy(p) ? 16 : 24,
+    t = nearestFoe(S.p, front(), 26, 0.93, { has: (f) => f === p }),
+    d = aim();
+  if (t) {
+    // 보는 쪽에 적이 있으면 그 적에게 떨어지게 던진다
+    d.set(t.p.x - c.x, 0, t.p.z - c.z);
+    const T = clamp(d.length() / sp, 0.1, 1.6);
+    d.normalize().multiplyScalar(sp).setY(clamp((t.p.y + (t.big ? t.tall * 0.5 : 0.9) - c.y) / T + 10 * T, -30, 14));
+  } else {
+    d.y = Math.max(d.y + 0.15, S.ground ? 0.14 : -1); // 살짝 위로
+    d.normalize().multiplyScalar(16).add(S.p).sub(_w.set(c.x, c.y, c.z)); // 몸이 옆에서 떠나도 보는 곳으로 모인다
+    d.normalize().multiplyScalar(sp);
+    if (!S.ground) d.addScaledVector(S.v, 0.7);
+  }
+  d.clampLength(0, 60);
+  S.tossed = [p.i, c.x, c.y, c.z, d.x, d.y, d.z].map((x) => +x.toFixed(2)); // 다른 화면에 알릴 내용 (net.js)
+  hurl(S, p, d, G.me.ci);
+  S.tossT = 0.5;
+  S.face = cam.yaw;
+  S.hookT = 0.25;
+  G.shake = Math.max(G.shake, 0.3);
+  ropeSound();
+  noise(0.3, 1200, 0.4);
+}
+// 던져진 몸이 무엇에 세게 부딪힘. n: 튕겨 나온 방향, k: 세기 0~1
+function crash(o, n, k) {
+  const { p } = o,
+    c = p.B.chest.translation(),
+    at = V(c.x, c.y, c.z).addScaledVector(n, -0.2);
+  o.n++;
+  o.wait = 0.25;
+  hitFx(o.ci, at.clone(), n, 0.6 + k * 1.4);
+  shock(at, n, k * 0.9);
+  if (!o.mine) return;
+  G.shake = Math.max(G.shake, k * 0.7 * clamp(1 - at.distanceTo(S.p) / 50, 0.2, 1));
+  noise(0.3, 260, 0.3 + k * 0.4);
+  if (p.r.foe && alive(p)) wound(p, D.dmg * 2.4 * k, 0, 0, 0, 0, 0);
+  strike(at, n, 1.9, 7, D.dmg * 1.5 * k, { kb: 5, up: 3.5, down: 1, stun: 0.6, once: o });
+}
+// 물리 단계마다: 묶인 몸을 당기고, 던져진 몸이 갑자기 멈추면 부딪힌 것으로 본다
+function chainStep(H) {
+  for (const s of walkers.heroes || []) {
+    const h = s.hold;
+    if (!h?.p.B || !s.hook.on) continue;
+    if (h.spin) {
+      const a = turned(h),
+        r = lerp(h.r, 2.3, Math.min(1, h.spin * 3)),
+        w = (r * h.turn * (0.7 + 0.6 * h.spin)) / span(h);
+      lead(h.p, _w.set(s.p.x + sin(a) * r, s.p.y + lerp(h.y, 0.9, h.spin), s.p.z + cos(a) * r), _p.set(cos(a) * w, 0, -sin(a) * w).add(s.v));
+    } else {
+      if (!s.ground) sway(h.p, _w.set(s.p.x - s.v.x * 0.035, s.p.y - 2.7, s.p.z - s.v.z * 0.035), s.v, H);
+      leash(h.p, _w.set(s.p.x - cos(s.yaw) * 0.3, s.p.y + 0.25, s.p.z + sin(s.yaw) * 0.3), s.v, h.L, h.L > CHAIN);
+    }
+  }
+  for (let i = flung.length; i--; ) {
+    const o = flung[i],
+      B = o.p.B;
+    if (!B || holder(o.p) || (o.t += H) > 4 || o.n > 2) {
+      flung.splice(i, 1);
+      continue;
+    }
+    const a = B.chest.linvel(),
+      b = B.hips.linvel();
+    _w.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    const n = _w.clone().sub(o.v),
+      k = n.length();
+    o.v.copy(_w);
+    if ((o.wait -= H) <= 0 && k > 6 && o.t > 0.04) crash(o, n.divideScalar(k), clamp(k / 20, 0.3, 1));
+  }
+}
+// 사슬 끝은 잡힌 사람의 가슴. 물리 뒤, 줄을 그리기 전에 맞춘다
+export function trackHold() {
+  for (const s of walkers.heroes || []) if (s.hold?.p.B) s.hook.a.copy(s.hold.p.B.chest.translation());
+}
+function holdStep(dt) {
+  S.tossT = Math.max(0, S.tossT - dt);
+  for (const s of walkers.heroes || []) {
+    const h = s.hold;
+    if (!h) continue;
+    const { p } = h,
+      mine = s === S,
+      c = p.B?.chest.translation(),
+      far = c && s.p.distanceTo(c);
+    if (!c || (mine ? !S.hook.on || S.down > 0 || S.sink > 0 || S.gasp > 0 || S.bound || (h.t > 1.5 && far > 14) : !p.r.foe && s.p.distanceTo(S.p) > 95)) {
+      loose(s);
+      continue;
+    }
+    h.t += dt;
+    h.L = Math.max(CHAIN, h.L - Math.min(24, (h.L - CHAIN) * 5 + 1) * dt); // 처음에는 사슬을 감아 끌어온다
+    if (!mine && far > 10 && h.t > 1.5) carry(p, _w.copy(s.p).setY(s.p.y + 0.5)); // 이 화면에서만 어딘가에 걸렸다
+    if (h.spin) {
+      h.spin = Math.min(1, h.spin + dt / span(h));
+      if (s.ground && Math.random() < dt * 40) dust(_p.set(s.p.x + rv() * 0.5, s.p.y - HH + 0.05, s.p.z + rv() * 0.5), 1, 2.5, 0.22);
+      if (!mine) continue;
+      S.face = turned(h);
+      strike(_p.set(c.x, c.y, c.z), _d.set(sin(S.face), 0, cos(S.face)), 1.1, 7, D.dmg * 0.9, { kb: 7, up: 4, down: 1, stun: 0.6, once: h });
+      if (h.spin >= 1) throwHeld(h);
+    } else if (s.ground && Math.hypot(s.v.x, s.v.z) > 6 && c.y < s.p.y - 0.3) {
+      // 빠르게 끌면 바닥에 긁힌다
+      if (Math.random() < dt * 30) dust(_p.set(p.p.x, s.p.y - HH + 0.06, p.p.z), 2, 1.6, 0.28);
+      if (mine && p.r.foe && alive(p) && (h.rub = (h.rub || 0) + dt) > 0.5) {
+        h.rub = 0;
+        wound(p, D.dmg * 0.08, 0, 0, 0, 0, 0);
+        noise(0.12, 500, 0.2);
+      }
+    }
+  }
+  for (const o of flung) {
+    // 서 있는 적은 강체가 없어 날아가는 몸 둘레를 직접 살핀다
+    if (!o.mine || !o.p.B || o.v.length() < 8) continue;
+    const c = o.p.B.chest.translation();
+    if (!strike(_p.set(c.x, c.y, c.z), _d.copy(o.v).normalize(), 1.1, 7, D.dmg * 1.6, { kb: 7, up: 3.5, down: 1, stun: 0.6, once: o })) continue;
+    crash(o, _d.clone().negate(), 0.7);
+    toss(o.p, o.v.multiplyScalar(0.45));
   }
 }
 
@@ -420,6 +602,7 @@ export function updateCombat(dt) {
     if (c.t >= c.dur) S.cast = null;
   }
   hookStep(dt);
+  holdStep(dt);
   for (const z of zones) {
     z.t -= dt;
     for (let n = dt * [60, 0, 55, 0, 60][z.ci]; n > 0; n--) {
@@ -471,6 +654,7 @@ let si = 0,
   shotM,
   rockM;
 export function initShots() {
+  before.push(chainStep);
   shotM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 0.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.3, 0.5) }), SN);
   rockM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.085, 0), new THREE.MeshStandardMaterial({ color: 0x8f8890, roughness: 1 }), SN);
   for (const m of [shotM, rockM]) {

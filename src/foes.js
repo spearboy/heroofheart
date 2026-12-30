@@ -1,7 +1,7 @@
 // 적: 시민과 같은 몸과 래그돌을 쓰고 판단만 다르다. 방장이 계산하고 참가자는 따라간다
 import * as THREE from 'three';
 import { G, HH, PI, S, V, clamp, damp, sin, cos, wrap } from './core.js';
-import { act, dollOff, dollStep, draw, foes, gait, keepOut, knock, onRoad, pose, set, crowd, react } from './people.js';
+import { act, dollOff, dollStep, draw, foes, gait, holder, keepOut, knock, onRoad, pose, set, crowd, react } from './people.js';
 import { cast } from './rays.js';
 import { hurt, number, shoot } from './combat.js';
 import { spark, ring, dust } from './fx.js';
@@ -54,12 +54,12 @@ export function clearFoes(ev) {
       f.st = 'off';
     }
 }
-// 앞쪽을 우선해 가장 가까운 적
-export function nearestFoe(p, dir, r, dot = 0, skip) {
+// 앞쪽을 우선해 가장 가까운 적. folk 를 주면 그 시민들 가운데서 고른다
+export function nearestFoe(p, dir, r, dot = 0, skip, folk) {
   let b = null,
     bs = 1e9;
-  for (const f of targets()) {
-    if (!alive(f) || (skip?.has(f) && !f.big)) continue;
+  for (const f of folk || targets()) {
+    if ((folk ? f.st === 'off' : !alive(f)) || (skip?.has(f) && !f.big)) continue;
     const dx = f.p.x - p.x,
       dz = f.p.z - p.z,
       far = Math.hypot(dx, dz),
@@ -132,13 +132,6 @@ export function harm(f, dmg, kx, ky, kz, down, stun) {
     f.t = 0;
     f.stun = stun;
   }
-}
-export function pull(f, to, dmg) {
-  const dx = to.x - f.p.x,
-    dz = to.z - f.p.z,
-    l = Math.hypot(dx, dz) || 1,
-    k = Math.max(0, l - 1.6) * 4.2;
-  wound(f, dmg, (dx / l) * k, 0, (dz / l) * k, 0, 1.1);
 }
 
 /* ───── 판단 ───── */
@@ -397,7 +390,7 @@ function tick(dt, heroes) {
       dollStep(f, dt);
       if (f.st === 'doll') {
         draw(f, dt, dist);
-        if (f.hp <= 0 && !guest && (f.gone -= dt) <= 0) {
+        if (f.hp <= 0 && !guest && !holder(f) && (f.gone -= dt) <= 0) {
           dollOff(f);
           f.st = 'off';
         }

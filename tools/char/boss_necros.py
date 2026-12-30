@@ -126,10 +126,10 @@ def build(b):
     rag = lambda u, s: .05 * sin(u * 15 + s) + .045 * sin(u * 34 + 2 * s) + .10 * np.maximum(0, sin(u * 22 + s)) ** 8; f = lambda u: lerp(-.40, .40, u); add(K.hang(TAILS, 't3', 'pelvis', lambda u: T(f(u), -.005 + 0 * u, .030), lambda u: np.stack([.6 * sin(f(u)), 0 * u, cos(f(u))], -1), lambda u: .84 - .16 * mid(u) + rag(u, .5), 'cape', 9, 10, .12, .022, 1.5, th=.0008)[:2])
     g = lambda u: lerp(-1.75, -.55, u); add(K.hang(TAILS, 't6', 'pelvis', lambda u: T(g(u), .000 + 0 * u, .022), lambda u: np.stack([sin(g(u)), 0 * u, cos(g(u))], -1), lambda u: .66 + rag(u, 2.), 'cape', 10, 8, .22, .040, 2.5, wide=.05, th=.0008)[:2])
     # ───── 낫
-    HRw = {'wrR': 1}; O, R, r = K.grip(b, 'R', -.12); ph = 2.6; e1 = R[:, 2] * cos(ph) + R[:, 0] * sin(ph); e2 = R[:, 1]; e3 = np.cross(e1, e2); L = lambda x, y, z=0.: O + e1 * x + e2 * y + e3 * z; S['scy'] = (O, R)
+    HRw = {'wrR': 1}; O, R, r = K.grip(b, 'R', -.12, .1); ph = 2.1; e1 = R[:, 2] * cos(ph) + R[:, 0] * sin(ph); e2 = R[:, 1]; e3 = np.cross(e1, e2); L = lambda x, y, z=0.: O + e1 * x + e2 * ((y if y > -.1 else -.066 + .49 * y) + .05) + e3 * z; S['scy'] = (O, R)
     add(loft('scyh', [L(0, -.80), L(.012, -.4), L(0, 0), L(-.014, .5), L(0, 1.0)], r * .62, 'haft', HRw, 'outfit', 8, 12, up=e1), revolve('scyw', [(r * .55, -.085), (r * .80, -.080), (r * .80, .080), (r * .55, .085)], O, R, 'wrap', HRw, 'outfit', 10), K.horn('scyp', [L(0, -.77), L(.004, -.86), L(-.006, -.93)], .026, 'bone', HRw, 6, 4))
     vb = np.linspace(.30, .92, 9); ver = [revolve('v', [(.018, -.024), (.033, -.016), (.026, 0), (.033, .016), (.018, .024)], np.zeros(3), I, 'bone', HRw, 'outfit', 8), K.horn('w', [[0, 0, .02], [0, .012, .05], [0, .034, .075]], .012, 'bone', HRw, 5, 3, up=(1, 0, 0))]; fr_ = np.stack([e3, e2, -e1], 1); add([K.scatter(f'scyv{j}', q, [(L(-.014 * sin(pi * v), v), fr_, 1 + .35 * (v - .3)) for v in vb]) for j, q in enumerate(ver)])
-    pts = np.array([L(x, y) for x, y in ((-.14, .985), (-.04, 1.045), (.10, 1.085), (.26, 1.085), (.42, 1.035), (.57, .930), (.69, .780), (.765, .600), (.790, .440))]); v = loop(26); add(K.edge('scyb', spline(pts, v), e3, np.interp(v, [0, .10, .22, .40, .70, .9, 1], [.012, .050, .078, .082, .058, .026, .001]), .015, 'edge', HRw, 1.6, fit=True))
+    pts = np.array([L(x, y) for x, y in ((-.14, .985), (-.04, 1.045), (.10, 1.085), (.26, 1.085), (.42, 1.035), (.57, .930), (.69, .780), (.765, .600), (.790, .440))]); v = loop(26); add(K.edge('scyb', spline(pts, v), e3, np.interp(v, [0, .10, .22, .40, .70, .9, 1], [.012, .050, .078, .082, .058, .026, .001]), .015, 'edge', HRw, 1.1, fit=True))
     X = np.stack([np.cross(e2, e3), e2, e3], 1); add(pose_(sk2, 'scyskull', L(0, 1.02), X, .80, HRw), pose_(cr2, 'scran', L(0, 1.02), X, .80, HRw)); add(K.scatter('scys', loft('f', [[0, -.2, 0], [0, .5, -.12], [0, 1., -.42]], lambda v: .17 * (1 - v) ** .7 * (.12 + .88 * ss(0, .30, v)) + .006, 'bone', HRw, 'outfit', 5, 5), [(spline(pts, np.array([v]))[0] + n * w, np.stack([e3, n, np.cross(e3, n)], 1), z) for v, w, z in ((.16, .045, .13), (.27, .062, .15), (.38, .062, .12)) for n in [unit(np.cross(e3, spline(pts, np.array([v + .02]))[0] - spline(pts, np.array([v - .02]))[0]))]]))
     S['P'] = P; assert all(np.isfinite(p.V).all() for p in P); return K.one(P)
 
@@ -141,9 +141,11 @@ def bone(c, dark=0.):
     return dict(col=col, rough=.52 + .25 * g, metal=0 * n, h=.0026 * (g - .5) - .0030 * k)
 def material(mt, c, m):
     P, d, ao, u, v = c['P'], c['d'], c['ao'], c['u'], c['v']; z = 0 * d
-    if mt == 'iron': q = K.metal(c, base=.075, tint=(.98, .92, 1.10), edge=.52, rough=.34); return q
+    if mt == 'iron':
+        q = K.metal(c, base=.085, tint=(.98, .92, 1.10), edge=.58, rough=.32, rivet=.075); s, L = K.border(c); big = (L > .12) & (np.minimum(c['L'], c['H']) > .13); t = abs(np.mod(s / .074, 1) - .5) * 2; y = d - .032; ar = abs(y - .044 * np.sqrt(clamp(1 - t ** 1.6))) * .8
+        g = np.maximum.reduce([ss(.0060, .0026, ar) * (y > -.002), ss(.0050, .0022, abs(y)), ss(.0085, .0050, np.hypot(t * .037, y - .019))]) * big; q['col'] = mix(q['col'], rgb(.012, .009, .018), g * .85); q['h'] = q['h'] - .0024 * g + .0008 * big * ss(.028, .034, d); q['rough'] = q['rough'] + .10 * big * ss(.031, .034, d) + .2 * g; q['emi'] = VIO * (.16 * g * ss(.45, .65, fbm(P, 5, 3, 17)))[..., None]; return q
     if mt == 'haft': return K.metal({**c, 'd': z + .05}, base=.060, tint=(.98, .92, 1.10), rough=.38, border=False)
-    if mt == 'gaunt': return K.metal({**c, 'd': z + .05}, base=.055, tint=(.98, .92, 1.10), rough=.42, border=False)
+    if mt == 'gaunt': return K.tanned({**c, 'd': z + .05}, tint=(.030, .024, .036), rough=.44, stitch=False, hand=True)
     if mt == 'wrap': return K.tanned({**c, 'd': z + .05}, tint=(.055, .018, .060), stitch=False)
     if mt == 'suit': q = K.cloth({**c, 'd': z + .05}, tint=(.016, .013, .020), hem=False, wear=.4); return q
     if mt == 'bone': return bone(c)
@@ -156,12 +158,13 @@ def material(mt, c, m):
         n = fbm(P, 30, 4, 3); k = crack(P, 16, 9, .034); w = crack(P, 16, 9, .095); return dict(col=rgb(.014, .008, .018) * (.5 + 1.1 * n)[..., None], rough=.16 + .22 * n, metal=z + .1, h=.004 * n - .005 * k, emi=(VIO * (.10 * w)[..., None] + mix(VIO + 0 * P, rgb(.55, .12, 1.), k * .5) * (1.35 * k)[..., None]))
     if mt == 'vein': n = fbm(P, 26, 3, 3); k = crack(P, 24, 13, .10); return dict(col=rgb(.030, .012, .040) * (.5 + n)[..., None], rough=.28 + .2 * n, metal=z, h=.003 * n, emi=VIO * (.70 * k * ss(1., .2, v) + .03)[..., None])
     if mt in ('coat', 'lapel'):                                             # 가는 세로줄 외투. 안감은 겉과 비슷하게 어둡다(크게 굽히면 겉으로 비집고 나온다)
-        q = K.cloth(c, tint=(.030, .025, .036), rough=.80, wear=.5); n = fbm(P, 40, 3, 4); s = np.mod(c['su'] / .036, 1); ln = ss(.11, .06, abs(s - .5)) * (c['H'] > .5); inn = c['inn'] > .5 if mt == 'coat' else z > 1
+        q = K.cloth(c, tint=(.030, .025, .036), rough=.80, wear=.5); n = fbm(P, 40, 3, 4); s = np.mod(c['su'] / .036, 1); ln = ss(.18, .06, abs(s - .5)) * (c['H'] > .5); inn = c['inn'] > .5 if mt == 'coat' else z > 1
         if mt == 'lapel': return dict(col=rgb(.060, .012, .110) * (.6 + .8 * n)[..., None], rough=.34 + .2 * n, metal=z, h=.001 * n)
         q['col'] = mix(q['col'], rgb(.20, .165, .25), ln * (.45 + .5 * n)); si = rgb(.034, .020, .050) * (.55 + .9 * fbm(P, 11, 3, 6))[..., None]; q['col'] = np.where(inn[..., None], si, q['col']); return q
     if mt == 'cape':                                                        # 찢긴 망토: 끝이 보랏빛으로 타들어 간다
         n = fbm(P, 24, 4, 5); q = K.cloth({**c, 'd': z + .05}, tint=(.030, .017, .042), hem=False, amp=.8); lo = ss(.35, 1., v); q['col'] = mix(q['col'], rgb(.075, .022, .135) * (.5 + n)[..., None], lo * .75); e = ss(.026, .006, d + (n - .5) * .030) * ss(.45, .9, v); e2 = ss(.010, .002, d + (n - .5) * .014) * ss(.45, .9, v); q['col'] = mix(q['col'], rgb(.01, .006, .012), e * .8); q['emi'] = VIO * (.85 * e2 + .10 * e)[..., None]; return q
     if mt == 'fur': n = fbm(P, 50, 3, 5); g = fbm(P * [1, .3, 1], 90, 3, 9); n = .5 * n + .8 * ss(.35, .7, g); k = np.where(c['H'] > .3, .22, ss(.35, 1., v) ** 1.4); col = mix(rgb(.014, .011, .017) + 0 * P, rgb(.62, .56, .62), k * (.40 + .7 * n)); return dict(col=col * (.55 + .45 * ao)[..., None], rough=.88 + z, metal=z, h=.003 * n)
+    if mt == 'welt': q = K.material(mt, c, ACC); q['col'] = q['col'] * rgb(.16, .12, .20); return q
     if mt == 'edge':                                                        # 낫날: 검은 거울 같은 쇠, 흰 날, 보랏빛 금
         w = np.maximum(c['hw'], 1e-4); x = c['q0'] / w; n = fbm(P, 18, 4, 2); f = fbm(P * [1, 1, 1], 70, 2, 4); t_ = ss(.75, -.2, x); k = crack(P, 11, 31, .034) * t_; g = crack(P, 11, 31, .13) * t_; e = ss(.52, .66, x); col = rgb(.085, .075, .105) * (.6 + .8 * n)[..., None]; col = mix(col, rgb(.88, .84, .96) * (.75 + .35 * f)[..., None], e); ew = ss(.70, .60, abs(x + .15)) ; return dict(col=mix(col, rgb(.02, .005, .04), k), rough=.24 + .15 * f, metal=.95 - .9 * k - .35 * e, h=-.004 * k + .002 * ew, emi=VIO * (1.15 * k + .10 * g)[..., None])
     if mt == 'flame': k = ss(1.05, .0, v); return dict(col=rgb(.04, .004, .12) + 0 * P, rough=.5 + z, metal=z, h=z, emi=VIO * (.22 + .48 * k)[..., None])

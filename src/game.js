@@ -2,7 +2,7 @@ import { $, G, HH, S, cam, keys } from './core.js';
 import { releaseAll } from './moves.js';
 import { closePanel, msg } from './hud.js';
 import { resetEvents } from './events.js';
-import { clearFight } from './combat.js';
+import { clearFight, loose } from './combat.js';
 import { startTag, stopTag } from './tag.js';
 import { keyName } from './input.js';
 import { showMap } from './map.js';
@@ -28,13 +28,15 @@ export function setMode(m) {
   S.swing = !m;
   S.fight = m === 1;
   if (m) releaseAll();
-  if (m !== 1) dropFight();
+  if (m !== 1) dropFight(S.hold); // 사슬로 잡은 사람은 모드를 바꿔도 놓지 않는다
   msg(['스윙 모드', '전투 모드', '일반 모드'][m]);
 }
 export const setSwing = (on) => setMode(on ? 0 : 2),
   nextMode = () => setMode(S.swing ? 1 : S.fight ? 2 : 0);
-const dropFight = () => {
+const dropFight = (keep) => {
   Object.assign(S, { atk: null, cast: null, tug: 0, hookT: 0 });
+  if (keep) return;
+  loose(S);
   S.hook.on = S.hook.done = false;
   S.hook.car = S.hook.foe = null;
 };

@@ -306,7 +306,9 @@ export function initRaid() {
 void main(){float a,e,f,l,px=min(.12,.055/w);
 if(k<.5||k>1.5){float r=length(q);if(r>1.)discard;
 if(k>1.5&&abs(atan(q.x,-q.y))>arc)discard;
-e=smoothstep(1.-px*2.5,1.-px,r)+(k>1.5?1.-smoothstep(px,px*2.5,(arc-abs(atan(q.x,-q.y)))*r):0.);f=step(r,u)*smoothstep(u-.3,u,r);l=1.-smoothstep(px*.5,px*1.6,abs(r-u));a=.05+.2*r*r*r;}
+e=smoothstep(1.-px*2.5,1.-px,r)+(k>1.5?1.-smoothstep(px,px*2.5,(arc-abs(atan(q.x,-q.y)))*r):0.);f=step(r,u)*smoothstep(u-.3,u,r);l=1.-smoothstep(px*.5,px*1.6,abs(r-u));a=.05+.2*r*r*r;
+// 테두리 안쪽을 도는 눈금과 가운데로 모이는 가는 살
+float g=atan(q.x,-q.y)*3.8197;a+=.34*step(.5,fract(g+t*.5))*smoothstep(px*.7,px*.35,abs(r-1.+px*4.))+.09*smoothstep(.1,.02,abs(fract(g*.5)-.5))*smoothstep(.25,.9,r);}
 else{e=smoothstep(1.-px*2.5,1.-px,abs(q.x));float y=q.y*-.5+.5;f=step(y,u)*smoothstep(u-.22,u,y);l=1.-smoothstep(.002,.008,abs(y-u));float g=abs(fract(y*7.-t*1.4+abs(q.x)*.35)-.5);a=.05+.16*q.x*q.x+.12*smoothstep(.1,.02,g)*(1.-abs(q.x));}
 if(u>1.){a=0.;f=0.;l=0.;}e=clamp(e,0.,1.);a+=e*.9+f*.3+l*.6;vec3 o=mix(vec3(1.,.07,.02),mix(vec3(1.,.3,.12),c,.35),max(e,l));gl_FragColor=vec4(o*(.8+min(u,1.)*.7+l*.6),min(a,.92));}`,
       }),

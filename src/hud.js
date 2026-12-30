@@ -224,12 +224,14 @@ export function updateHud(dt) {
     'hint',
     near
       ? `${key('KeyF')}  기지 이용: 임무, 기술 강화, 레이드`
-      : tipT > 0 && !G.panel
+      : tipT > 0 && !G.panel && !S.hold
         ? S.tug
           ? ''
           : `왼쪽 버튼 연속 공격   오른쪽 버튼 ${jackCar() ? '사슬로 차 잡기' : '사슬 잡기'}   ${key('KeyQ')} 회피`
-        : S.wall
-          ? `${key('Space')}  벽 차고 튀어 오르기`
-          : '',
+        : S.hold && S.hold.t < 6 && !G.panel
+          ? `오른쪽 버튼 돌려 던지기   ${S.swing ? '왼쪽 버튼 왼손 줄' : `${key('KeyT')} 잡은 채 모드 전환`}`
+          : S.wall
+            ? `${key('Space')}  벽 차고 튀어 오르기`
+            : '',
   );
 }

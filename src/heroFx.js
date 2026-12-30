@@ -94,6 +94,16 @@ function swingFx(R) {
     p = V(S.p.x, S.p.y + w[3] - (fp ? 0.3 : 0), S.p.z),
     o = { r, w: r * (fp ? 0.16 : 0.44), arc: w[1], roll: w[0], c, on: S.p, life: a.fin ? 0.42 : 0.3, a: fp ? 0.6 : 1 };
   if (!fp || Math.abs(w[0]) < 0.4) slash(p, d, o); // 눈앞에서 세로 면은 판처럼 보인다
+  if (ci === 1 && !fp) {
+    // 주먹 앞에서 공기가 밀려나는 압력 고리와 관절에서 새는 김
+    const k = V(p.x + d.x * 1.45, p.y + (a.mv === 'upper' ? 0.7 : 0.1), p.z + d.z * 1.45),
+      n = a.mv === 'upper' ? UP : d;
+    after(0.07, () => {
+      ring(k, n, a.fin ? 1.3 : 0.75, 0.2, c);
+      rays(k, 9, 10, 0xffc27a, n, 0.4, 0.2);
+      for (let i = 0; i < 3; i++) emit(k, _e.set(n.x * 3 + rv() * 1.6, n.y * 3 + rv(), n.z * 3 + rv() * 1.6), { k: K.smoke, c, size: 0.26, life: 0.4, grow: 2, drag: 4, a: 0.32 });
+    });
+  }
   if (a.fin) {
     if (!fp) slash(p, d, { ...o, r: r * 0.72, roll: -w[0] || 0.5, arc: a.mv === 'palm2' ? -w[1] : w[1], c: ci === 1 ? R.ch.col[4] : LIT[ci], a: o.a * 0.6, wait: 0.04 });
     ring(V(p.x + d.x * 1.3, S.p.y - HH + 0.06, p.z + d.z * 1.3), UP, 2, 0.35, c, 0.05);

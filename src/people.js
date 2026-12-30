@@ -52,7 +52,8 @@ const _v = V(),
   _s = V(),
   _m = new THREE.Matrix4(),
   _e = new THREE.Euler(),
-  rand = Math.random;
+  rand = Math.random,
+  ARM = { s: new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.22), e: new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.1) }; // 묶인 팔: 윗팔과 아랫팔이 가슴 기준으로 뒤로 기우는 각도
 
 const UMB = ['#2b2f3a', '#a83c3c', '#2f5d8a', '#d9b54a', '#3f7a5a', '#7a4a86', '#e6e2da'];
 function person(r, i) {
@@ -360,9 +361,10 @@ const DOLL = {
   knR: [0.15, 0.05, -0.22, 5],
 };
 DOLL.hips[0] = 0.04;
-export function knock(p, v) {
+// must: 한도가 차도 쓰러뜨린다(사슬에 묶을 때)
+export function knock(p, v, must) {
   if (BUSY.has(p.st)) return;
-  if (p.r.gentle || dolls.size >= (p.r.foe ? MAXALL : MAXDOLL)) {
+  if (p.r.gentle || (!must && dolls.size >= (p.r.foe ? MAXALL : MAXDOLL))) {
     if (p.r.foe) {
       p.v.set(v.x * 0.6, 0, v.z * 0.6);
       return;
@@ -434,6 +436,93 @@ function dollOff(p) {
   p.B = null;
   dolls.delete(p);
 }
+/* ───── 사슬에 묶인 사람: 래그돌인 채 잡은 영웅을 따라간다 (규칙은 combat.js) ───── */
+// 묶였다는 표시는 영웅의 hold 하나뿐이다. 영웅이 놓거나 나가면 저절로 풀린다
+export const holder = (p) => walkers.heroes?.find((h) => h.hold?.p === p);
+export function limp(p, v) {
+  if (p.st === 'getup' || p.st === 'off') {
+    p.from = null;
+    p.st = 'walk';
+  }
+  p.root.position.copy(p.p); // 아직 한 번도 그리지 않은 자리일 수 있다
+  knock(p, v, true);
+  tie(p, true);
+  return p.st === 'doll';
+}
+// 묶인 몸은 제 팔다리끼리 부딪히지 않고 잘 미끄러져야 끌 때 경련하듯 떨지 않는다
+export function tie(p, on) {
+  for (const n in p.B) {
+    const c = p.B[n].collider(0);
+    c.setCollisionGroups(on ? GROUP.tied : GROUP.body);
+    c.setFriction(on ? 0.3 : 0.85);
+    p.B[n].setAngularDamping(on ? 3 : 1.6);
+  }
+}
+const LEAD = { chest: 1, hips: 0.75 }, // 가슴이 먼저 끌리고 팔다리는 관절에 딸려 온다
+  each = (p, f) => {
+    for (const n in p.B) {
+      const v = p.B[n].linvel();
+      f(v, LEAD[n] ?? 0.4);
+      p.B[n].setLinvel(v, true);
+    }
+  };
+// 손(a, 속도 v)에서 L 보다 멀면 당긴다. 부위마다 모자란 속도만 채워야 몸이 튀어 나갔다 늘어지기를 되풀이하지 않는다.
+// brake: 감아들이는 중이라 지나치게 빨리 오면 늦춘다
+export function leash(p, a, v, L, brake) {
+  const c = p.B.chest.translation(),
+    d = _v.set(a.x - c.x, a.y - c.y, a.z - c.z).length();
+  if (!(d > 0.01 && d < 200) || (d <= L && !brake)) return;
+  _v.divideScalar(d);
+  const want = v.dot(_v) + clamp((d - L) * 6, 0, 24);
+  each(p, (q, w) => {
+    let k = want - (q.x * _v.x + q.y * _v.y + q.z * _v.z);
+    k = d > L && k > 0 ? Math.min(k, 40) * Math.max(w, Math.min(1, k / 12)) : brake ? Math.min(k, 0) * 0.2 : 0; // 세게 당길 때는 온몸을 함께 옮겨 관절이 늘어나지 않게 한다
+    q.x += _v.x * k;
+    q.y += _v.y * k;
+    q.z += _v.z * k;
+  });
+}
+// 공중에서는 영웅 아래(to)에 매달려 흔들린다. 이 힘이 없으면 줄 끝에서 영웅 둘레를 빙빙 돈다
+export function sway(p, to, v, dt) {
+  const c = p.B.chest.translation(),
+    u = p.B.chest.linvel();
+  _v.set((to.x - c.x) * 14 - (u.x - v.x) * 4, (to.y - c.y) * 14 - (u.y - v.y) * 4, (to.z - c.z) * 14 - (u.z - v.z) * 4).clampLength(0, 60).multiplyScalar(dt);
+  if (Number.isFinite(_v.x + _v.y + _v.z))
+    each(p, (q) => {
+      q.x += _v.x;
+      q.y += _v.y;
+      q.z += _v.z;
+    });
+}
+// 가슴을 to 로 이끈다. v 는 그 점이 움직이는 속도
+export function lead(p, to, v) {
+  const c = p.B.chest.translation();
+  _v.set(to.x - c.x, to.y - c.y, to.z - c.z).multiplyScalar(12).add(v).clampLength(0, 60);
+  if (Number.isFinite(_v.x + _v.y + _v.z))
+    each(p, (q, w) => {
+      w = 0.6 + w * 0.4;
+      q.x += (_v.x - q.x) * w;
+      q.y += (_v.y - q.y) * w;
+      q.z += (_v.z - q.z) * w;
+    });
+}
+// 몸 전체를 옮긴다. 다른 화면에서 따로 움직이던 사람을 잡은 사람 곁에 맞출 때 쓴다
+export function carry(p, to) {
+  const c = p.B.chest.translation(),
+    x = to.x - c.x,
+    y = to.y - c.y,
+    z = to.z - c.z;
+  for (const n in p.B) {
+    const t = p.B[n].translation();
+    p.B[n].setTranslation({ x: t.x + x, y: t.y + y, z: t.z + z }, true);
+  }
+}
+export function toss(p, v) {
+  for (const n in p.B) {
+    p.B[n].setLinvel(v, true);
+    p.B[n].setAngvel({ x: rv() * 4, y: rv() * 4, z: rv() * 4 }, true);
+  }
+}
 function dollStep(p, dt) {
   p.t += dt;
   const h = p.r.h;
@@ -444,10 +533,19 @@ function dollStep(p, dt) {
     p.J[n].matrixWorld.compose(_v.set(t.x, t.y, t.z), _q.set(r.x, r.y, r.z, r.w), n === 'head' ? _w.setScalar(h * p.r.big) : _s);
   }
   for (const s of ['L', 'R']) p.J['an' + s].matrixWorld.multiplyMatrices(p.J['kn' + s].matrixWorld, _m.makeTranslation(0, -SH, 0));
+  // 묶인 동안에는 팔이 몸통 옆에 붙어 보인다. 물리 몸은 그대로 두고 그리는 행렬만 바꾼다
+  p.bind = damp(p.bind || 0, holder(p) ? 1 : 0, 12, dt);
+  if (p.bind > 0.01)
+    for (const n of ['shL', 'elL', 'shR', 'elR']) {
+      const [a, x, y, z] = REST[n];
+      _q.copy(p.B[n].rotation()).slerp(_q2.copy(p.B.chest.rotation()).multiply(ARM[n[0]]), p.bind);
+      p.J[n].matrixWorld.compose(_v.set(x, y, z).applyMatrix4(p.J[a].matrixWorld), _q, _s);
+    }
   const c = p.B.hips.translation(),
     v = p.B.hips.linvel();
   p.p.set(c.x, c.y, c.z);
   p.rest = Math.hypot(v.x, v.y, v.z) < 0.5 ? p.rest + dt : 0;
+  if (holder(p)) p.t = p.rest = 0; // 묶인 동안에는 일어나지 않는다
   if (!Number.isFinite(c.x) || c.y < -3) {
     dollOff(p);
     spawn(p);
@@ -459,6 +557,7 @@ function dollStep(p, dt) {
     p.yaw = Math.atan2(_v.x, _v.z);
     p.from = {};
     for (const n of JN) p.from[n] = p.J[n].matrixWorld.clone();
+    if (c.y > 3) p.from = null; // 옥상에 떨어졌으면 아래 길에서 일어난다. 자세를 섞으면 날아 내려오는 것처럼 보인다
     dollOff(p);
     p.st = p.r.foe && p.hp <= 0 ? 'out' : 'getup';
     p.t = 0;
@@ -569,6 +668,13 @@ function hold(p, run = 0) {
     T[4] = 0.16;
     T[5] = -0.1;
   }
+  if (p.umb) grasp(T);
+}
+// 펼친 우산은 가슴에 붙어 있다(peopleParts umbo). 손잡이(앞 0.22, 어깨 아래 0.185)에 손이 닿는 두 관절의 각도
+function grasp(T) {
+  T[6] = 0.24;
+  T[7] = 0.05;
+  T[8] = -2.1;
 }
 const lookAt = (p, h, T, w = 1) => {
   const dx = h.x - p.p.x,
@@ -589,11 +695,8 @@ function mood(p) {
 }
 function weatherArms(p, T) {
   if (p.parcel) return;
-  if (p.umb) {
-    T[6] = -0.75;
-    T[7] = 0.12;
-    T[8] = -1.35;
-  } else if (W.rain > 0.25) {
+  if (p.umb) grasp(T);
+  else if (W.rain > 0.25) {
     T[3] = -2.5;
     T[4] = -0.15;
     T[5] = -1.7;
@@ -952,7 +1055,7 @@ export function updatePeople(dt, heroes) {
           spawn(p);
         } else {
           draw(p, dt, dist);
-          if (onRoad(p)) walkers.list.push(p.p);
+          if (onRoad(p) && p.p.y < 3) walkers.list.push(p.p);
           continue;
         }
       }

@@ -3,98 +3,210 @@ import * as THREE from 'three';
 import { PI, S, UP, V } from './core.js';
 import { N, SIDE, blocks, cells, h01, parks, styleOf } from './city.js';
 import { scene } from './view.js';
-import { crown, leafMaterial, surf } from './surface.js';
+import { cbox, crown, finish, leafMaterial, surf } from './surface.js';
+import { line } from './letters.js';
 import { BlockPool, Slots } from './pool.js';
 import { box, rbox, cyl, orb, ringG, turn, join, paint } from './geo.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const IR = '#33353f',
   GL = '#27324a',
   CONC = '#a59c9a',
   ST = '#8f949d',
-  STONE = '#b3aa9e';
+  STONE = '#b3aa9e',
+  CREAM = '#d8cbb8',
+  BRASS = '#d9b65a',
+  // 색마다 [거칠기, 종류(1 금속), 구석 그늘]. 진열창은 셰이더가 색으로 알아보므로 그늘을 넣지 않는다
+  MATS = {
+    [GL]: [0.07, 0, 0], [IR]: [0.42], [CONC]: [0.88], [ST]: [0.36, 1], [STONE]: [0.8], [CREAM]: [0.7], [BRASS]: [0.25, 1], '#2c2a33': [0.4], '#3b3844': [0.38], '#8b8f98': [0.42, 1], '#5d606a': [0.45, 1], '#e8dcc2': [0.8], '#f1e9d8': [0.85],
+    '#d6d4d0': [0.45], '#3a3c44': [0.6], '#7a7680': [0.4, 1], '#55525c': [0.45, 1], '#8a6349': [0.8, 2], '#7a5540': [0.8, 2], '#b9b7b5': [0.5], '#1d2c55': [0.12], '#4a668c': [0.1], '#7d5c34': [0.35, 1], '#b98a3e': [0.28, 1], '#8a5a44': [0.75],
+  };
+// [z, y] 길을 x 방향으로 넓힌 접힌 판. 앞(+z)을 본다
+const fold = (c, pts, x0, x1) => {
+    const P = [];
+    for (let i = 1; i < pts.length; i++) {
+      const [[z0, y0], [z1, y1]] = [pts[i - 1], pts[i]];
+      P.push(x0, y0, z0, x1, y0, z0, x1, y1, z1, x0, y0, z0, x1, y1, z1, x0, y1, z1);
+    }
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.computeVertexNormals();
+    return paint(g, c);
+  },
+  flat = (c, w, h, x, y, z) => paint(new THREE.PlaneGeometry(w, h).translate(x, y, z), c),
+  // 뚜껑 없는 가는 봉
+  rod = (c, r, h, x, y, z, n = 4) => paint(new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(x, y, z), c),
+  hoop = (c, r, h, y, n = 8, z = 0) => paint(new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(0, y, z), c);
+// 간판 이름 열여덟 개를 그림 한 장에: 여섯 줄, 줄마다 빨강 초록 파랑 채널에 하나씩
+const NAMES = '하트커피 별빛서점 꽃피는날 달콤제과 한빛약국 바다횟집 온누리상회 새벽식당 골목국수 은하사진관 초록식물원 모퉁이책방 햇살세탁소 푸른이발소 오늘의빵 정든분식 고래안경 나무공방'.split(' ');
+const signTex = () => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 512, 512);
+  g.globalCompositeOperation = 'lighter';
+  NAMES.forEach((t, i) => {
+    const { w, polys } = line(t, 16),
+      k = Math.min(0.5, 440 / w);
+    g.fillStyle = ['#f00', '#0f0', '#00f'][i % 3];
+    g.beginPath();
+    for (const q of polys) q.forEach(([x, y], j) => g[j ? 'lineTo' : 'moveTo'](256 + (x - w / 2) * k, 512 - (((i / 3) | 0) + 0.5) * (512 / 6) + (y - 50) * k));
+    g.fill();
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 8;
+  return t;
+};
 const T = {
   shop: {
     n: 56,
     geo: () =>
       join(
-        box('#2c2a33', 4, 0.5, 0.2, 0, 0.25, 0.1),
-        box(GL, 3.6, 2.1, 0.06, 0, 1.55, 0.09),
-        [-1.92, 1.92].map((x) => rbox('#d8cbb8', 0.22, 3.5, 0.34, 0.03, x, 1.75, 0.13)),
-        box('#d8cbb8', 4, 0.16, 0.3, 0, 2.7, 0.13),
-        [-0.6, 0.6].map((x) => box(IR, 0.05, 2.1, 0.1, x, 1.55, 0.12)),
-        rbox(IR, 1.05, 2.3, 0.08, 0.02, 0, 1.2, 0.13),
-        box('#2f3a44', 0.82, 1.85, 0.04, 0, 1.32, 0.16),
-        cyl('#d9b65a', 0.02, 0.02, 0.5, 0.36, 1.2, 0.2, 6),
-        box('#ffdca0', 1.2, 0.12, 0.02, -1.25, 2.3, 0.13),
-        [-1.25, 1.25].flatMap((x) => [
-          box('#7d5c48', 0.9, 0.5, 0.25, x, 0.72, 0.02),
-          orb('#c96a52', 0.13, x - 0.2, 1.08, 0.06, 1, 1.2, 0.6, 8, 6),
-          box('#e8dcc2', 0.26, 0.4, 0.1, x + 0.2, 1.15, 0.06),
+        box(GL, 3.7, 2.2, 0.06, 0, 1.6, 0.06),
+        // 아래 벽: 굽도리와 도드라진 판, 창턱
+        [-1, 1].flatMap((s) => [
+          box('#2c2a33', 1.3, 0.5, 0.18, s * 1.2, 0.25, 0.09),
+          cbox('#3b3844', 1.0, 0.28, 0.03, 0.014, s * 1.2, 0.29, 0.19),
+          cbox(CREAM, 1.34, 0.055, 0.25, 0.012, s * 1.2, 0.525, 0.12),
+          // 기둥: 받침, 몸, 머리
+          cbox(CREAM, 0.27, 0.42, 0.37, 0.02, s * 1.92, 0.21, 0.14),
+          box(CREAM, 0.21, 2.9, 0.3, s * 1.92, 1.8, 0.13),
+          cbox(CREAM, 0.29, 0.13, 0.39, 0.02, s * 1.92, 3.36, 0.14),
+          // 창틀
+          box(IR, 0.055, 2.1, 0.1, s * 1.79, 1.6, 0.12),
+          box(IR, 0.055, 2.65, 0.12, s * 0.56, 1.33, 0.13),
+          box(IR, 1.2, 0.05, 0.09, s * 1.18, 0.58, 0.12),
+          // 유리문 두 짝의 틀과 손잡이
+          box(IR, 0.05, 2.1, 0.05, s * 0.5, 1.08, 0.115),
+          box(IR, 0.035, 2.1, 0.05, s * 0.026, 1.08, 0.115),
+          rod(BRASS, 0.013, 0.62, s * 0.075, 1.15, 0.185, 5),
+          box(BRASS, 0.02, 0.02, 0.06, s * 0.075, 1.4, 0.16),
+          box(BRASS, 0.02, 0.02, 0.06, s * 0.075, 0.9, 0.16),
         ]),
+        box(IR, 1.0, 0.24, 0.05, 0, 0.14, 0.115),
+        box(IR, 3.6, 0.05, 0.1, 0, 2.16, 0.12),
+        box(IR, 3.6, 0.05, 0.1, 0, 2.6, 0.12),
+        cbox(CREAM, 4.02, 0.16, 0.3, 0.02, 0, 2.72, 0.13),
+        cbox(CREAM, 4.02, 0.1, 0.42, 0.02, 0, 3.47, 0.16),
+        flat('#e8dcc2', 0.24, 0.16, 0.28, 1.62, 0.15),
+        flat('#b5463c', 0.18, 0.03, 0.28, 1.65, 0.152),
+        flat('#3a3c44', 0.14, 0.014, 0.28, 1.6, 0.152),
       ),
   },
   shutter: {
     n: 40,
-    geo: () => join(Array.from({ length: 13 }, (_, i) => box(i % 2 ? '#8b8f98' : '#777b85', 3.6, 0.19, 0.05, 0, 0.55 + i * 0.185, 0.2)), box('#5d606a', 3.6, 0.08, 0.09, 0, 0.42, 0.2)),
+    // 창턱과 문손잡이 앞으로 바닥까지 내려오는 셔터. 살마다 얕은 홈이 있다
+    geo: () => join(fold('#8b8f98', Array.from({ length: 26 }, (_, i) => [[0.262, i], [0.275, i + 0.12], [0.275, i + 0.88], [0.262, i + 1]]).flat().map(([z, n]) => [z, 0.06 + n * 0.0995]), -1.81, 1.81), box('#5d606a', 3.62, 0.07, 0.04, 0, 0.035, 0.262), box(IR, 0.3, 0.025, 0.03, 0, 0.2, 0.285)),
   },
   awning: {
     n: 56,
     tint: true,
-    geo: () =>
-      join(
-        paint(
-          new THREE.CylinderGeometry(1.25, 1.25, 3.7, 10, 1, true, 0, PI / 2.6)
-            .rotateZ(PI / 2)
-            .rotateX(-0.35)
-            .translate(0, 1.72, 0.12),
-          '#fff',
-        ),
-        Array.from({ length: 9 }, (_, i) => box(i % 2 ? '#fff' : '#cfc7bd', 0.4, 0.2, 0.02, -1.65 + i * 0.412, 2.32, 1.18)),
-      ),
+    geo: () => {
+      const arc = Array.from({ length: 6 }, (_, i) => [0.12 + Math.sin((i / 5) * 1.06) * 1.25, 1.72 + Math.cos((i / 5) * 1.06) * 1.25]).reverse(), // 앞 끝 → 벽
+        [ez, ey] = arc[0],
+        w = 3.7 / 8,
+        back = (g) => {
+          const q = g.clone(),
+            p = q.attributes.position.array;
+          for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k], p[i + 3 + k]];
+          q.computeVertexNormals();
+          return q;
+        },
+        side = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(arc.slice(1).flatMap((p, i) => [1.85, ey, 0.12, 1.85, p[1], p[0], 1.85, arc[i][1], arc[i][0]]), 3));
+      side.computeVertexNormals();
+      const cap = paint(side, '#ffffff');
+      return join(
+        Array.from({ length: 8 }, (_, i) => {
+          const c = i % 2 ? '#f1e9d8' : '#ffffff',
+            x = -1.85 + i * w,
+            // 앞 드리개: 아래가 둥글게 마감된 조각
+            v = paint(new THREE.ShapeGeometry(new THREE.Shape([[0, 0], [0, -0.17], [w * 0.2, -0.225], [w * 0.5, -0.245], [w * 0.8, -0.225], [w, -0.17], [w, 0]].map((p) => new THREE.Vector2(...p)))).translate(x, ey, ez), c);
+          return [fold(c, arc, x, x + w), v, back(v)];
+        }),
+        back(fold('#ffffff', arc.map(([z, y]) => [z - 0.012, y - 0.02]), -1.85, 1.85)),
+        cap,
+        back(cap),
+        cap.clone().translate(-3.7, 0, 0),
+        back(cap).translate(-3.7, 0, 0),
+        // 받치는 팔
+        [-1, 1].map((s) => box(IR, 0.03, 0.03, 1.2, 0, 0, 0).rotateX(-0.32).translate(s * 1.8, 2.5, 0.66)),
+        box(IR, 3.7, 0.03, 0.03, 0, ey, ez - 0.02),
+      ).translate(0, -0.14, 0); // 간판 글자를 가리지 않게
+    },
   },
   sign: {
     n: 56,
     tint: true,
-    geo: () =>
-      join(
-        rbox('#fff', 3.3, 0.55, 0.12, 0.04, 0, 3.12, 0.24),
-        Array.from({ length: 7 }, (_, i) => box('#f8f2e4', [0.2, 0.3, 0.16, 0.26, 0.3, 0.18, 0.24][i], 0.24, 0.03, -1.15 + i * 0.38, 3.12, 0.31)),
-      ),
+    mat: () => surf(new THREE.MeshStandardMaterial({ vertexColors: true, map: signTex() }), 'sign'),
+    geo: () => {
+      const g = finish(
+          join(
+            cbox('#ffffff', 3.3, 0.55, 0.12, 0.02, 0, 3.12, 0.26),
+            [-1, 1].map((s) => box(BRASS, 3.2, 0.014, 0.012, 0, 3.12 + s * 0.235, 0.322)),
+            // 간판을 비추는 굽은 등
+            [-1.05, 0, 1.05].flatMap((x) => [
+              fold(IR, [[0.76, 3.62], [0.7, 3.7], [0.52, 3.72], [0.3, 3.56]], x - 0.012, x + 0.012),
+              paint(new THREE.ConeGeometry(0.085, 0.13, 7, 1, true).rotateX(0.5).translate(x, 3.6, 0.72), IR),
+            ]),
+          ),
+          MATS,
+          { floor: false, ao: 0.4 },
+        ),
+        n = g.attributes.position.count,
+        q = new THREE.PlaneGeometry(3.24, 0.54).translate(0, 3.12, 0.3215).toNonIndexed();
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+      q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: 6 }, () => [1, 1, 1, 0.5]).flat(), 4));
+      return mergeGeometries([g, q]);
+    },
   },
-  band: { n: 40, tint: true, geo: () => box('#fff', 1, 1, 1) },
+  // 건물을 두르는 띠: 세 겹으로 턱이 진다
+  band: { n: 40, tint: true, geo: () => join(box('#ffffff', 0.978, 0.4, 0.978, 0, -0.3, 0), box('#ffffff', 0.99, 0.3, 0.99, 0, 0.05, 0), box('#ffffff', 1, 0.32, 1, 0, 0.34, 0)) },
   balcony: {
     n: 40,
     geo: () =>
       join(
-        rbox(CONC, 3, 0.16, 1.15, 0.03, 0, 0, 0.57),
-        Array.from({ length: 15 }, (_, i) => cyl(IR, 0.014, 0.014, 0.95, -1.4 + i * 0.2, 0.54, 1.08, 5)),
-        [-1, 1].flatMap((s) => [0.3, 0.6, 0.85].map((z) => cyl(IR, 0.014, 0.014, 0.95, s * 1.42, 0.54, z, 5))),
-        box(IR, 2.9, 0.05, 0.06, 0, 1.03, 1.08),
-        [-1.42, 1.42].map((x) => box(IR, 0.05, 0.05, 1.1, x, 1.03, 0.55)),
-        rbox('#8a5a44', 0.5, 0.22, 0.22, 0.03, -0.9, 0.2, 0.85),
-        [0, 1, 2].map((i) => orb('#5f8f57', 0.13, -1.08 + i * 0.18, 0.42, 0.85, 1, 1, 1, 7, 5)),
+        cbox(CONC, 3, 0.14, 1.15, 0.02, 0, 0, 0.57),
+        cbox(CONC, 2.86, 0.08, 1.0, 0.02, 0, -0.1, 0.5),
+        [-1, 1].map((s) => cbox(CONC, 0.16, 0.26, 0.5, 0.04, s * 1.1, -0.22, 0.25)),
+        Array.from({ length: 17 }, (_, i) => rod(IR, 0.011, 0.9, -1.4 + i * 0.175, 0.54, 1.08, 3)),
+        [-1, 1].flatMap((s) => [
+          [0.2, 0.42, 0.64, 0.86].map((z) => rod(IR, 0.011, 0.9, s * 1.42, 0.54, z, 3)),
+          box(IR, 0.05, 1.02, 0.05, s * 1.42, 0.55, 1.08),
+          box(IR, 0.055, 0.04, 1.08, s * 1.42, 1.02, 0.55),
+          box(IR, 0.03, 0.025, 1.08, s * 1.42, 0.16, 0.55),
+        ]),
+        cbox(IR, 2.9, 0.045, 0.07, 0.012, 0, 1.03, 1.08),
+        box(IR, 2.84, 0.025, 0.03, 0, 0.16, 1.08),
+        // 난간에 건 화분
+        box('#8a5a44', 0.7, 0.18, 0.18, -0.85, 0.82, 1.2),
+        Array.from({ length: 7 }, (_, i) => orb(['#5f8f57', '#47733f', '#c96a72'][i % 3], i % 3 === 2 ? 0.05 : 0.11, -1.14 + i * 0.097, 0.95 + (i % 2) * 0.04, 1.2 + (i % 3) * 0.03, 1, 0.9, 1, 5, 3)),
+        // 작은 원탁
+        cyl('#d6d4d0', 0.26, 0.26, 0.025, 0.85, 0.7, 0.52, 14),
+        rod('#d6d4d0', 0.018, 0.62, 0.85, 0.38, 0.52, 5),
+        cyl('#d6d4d0', 0.15, 0.03, 0.03, 0.85, 0.085, 0.52, 10),
       ),
   },
   ac: {
     n: 44,
     geo: () =>
       join(
-        rbox('#d6d4d0', 0.82, 0.56, 0.34, 0.03, 0, 0, 0.22),
-        cyl('#4a4c55', 0.21, 0.21, 0.02, 0, 0, 0, 16)
-          .rotateX(PI / 2)
-          .translate(0.14, 0, 0.395),
-        [0.07, 0.13, 0.19].map((r) => paint(new THREE.TorusGeometry(r, 0.006, 4, 16).translate(0.14, 0, 0.41), '#c9c7c4')),
-        [-0.3, 0.3].map((x) => box(IR, 0.04, 0.04, 0.4, x, -0.3, 0.2)),
-        cyl('#8a8682', 0.015, 0.015, 0.5, 0.36, -0.4, 0.1, 5),
+        cbox('#d6d4d0', 0.82, 0.56, 0.32, 0.02, 0, 0, 0.23),
+        paint(new THREE.CircleGeometry(0.225, 14).translate(-0.13, 0, 0.392), '#3a3c44'),
+        // 날개와 앞 그릴
+        [0, 1, 2].map((i) => paint(new THREE.CircleGeometry(0.2, 3, (i * PI * 2) / 3, 1.2).translate(-0.13, 0, 0.394), '#8f949d')),
+        [0.075, 0.15, 0.225].map((r) => paint(new THREE.RingGeometry(r - 0.006, r + 0.006, 12, 1).translate(-0.13, 0, 0.402), '#d6d4d0')),
+        [0, 1].map((i) => flat('#d6d4d0', 0.45, 0.012, 0, 0, 0).rotateZ((i * PI) / 2 + 0.4).translate(-0.13, 0, 0.401)),
+        Array.from({ length: 7 }, (_, i) => flat('#3a3c44', 0.18, 0.018, 0.27, -0.17 + i * 0.055, 0.392)),
+        flat('#5d606a', 0.1, 0.03, 0.27, 0.215, 0.392),
+        [-0.3, 0.3].flatMap((x) => [box(IR, 0.035, 0.035, 0.42, x, -0.3, 0.21), box(IR, 0.03, 0.03, 0.42, 0, 0, 0).rotateX(-0.62).translate(x, -0.42, 0.17)]),
+        rod('#f1e9d8', 0.02, 0.55, 0.36, -0.5, 0.06, 5),
+        rod('#7a7680', 0.012, 0.4, 0.31, -0.42, 0.06, 4),
       ),
   },
   pipe: {
     n: 10,
-    geo: () =>
-      join(
-        cyl('#7a7680', 0.06, 0.06, 1, 0, 0.5, 0.1, 8),
-        [0, 0.5, 1].map((y) => ringG('#55525c', 0.068, 0.012, 0, y, 0.1)),
-      ),
+    // 세로로 늘려 쓰므로 이음 고리는 아주 얇게 만든다
+    geo: () => join(hoop('#7a7680', 0.06, 1, 0.5, 8, 0.1), [0.02, 0.26, 0.5, 0.74, 0.98].map((y) => [hoop('#55525c', 0.074, 0.005, y, 8, 0.1), box('#55525c', 0.16, 0.002, 0.03, 0, y, 0.03)])),
   },
   tank: {
     n: 4,
@@ -109,7 +221,9 @@ const T = {
             .rotateY((i * PI) / 2),
         ),
         Array.from({ length: 22 }, (_, i) => box(i % 2 ? '#8a6349' : '#7a5540', 0.35, 1.9, 0.08, 0, 2.65, 1.2).rotateY((i / 22) * PI * 2)),
-        [1.85, 2.6, 3.35].map((y) => ringG('#4a4048', 1.25, 0.025, 0, y, 0)),
+        [1.85, 2.25, 2.7, 3.2, 3.5].map((y) => hoop('#4a4048', 1.262, 0.05, y, 22)),
+        Array.from({ length: 8 }, (_, i) => box(IR, 0.4, 0.025, 0.025, 1.36, 1.75 + i * 0.26, 0)),
+        [-0.2, 0.2].map((z) => box(IR, 0.03, 2.2, 0.03, 1.4, 2.65, z)),
         turn(
           '#5a4a4a',
           [
@@ -129,7 +243,7 @@ const T = {
     solid: [1.05, 1.35],
     geo: () =>
       join(
-        rbox('#b9b7b5', 2, 1.2, 1.6, 0.05, 0, 0.72, 0),
+        cbox('#b9b7b5', 2, 1.2, 1.6, 0.03, 0, 0.72, 0),
         box(IR, 2.05, 0.1, 1.65, 0, 0.06, 0),
         [-0.48, 0.48].flatMap((x) => [
           cyl('#3b3d46', 0.4, 0.4, 0.08, x, 1.35, 0, 20),
@@ -140,7 +254,7 @@ const T = {
           ),
         ]),
         Array.from({ length: 7 }, (_, i) => box('#8d8b8a', 1.7, 0.05, 0.03, 0, 0.32 + i * 0.12, 0.81)),
-        rbox('#a5a3a2', 0.5, 0.5, 1.5, 0.03, 1.2, 0.5, 0),
+        cbox('#a5a3a2', 0.5, 0.5, 1.5, 0.03, 1.2, 0.5, 0),
       ),
   },
   vent: {
@@ -217,7 +331,7 @@ const T = {
     solid: [1.3, 0.9],
     geo: () =>
       join(
-        rbox(CONC, 2.5, 0.4, 1.8, 0.03, 0, 0.2, 0),
+        cbox(CONC, 2.5, 0.4, 1.8, 0.03, 0, 0.2, 0),
         paint(
           new THREE.CylinderGeometry(0, 1.55, 0.5, 4, 1)
             .rotateY(PI / 4)
@@ -323,7 +437,8 @@ export function initDetail() {
   const mat = surf(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }), 'shop');
   for (const k in T) {
     const t = T[k],
-      m = new THREE.InstancedMesh(t.geo(), k === 'sign' ? (signM = new THREE.MeshBasicMaterial({ vertexColors: true })) : (t.mat?.() ?? mat), t.n * 25);
+      g = t.geo(),
+      m = new THREE.InstancedMesh(t.mat ? g : finish(g, MATS, { floor: false, ao: k === 'garden' ? 0 : 0.8, cell: k === 'shop' ? 0.09 : 0 }), t.mat?.() ?? mat, t.n * 25);
     m.receiveShadow = true;
     m.castShadow = /awning|balcony|tank|hvac|garden|hedge/.test(k);
     if (t.tint) m.setColorAt(0, _c.set('#fff'));
@@ -348,10 +463,8 @@ export function initDetail() {
     (b) => b.items.forEach(([t, n]) => t.slots.give(n)),
   );
 }
-let signM;
-// 밤에는 간판이 빛나고, 늦은 밤에는 상가 셔터가 내려온다
+// 늦은 밤에는 상가 셔터가 내려온다. 간판 불은 셰이더가 해를 보고 켠다
 export function detailNight(k, h) {
-  signM.color.setScalar(0.75 + k * 1.5);
   T.shutter.slots.mesh.visible = h >= 22 || h < 7;
 }
 export const updateDetail = () => pool.update(S.p.x, S.p.z, 1);

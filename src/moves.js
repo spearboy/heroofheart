@@ -2,7 +2,7 @@ import { $, DT, G, HH, R, S, UP, V, cam, clamp, cos, damp, keys, sin } from './c
 import { burst, dust, ring } from './fx.js';
 import { noise, tone } from './audio.js';
 import { EDGE, SEA, near } from './city.js';
-import { drown } from './combat.js';
+import { drown, full } from './combat.js';
 G.drown = () => drown();
 import { cast, rayBox } from './rays.js';
 import { msg } from './hud.js';
@@ -64,7 +64,7 @@ export function wallKick() {
 }
 // 스윙 중 공중 점프: 앞쪽 벽에 줄을 걸어 몸을 앞으로 쏜다
 export function zipLine() {
-  if (S.ground || S.zipCd > 0 || S.energy < 12) return false;
+  if (S.ground || S.zipCd > 0 || S.energy < 12 || S.hold) return false; // 오른손이 사람을 잡고 있으면 쏠 손이 없다
   const h = findAnchor();
   if (!h) return false;
   const sp = Math.min(50, Math.max(30, S.v.length() + 12)),
@@ -172,15 +172,15 @@ export function grab(btn = 0) {
   if (S.down > 0 || S.gasp > 0 || S.sink > 0 || S.tug || S.bound) return;
   if (!S.swing || S.mode !== 'play' || S.rope2.on) return;
   if (!S.rope.on) {
-    const h = findAnchor();
-    if (h) attach(S.rope, h, null, btn);
+    const h = (S.hold && findAnchor(9)) || findAnchor();
+    if (h) attach(S.rope, h, S.hold && 'L', btn); // 사람을 잡고 있으면 왼손으로만 건다
     else {
       msg('줄을 걸 만한 높은 곳이 없어요');
       tone(180, 120, 0.15, 'square', 0.04);
     }
     return;
   }
-  if (S.rope.btn === btn) return;
+  if (S.rope.btn === btn || S.hold) return;
   const H = S.rope.hand === 'L' ? 'R' : 'L',
     h = findAnchor(H === 'L' ? 9 : -9);
   if (h) {
@@ -311,7 +311,7 @@ export const SKILLS = [
   },
 ];
 export function skill() {
-  if (S.mode !== 'play' || S.cd > 0) return;
+  if (S.mode !== 'play' || S.cd > 0 || full()) return;
   const from = S.p.clone();
   S.trick = S.queue = null;
   if (SKILLS[G.me.ci]() === false) return;
@@ -523,9 +523,10 @@ export function step(dt) {
   } else if (S.dash > 0);
   else if (S.ground && !r.on) {
     const sp = S.land > 0.25 ? 4 : S.swing ? top : keys.ShiftLeft || keys.ShiftRight ? top * (S.fight ? 0.85 : 0.7) : (S.fight ? 6.4 : 2.6) * (1 - weak * 0.3),
+      load = !S.hold ? 1 : S.hold.spin ? 0.4 : S.hold.p.r.type === 2 ? 0.55 : 0.8, // 사람을 끄는 만큼 느려진다
       k = S.slide ? 1.7 : W.lengthSq() ? 7 : 10;
-    v.x = damp(v.x, W.x * sp, k, dt);
-    v.z = damp(v.z, W.z * sp, k, dt);
+    v.x = damp(v.x, W.x * sp * load, k, dt);
+    v.z = damp(v.z, W.z * sp * load, k, dt);
   } else v.addScaledVector(W, (r.on ? 13 : S.glide ? 17 : 11) * dt);
   if (S.wall) wallRun(dt, W);
   else v.y -= (24 - (r.on ? ch.lift : 0)) * dt * (S.zip > 0 ? 0.35 : 1);

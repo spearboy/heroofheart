@@ -264,3 +264,38 @@ def flip_x(p, name=None):
     S = np.array([-1, 1, 1.]); sw = lambda b: b[:-1] + {'L': 'R', 'R': 'L'}.get(b[-1], b[-1]) if b[-1] in 'LR' and b not in ('L', 'R') else b
     W = {sw(k): w for k, w in p.W.items()} if isinstance(p.W, dict) else p.W
     q = Part(name or p.name + '_R', p.V * S, p.F[:, ::-1], p.uv, p.mat, W, p.mod, p.dens, p.name, {k: a.copy() for k, a in p.A.items()}, p.N * S, p.two); return q
+
+# ───────────────────────── 마감 도구 (나중에 더한 것. 위 함수들의 동작은 그대로다) ─────────────────────────
+def pick(p, F):
+    """면 F 만 남기고 안 쓰는 점을 치운 사본"""
+    u, inv = np.unique(F, return_inverse=True); q = Part(p.name, p.V[u], inv.reshape(-1, 3), p.uv[u], p.mat, p.W[u] if isinstance(p.W, np.ndarray) else p.W, p.mod, p.dens, p.mirror, {k: a[u] for k, a in p.A.items()}, p.N[u], p.two)
+    if getattr(p, 'split', False): q.split = True
+    if hasattr(p, 'src'): q.src = p.src[u]
+    return q
+def tuck(p, by, reach=.03, keep=None):
+    """덮개(by: 같은 뼈를 따라 움직이는 것만) 바로 밑에 숨어 안 보이는 면을 뺀다. 세 점이 모두 가린 면만 뺀다"""
+    t = [bvh(q.V, q.F) for q in by]; hit = np.array([any(k.ray_cast(Vector(v + n * .0005), Vector(n), reach)[0] is not None for k in t) for v, n in zip(p.V, p.N)])
+    if keep is not None: hit &= ~keep(p.V)
+    return pick(p, p.F[~hit[p.F].all(1)])
+def padding(p, depth=.009, step=3, mat='leather', dens=.35):
+    """panel 로 만든 판의 안쪽 면. 게임은 뒷면을 그리지 않아 몸에서 뜬 판은 밑에서 보면 비어 보인다"""
+    u = p.A['u']; n1 = int(np.where(np.diff(u) < 0)[0][0]) + 1; n0 = len(u) // n1; ix = lambda n: np.unique(np.r_[0, np.arange(2, n - 2, step), n - 3, n - 1]); r, c = ix(n0), ix(n1); k = (r[:, None] * n1 + c[None]); rim = np.zeros(k.shape, bool); rim[[0, -1]] = rim[:, [0, -1]] = True
+    V = np.where(rim[..., None], p.V[k], p.V[k] - p.N[k] * depth); F = grid(len(r), len(c)); f = p.F[len(p.F) // 2]; g0 = np.cross(p.V[f[1]] - p.V[f[0]], p.V[f[2]] - p.V[f[0]]) @ p.N[f[0]]; X = V.reshape(-1, 3); m = len(F) // 4; g1 = np.cross(X[F[m, 1]] - X[F[m, 0]], X[F[m, 2]] - X[F[m, 0]]) @ p.N[k].reshape(-1, 3)[F[m, 0]]
+    if g0 * g1 > 0: F = F[:, ::-1]
+    N = normals(X, F); A = {a: z[k.ravel()] for a, z in p.A.items()}; A['d'] = np.full(k.size, .05); return Part('pad_' + p.name, X, F, p.uv[k.ravel()], mat, p.W[k.ravel()] if isinstance(p.W, np.ndarray) else p.W, p.mod, dens, None, A, N)
+def strapbuckle(name, c, t, n, w, W, mod, mat='bronze', th=.0028, strap='strap', mirror=None):
+    """끈 위의 버클: 네모 테, 혀, 끈을 눌러 주는 고리. c 끈 윗면의 점, t 끈 방향, n 바깥, w 끈 너비"""
+    t = unit(np.asarray(t, float)); n = unit(np.asarray(n, float) - np.dot(n, t) * t); s = np.cross(t, n); a, b, e = w * .62, w * .72, w * .16; q = [(-a, -b + e), (-a + e, -b), (a - e, -b), (a, -b + e), (a, b - e), (a - e, b), (-a + e, b), (-a, b - e)]
+    P = [sweep(name, np.array([c + t * x + s * y for x, y in q]), [(-th * .55, 0), (th * .55, 0), (th * .40, th), (-th * .40, th)], mat, W, mod, up=np.repeat(n[None], 8, 0), closed=True, dens=.9),
+         sweep(name + 't', np.array([c - t * a + n * th * .6, c + n * th * 1.5, c + t * a * 1.12 + n * th * .9]), [(-th * .45, 0), (th * .45, 0), (0, th * .8)], mat, W, mod, up=np.repeat(n[None], 3, 0), dens=.8),
+         sweep(name + 'k', np.array([c + t * w * 1.25 + s * y + n * z for y, z in ((-w * .54, -th), (-w * .54, th * .5), (w * .54, th * .5), (w * .54, -th))]), [(-w * .17, 0), (w * .17, 0), (w * .17, th * .5), (-w * .17, th * .5)], strap, W, mod, up=np.array([-s, n - s * .7, n + s * .7, s]), dens=.7)]
+    if mirror:
+        for x, m in zip(P, ('', 't', 'k')): x.mirror = mirror + m
+    return P
+def bootmap(vamp):
+    """발등 곡면 지도 (Tube, 0=뒤꿈치 1=앞코 위치 함수). a 0=위"""
+    X = vamp.V; lo = X[X[:, 1] < X[:, 1].min() + .05][:, [0, 2]]; c = lo.mean(0); e, ev = np.linalg.eigh((lo - c).T @ (lo - c)); d = ev[:, 1] * np.sign(ev[1, 1]); d = np.array([d[0], 0, d[1]]); r = (X - [c[0], 0, c[1]]) @ d
+    return Tube(bvh(X, vamp.F), np.stack([np.cross(d, [0, 1, 0]), d, [0, 1., 0]], 1), np.array([c[0], X[:, 1].min() + .012, c[1]]), r.min(), r.max(), .16, 60, 72, smooth=(1.5, 1.5)), lambda t: lerp(r.min(), r.max(), t)
+def fingermap(b, i, k):
+    """손가락 마디의 곡면 지도와 길이. a π/2=손등 쪽"""
+    q, z = b.B[f'f{i}{k}L'], b.B[f'f{i}{chr(ord(k) + 1)}L']; L = float(np.linalg.norm(z.p - q.p)); return Tube(b.sub(f'f{i}', 'wrL', thr=.4), q.R, q.p, -L, 0, .022, 10, 32, smooth=(2, 1)), L

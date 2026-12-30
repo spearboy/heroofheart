@@ -10,6 +10,7 @@ import { SUN, aimSun, camera, draw, watchSpeed, rim, scene, sky } from './view.j
 import { layTrees, streamCity, watchZone } from './city.js';
 import { physStep, syncGhosts } from './physics.js';
 import { updateWorld } from './world.js';
+import { trackHold } from './combat.js';
 import { updateTime } from './time.js';
 import { cullSlots } from './pool.js';
 import { fpEye, fpLook } from './poseFight.js';
@@ -55,6 +56,7 @@ export function frame(dt) {
     acc -= DT;
     if ((tick ^= 1)) physStep();
   } // 주인공 120Hz, 세계 60Hz
+  trackHold();
   root.position.lerpVectors(S.prev, S.p, acc / DT);
   // 카메라는 발 접지 보정 전 위치를 쓴다. 땅에서는 턱만 부드럽게 넘고, 공중에서는 몸과 똑같이 움직인다.
   // 공중에서도 늦게 따라가게 하면 빠르게 떨어질 때 뒤처졌다 따라붙기를 되풀이해 화면이 끊겨 보인다
@@ -70,7 +72,7 @@ export function frame(dt) {
   if (cam.fp && S.mode === 'play') want = cam.yaw;
   else if (S.ground && S.wish.lengthSq()) want = Math.atan2(S.wish.x, S.wish.z);
   else if (hs > 2) want = Math.atan2(S.v.x, S.v.z);
-  const act = !S.hook.zip && (S.atk || S.cast || S.tug || S.hookT > 0); // 공격 중에는 상대를 본다
+  const act = !S.hook.zip && (S.atk || S.cast || S.tug || S.hookT > 0 || S.hold?.spin); // 공격 중에는 상대를 본다
   if (act && !cam.fp) want = S.face ?? want;
   if (S.down > 0 || S.sink > 0 || (S.gasp > 0.5 && !cam.fp)) want = S.yaw;
   const dy = wrap(want - S.yaw) * (1 - Math.exp(-(act ? 20 : S.ground ? 11 : 5) * dt));

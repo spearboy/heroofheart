@@ -74,7 +74,11 @@ diffuseColor.rgb=mix(mix(vA.rgb,vB.rgb,tA.g),vC.rgb,tA.b)*(tA.r*1.6)*mix(.4,1.,v
   f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(mR.x*tB.b*2.,.05,1.);');
   f = swap(f, '#include <metalnessmap_fragment>', 'float metalnessFactor=mR.y;');
   f = swap(f, '#include <normal_fragment_maps>', 'vec3 mapN=vec3((tB.xy*2.-1.)*normalScale,1.);normal=normalize(tbn*mapN);');
-  return swap(f, '#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*mR.z*1.4;\n#include <emissivemap_fragment>');
+  return swap(f, '#include <emissivemap_fragment>', `{vec2 q=abs((vMapUv-vec2(.638,.861))/vec2(.0098,.0089)),r=(vMapUv-vec2(.638,.861))/vec2(.0098,.0089); // 고글 유리: 테두리와 치켜뜬 두 눈금만 타오르고 나머지는 그을린 유리
+float eye=smoothstep(.26,.1,abs(r.y-(q.x-.5)*.55))*smoothstep(.12,.2,q.x)*smoothstep(.86,.74,q.x),rim=smoothstep(.8,.95,max(q.x,q.y)),scan=.8+.2*sin(r.y*40.);
+vec3 hot=diffuseColor.rgb*(.11*scan+rim*.55)+mix(diffuseColor.rgb,vec3(1.,.62,.3),.45)*eye*3.4;
+totalEmissiveRadiance+=hot*mR.z;roughnessFactor=mix(roughnessFactor,.12,mR.z);diffuseColor.rgb*=1.-.85*mR.z;}
+#include <emissivemap_fragment>`);
 };
 
 /* ───── 준비 ───── */

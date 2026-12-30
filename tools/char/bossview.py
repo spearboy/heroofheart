@@ -1,6 +1,7 @@
 """빌런을 게임 몸짓 그대로 그린다: bossview.py boss_volga[_fast] <그림.jpg> 몸짓@각도[@뼈][@거리] … [--cols 4] [--size 420x560] [--zoom 1.2]
 몸짓 이름은 test/boss_dump.mjs 가 만든 test/out/boss_pose<번호>.json 의 이름(stand walk smash0 smash1 …). bind 는 묶음 자세.
 뼈를 적으면 그 뼈를 가까이(기본 1.3m), far 를 적으면 먼 모델을 그린다. 예: stand@25 stand@180 stand@15@head smash0@50 stand@25@far
+up 은 발밑의 플레이어 눈높이에서 올려다본 모습, leg 는 다리 근접(거리 기본 1.5m). 예: stand@25@up stand@160@leg
 --zoom 은 뿔이나 긴 무기가 잘릴 때 그만큼 멀리서 본다(발 위치는 그대로)"""
 import json, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); sys.path.insert(0, HERE)
@@ -43,7 +44,8 @@ if __name__ == '__main__':
         q = v.split('@'); k = q[0]; ang = math.radians(float(q[1]) if len(q) > 1 else 25); bone = q[2] if len(q) > 2 else ''; dist = float(q[3]) if len(q) > 3 else 1.3; pose(order, None if k == 'bind' else D[k]); g.location.y = fl if k == 'bind' else 0; bpy.context.view_layer.update()
         for o in bpy.data.objects:
             if o.type == 'MESH' and o is not g: o.hide_render = o.name.endswith('_far') != (bone == 'far')
-        if bone and bone != 'far': at = tuple(arm.pose.bones[bone].matrix @ Matrix.Translation((0, .05, 0)).to_translation()); eye = tuple(np.array(at) + np.array((math.sin(ang), .12, math.cos(ang))) * dist); fov = 26
+        if bone in ('up', 'leg'): r = float(q[3]) if len(q) > 3 else 1.5; at = (0, *((.98, 0) if bone == 'up' else (.44, 0))); eye = (r * math.sin(ang), .42, r * math.cos(ang)); fov = 62 if bone == 'up' else 38
+        elif bone and bone != 'far': at = tuple(arm.pose.bones[bone].matrix @ Matrix.Translation((0, .05, 0)).to_translation()); eye = tuple(np.array(at) + np.array((math.sin(ang), .12, math.cos(ang))) * dist); fov = 26
         else: y = 1.25 * zm - .33 + g.location.y; at = (0, y, 0); eye = (6 * zm * math.sin(ang), y + .03, 6 * zm * math.cos(ang)); fov = 23.5
         t = f'{out}.{i}.jpg'; kit.shoot(t, [(eye, at, fov)], size, 20); ims.append(Image.open(t).convert('RGB')); os.remove(t)
     W = Image.new('RGB', (size[0] * min(cols, len(ims)), size[1] * -(-len(ims) // cols))); [W.paste(m, (size[0] * (i % cols), size[1] * (i // cols))) for i, m in enumerate(ims)]; W.save(out, quality=88)

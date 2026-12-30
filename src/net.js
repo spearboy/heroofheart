@@ -6,10 +6,10 @@ import { msg } from './hud.js';
 import { CHARS, makeRig } from './rig.js';
 import { modelOf } from './models.js';
 import { TRICKS, newTrick } from './moves.js';
-import { COMBO, SK, hitFx, hurt, shoot } from './combat.js';
+import { COMBO, SK, hitFx, hurl, hurt, loose, seize, shoot, windup } from './combat.js';
 import { EV, KIND, accept, boom, law, levelUp, note, resetEvents, tugBy } from './events.js';
-import { foes, harm } from './foes.js';
-import { dollOff, knock } from './people.js';
+import { alive, foes, harm } from './foes.js';
+import { COUNT, carry, crowd, dollOff, holder, knock } from './people.js';
 import { callCar, evCar, freeCar } from './cars.js';
 import { BASES, ZONES } from './city.js';
 import { T, WX } from './time.js';
@@ -25,7 +25,7 @@ const _a = new THREE.Vector3();
 
 // ponytail: 레벨과 위치는 서로 믿는다. 경쟁 순위가 필요해지면 서버 판정으로 교체
 export const MAXP = 5,
-  PRE = 'heartofhero-v6-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
+  PRE = 'heartofhero-v7-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
   net = { peer: null, up: null, host: false, id: 0, code: '', live: false, conns: new Map(), players: new Map(), fast: new Map(), fastUp: null, now: 0, ping: 0, again: null }; // now: 이 화면의 시계(초), fast: 순서를 기다리지 않는 두 번째 통로
 export const stat = (t) => ($('nstat').textContent = t),
   myName = () => ($('nick').value.trim() || '플레이어').slice(0, 10);
@@ -67,6 +67,8 @@ const extra = () => {
   if (S.wall) o.w = [Math.round(S.wall.n.x), Math.round(S.wall.n.z), S.wall.dir < 0 ? -1 : 1];
   if (S.hook.on) o.hk = [...r2(S.hook.a), +(S.hook.hand === 'L')];
   if (S.tug) o.tg = 1;
+  if (S.hold) o.hd = [S.hold.p.i, f2(S.hold.spin)]; // 사슬로 잡은 사람의 번호와 돌리기
+  else if (S.tossT > 0) o.th = S.tossed; // 던진 자리와 속도. 하나를 놓쳐도 되게 0.5초 동안 되풀이해 보낸다
   if (S.atk) o.at = [S.atk.n, f2(S.atk.t), f2(S.atk.dur), f2(S.face || 0)];
   if (S.cast) o.ca = [S.cast.i, f2(S.cast.t), f2(S.cast.dur), f2(S.face || 0)];
   return o;
@@ -170,6 +172,8 @@ export const newState = () => ({
   atkN: 0,
   cast: null,
   castN: 0,
+  hold: null,
+  tossT: 0,
   tug: 0,
   air: 0,
   jc: 0,
@@ -187,6 +191,7 @@ export function drop(id, quiet) {
   net.fast.get(id)?.close?.();
   net.fast.delete(id);
   if (!q) return;
+  loose(q.R.S);
   q.R.dispose();
   scene.remove(q.tag);
   q.tag.material.map.dispose();
@@ -244,6 +249,7 @@ export function gotState(id, m) {
   s.over = m.ov ? 1 : 0;
   s.skN = num(m.sn, 1e9) ? m.sn : 0;
   gotMoves(s, m);
+  gotHold(s, m, m.c);
   const sync = (r, a, hand) => {
       const on = vec(a);
       if (on) {
@@ -283,7 +289,7 @@ function gotMoves(s, m) {
   if (Array.isArray(a) && a.length === 4 && vec(a.slice(0, 3))) {
     if (!h.on) h.t = 0;
     h.on = true;
-    h.a.set(a[0], a[1], a[2]);
+    if (!s.hold) h.a.set(a[0], a[1], a[2]); // 잡고 있으면 이 화면의 잡힌 사람을 따라간다
     h.hand = a[3] ? 'L' : 'R';
     h.L = h.min = 1;
   } else h.on = false;
@@ -301,6 +307,37 @@ function gotMoves(s, m) {
   move('atk', m.at, COMBO[m.c].length - 1, (n) => ({ mv: COMBO[m.c][n][0], fin: COMBO[m.c][n][4] }));
   move('cast', m.ca, 3, (i) => ({ i, k: SK[m.c][i].k }));
 }
+/* 사슬로 잡힌 사람. 적은 방장이 정하고, 시민은 화면마다 따로 걸어 다니므로 같은 번호의 시민을 잡은 사람 곁으로 옮겨 묶는다.
+   몸은 화면마다 따로 흔들리고, 던지는 순간의 자리와 속도만 맞춘다 */
+const folk = (i) => (i < COUNT ? crowd[i] : foes[i - COUNT]),
+  caught = (m) => (Array.isArray(m.hd) && m.hd.length === 2 && int(m.hd[0], 0, COUNT + foes.length - 1) && num(m.hd[1], 1) && m.hd[1] >= 0 && G.mode !== 'tag' ? folk(m.hd[0]) : null);
+function gotHold(s, m, ci) {
+  const p = caught(m),
+    h = s.hold;
+  s.hd = p ? p.i : -1;
+  if (h && h.p !== p) {
+    const q = m.th;
+    if (!p && Array.isArray(q) && q.length === 7 && q[0] === h.p.i && q.every((x) => num(x)) && Math.hypot(q[4], q[5], q[6]) < 70 && Math.hypot(q[1] - s.p.x, q[2] - s.p.y, q[3] - s.p.z) < 25 && h.p.B) {
+      carry(h.p, { x: q[1], y: q[2], z: q[3] });
+      hurl(s, h.p, V(q[4], q[5], q[6]), ci);
+      s.tossT = 0.5;
+    } else loose(s);
+  }
+  if (!p || (!p.r.foe && (p.r.gentle || Math.hypot(s.p.x - S.p.x, s.p.z - S.p.z) > 85))) return; // 멀리 있는 시민은 그리지 않는다
+  if (!s.hold && !seize(s, p)) return;
+  const spin = m.hd[1];
+  if (!spin || s.hold.p !== p) return;
+  windup(s, s.yaw);
+  if (Math.abs(s.hold.spin - spin) > 0.15) s.hold.spin = Math.max(spin, 0.001);
+}
+// 방장: 두 사람이 같은 사람을 잡으면 먼저 잡은 쪽만 인정한다
+const refuse = (id, m) => {
+  const p = caught(m),
+    s = net.players.get(id)?.R.S;
+  if (!p || s?.hd === p.i) return false;
+  const h = holder(p);
+  return (h && h !== s) || p.r.gentle || (p.r.foe && (!alive(p) || Math.hypot(p.p.x - m.p[0], p.p.z - m.p[2]) > 45)) || [...net.players.values()].some((q) => q.R.S !== s && q.R.S.hd === p.i);
+};
 export function updateRemote(q, dt) {
   const R = q.R,
     s = R.S;
@@ -352,6 +389,7 @@ export function updateRemote(q, dt) {
   for (const k in TIMER) s[k] = Math.max(0, s[k] - dt);
   s.air = s.ground ? 0 : s.air + dt;
   s.hook.t += dt;
+  s.tossT = Math.max(0, s.tossT - dt);
   if (s.wall) s.wall.t += dt;
   for (const k of ['atk', 'cast']) {
     const o = s[k];
@@ -505,6 +543,10 @@ export function fromGuest(id, m) {
   if (!isObj(m)) return;
   if (m.t === 's') {
     m.id = id;
+    if (vec(m.p) && refuse(id, m)) {
+      send(net.conns.get(id), { t: 'hx', i: m.hd[0] });
+      delete m.hd;
+    }
     if (gotState(id, m)) toAll(m, id);
   } else if (m.t === 'c' && int(m.i, 0, orbs.length - 1)) {
     placeOrb(orbs[m.i], net.players.get(id)?.R.S.p || S.p);
@@ -646,6 +688,11 @@ function gotFoe(f, [, sti, hp, max, x, y, z, yaw, vx, vz, ev, lv]) {
   }
   Object.assign(f, { hp: Math.max(0, hp), max, ev, lv, ty: yaw });
   f.tp.set(x + vx * 0.1, y, z + vz * 0.1);
+  if (holder(f)) {
+    // 사슬에 묶인 적은 방장의 자리가 아니라 잡은 사람을 따라간다
+    f.fell = true;
+    return;
+  }
   if (st === 'doll') {
     // 쓰러지는 순간에만 넘어뜨리고, 그 뒤는 이 화면의 물리에 맡긴다
     if (!f.fell && f.st !== 'getup') knock(f, V(vx * 1.2 + 0.01, 3, vz * 1.2));
@@ -733,6 +780,12 @@ export function fromHost(m, code = '') {
       break;
     case 'stop':
       S.tug = 0;
+      break;
+    case 'hx':
+      if (S.hold && S.hold.p.i === m.i) {
+        loose(S); // 다른 사람이 먼저 잡았거나 방장에게는 이미 없는 적이다
+        msg('다른 사람이 먼저 잡았습니다');
+      }
       break;
     case 'hi':
       if (!Array.isArray(m.orbs) || !int(m.id, 1, MAXP - 1)) return;

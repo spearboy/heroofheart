@@ -27,18 +27,21 @@ export function normalFrom(c, k = 2) {
     g = o.getContext('2d'),
     im = g.createImageData(w, h),
     d = im.data,
-    H = (x, y) => a[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
-  for (let y = 0; y < h; y++)
+    q = k / 255;
+  for (let y = 0; y < h; y++) {
+    const up = ((y + h - 1) % h) * w,
+      dn = ((y + 1) % h) * w;
     for (let x = 0; x < w; x++) {
-      const nx = (H(x - 1, y) - H(x + 1, y)) * k,
-        ny = (H(x, y + 1) - H(x, y - 1)) * k,
-        l = Math.hypot(nx, ny, 1),
-        i = (y * w + x) * 4;
-      d[i] = ((nx / l) * 0.5 + 0.5) * 255;
-      d[i + 1] = ((ny / l) * 0.5 + 0.5) * 255;
-      d[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
+      const i = (y * w + x) * 4,
+        nx = (a[(y * w + (x ? x - 1 : w - 1)) * 4] - a[(y * w + (x < w - 1 ? x + 1 : 0)) * 4]) * q,
+        ny = (a[(dn + x) * 4] - a[(up + x) * 4]) * q,
+        l = 127.5 / Math.sqrt(nx * nx + ny * ny + 1);
+      d[i] = nx * l + 127.5;
+      d[i + 1] = ny * l + 127.5;
+      d[i + 2] = l + 127.5;
       d[i + 3] = 255;
     }
+  }
   g.putImageData(im, 0, 0);
   return wrapTex(o, false);
 }
@@ -80,6 +83,24 @@ function layers(n, m = n) {
     }
   };
   return { C, Hc, Rc, c, h, r, k, rect, speck, done: (b) => ({ map: wrapTex(C, true), normalMap: normalFrom(Hc, b), rm: wrapTex(Rc, false) }) };
+}
+// 실금: 한 방향으로 나아가며 잘게 떨고, 끝으로 갈수록 가늘어지고, 이따금 갈라진다
+function crack(gs, x, y, a, len, w, fork = 2) {
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    const X = x + (Math.cos(a) * len) / n,
+      Y = y + (sin(a) * len) / n;
+    for (const g of gs) {
+      g.lineWidth = w * (1 - i / n) + 0.25;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(X, Y);
+      g.stroke();
+    }
+    if (fork && rnd() < 0.12) crack(gs, X, Y, a + (rnd() < 0.5 ? 0.8 : -0.8), len * 0.35, w * 0.6, --fork);
+    [x, y] = [X, Y];
+    a += (rnd() - 0.5) * 0.75;
+  }
 }
 /* 외벽 4종: 벽돌, 석재, 콘크리트, 유리. 창 한 칸 = 4m = 128px */
 const LIT = ['#ffb45e', '#ffdf9e', '#ffcf86', '#ffe9c4', '#cfe2ff'];
@@ -273,28 +294,26 @@ export function road(PITCH) {
     [18, 41.6],
     [29, 2.2],
   ]) {
-    c.fillStyle = '#35333f';
-    c.beginPath();
-    c.arc(x * m, y * m, 0.42 * m, 0, 7);
-    c.fill();
-    c.strokeStyle = '#6a6775';
-    c.lineWidth = 3;
-    for (let i = 0; i < 4; i++) {
-      c.beginPath();
-      c.arc(x * m, y * m, (0.1 + i * 0.1) * m, 0, 7);
-      c.stroke();
-    }
+    // 맨홀: 테두리 틈과 무늬가 돋은 쇠뚜껑. 높이 그림에도 같이 그려 빛을 받게 한다
+    const h = L.h,
+      disk = (r, col, ht) => {
+        for (const [g, f, k] of [[c, col, 1], [h, `rgb(${ht},${ht},${ht})`, L.k]]) {
+          g.fillStyle = f;
+          g.beginPath();
+          g.arc(x * m * k, y * m * k, r * m * k, 0, 7);
+          g.fill();
+        }
+      };
+    disk(0.47, '#5b5a5e', 140);
+    disk(0.4, '#1f1e23', 40);
+    disk(0.375, '#46464b', 120);
+    for (let i = -3; i <= 3; i++)
+      for (let j = -3; j <= 3; j++)
+        if (i * i + j * j < 11) rect((x + i * 0.095) * m - 1.4, (y + j * 0.095) * m - 1.4, 2.8, 2.8, '#62626a', 190);
   }
-  c.strokeStyle = 'rgba(28,26,36,.6)';
-  for (let i = 0; i < 22; i++) {
-    let x = rnd() * n,
-      y = rnd() * n;
-    c.lineWidth = 1 + rnd() * 2;
-    c.beginPath();
-    c.moveTo(x, y);
-    for (let k = 0; k < 7; k++) c.lineTo((x += (rnd() - 0.5) * 70), (y += (rnd() - 0.5) * 70));
-    c.stroke();
-  }
+  c.strokeStyle = 'rgba(30,28,36,.55)';
+  L.h.strokeStyle = 'rgba(60,60,60,.6)';
+  for (let i = 0; i < 14; i++) crack([c], rnd() * n, rnd() * n, rnd() * 6.3, 70 + rnd() * 130, 1.3);
   rect(5 * m, 5 * m, 34 * m, 34 * m, '#a09a96', 150, 215);
   return L.done(1.6);
 }
@@ -315,20 +334,15 @@ export function paving() {
     L.c.arc(rnd() * 512, rnd() * 512, 1 + rnd() * 3.5, 0, 7);
     L.c.fill();
   }
-  for (const [g, w, col] of [[L.c, 1.3, 'rgba(50,44,54,.7)'], [L.h, 1.8, 'rgba(20,20,20,.8)']]) {
-    const keep = sd;
-    g.strokeStyle = col;
-    g.lineWidth = w;
-    for (let i = 0; i < 7; i++) {
-      let x = rnd() * 512,
-        y = rnd() * 512;
-      g.beginPath();
-      g.moveTo(x, y);
-      for (let q = 0; q < 6; q++) g.lineTo((x += (rnd() - 0.5) * 34), (y += (rnd() - 0.5) * 34));
-      g.stroke();
-    }
-    sd = keep;
+  // 모서리가 조금 깨진 판돌과 가는 실금
+  for (let i = 0; i < 9; i++) {
+    const x = ((rnd() * 4) | 0) * 128 + (rnd() < 0.5 ? 6 : 120),
+      y = ((rnd() * 8) | 0) * 64 + (rnd() < 0.5 ? 5 : 59);
+    rect(x - 3, y - 2, 3 + rnd() * 5, 2 + rnd() * 3, '#77716f', 90);
   }
+  L.c.strokeStyle = 'rgba(58,52,58,.5)';
+  L.h.strokeStyle = 'rgba(70,70,70,.6)';
+  for (let i = 0; i < 3; i++) crack([L.c, L.h], rnd() * 512, rnd() * 512, rnd() * 6.3, 50 + rnd() * 50, 0.8, 1);
   return L.done(2);
 }
 /* 주인공용 천과 금속 */
