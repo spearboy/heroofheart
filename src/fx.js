@@ -146,6 +146,30 @@ void main(){float w=max(v.r,max(v.g,v.b));if(w<.004)discard;float y=t.x,n=n3(vec
 float e=smoothstep(.86,.96,y)*smoothstep(1.,.985,y),b=pow(y,1.5)*smoothstep(.38,.8,n);float h=e*1.1+b*.6,a=clamp(e*.9+b*.6,0.,1.)*k*min(1.,w*1.4);vec3 o=rm2(v/w,h);float cov=.15;${END}`,
   });
 
+// 비와 바람결: 카메라를 따라다니는 상자(box) 안을 도는 가는 줄기 n 개. o 를 옮기면 흐르고 d 는 방향과 길이다. 계산은 모두 그래픽카드가 한다
+export function streaks(n, box, w) {
+  const g = new THREE.InstancedBufferGeometry(),
+    q = new THREE.PlaneGeometry(2, 2),
+    u = { o: { value: V() }, d: { value: V(0, 1, 0) }, B: { value: V(...box) }, w: { value: w }, a: { value: 0 }, c: { value: new THREE.Color(0xffffff) }, uH: uni.uH };
+  g.setAttribute('position', q.attributes.position);
+  g.setIndex(q.index);
+  g.setAttribute('s', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).map(() => Math.random()), 3));
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      ...OPT,
+      uniforms: u,
+      vertexShader: `attribute vec3 s;uniform vec3 o,d,B;uniform float w,a,uH;varying vec2 q;varying float A;
+void main(){vec3 p=cameraPosition+(fract(s+(o-cameraPosition)/B)-.5)*B,F=cameraPosition-p;float l=length(F),W=max(w,.8*l/(projectionMatrix[1][1]*uH));q=position.xy;
+A=a*w/W*smoothstep(.7,2.4,l)*(1.-smoothstep(B.x*.34,B.x*.5,l));p+=normalize(cross(d,F)+1e-4)*q.x*W+d*q.y*(.3+.4*s.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: `uniform vec3 c;varying vec2 q;varying float A;void main(){float k=A*(1.-q.x*q.x)*(1.-q.y*q.y);gl_FragColor=vec4(c*k,k*.35);}`,
+    }),
+  );
+  m.frustumCulled = m.visible = false;
+  m.renderOrder = 4;
+  scene.add(m);
+  return { m, u, g };
+}
 export const rv = () => Math.random() * 2 - 1;
 const slot = () => ({ p: V(), v: V(), x: V(), q: new THREE.Quaternion(), c: new THREE.Color(), t: 1, life: 1, on: null }),
   pt = Array.from({ length: PN }, slot),

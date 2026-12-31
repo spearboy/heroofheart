@@ -29,6 +29,7 @@ const OWN = [
   'M16 0L8 12h5l-2.500 12L22 9h-6.500L19 0zM1 5h7v2.500H1zM0 10.700h6v2.500H0zM1 16.500h6V19H1z',
   star(4, 11.500, 3.2),
 ];
+export const HOOK = 'M7 1h5a5 5 0 010 10h-1.500V8.300H12a2.300 2.300 0 000-4.600H7A2.300 2.300 0 007 8.300V11A5 5 0 017 1zM12 8.500h1.500v2.700H12a2.300 2.300 0 000 4.600h5a2.300 2.300 0 000-4.600V8.500a5 5 0 010 10h-5a5 5 0 010-10zM3 14l5 5-4.500 4.500L1 21l2-2-2-2z'; // 사슬 고리
 export const icon = (d) => `<path fill-rule="evenodd" d="${d}"/>`;
 export const skillIcons = (ci) => [...SK[ci].map((k) => icon(ICON[k.k])), icon(OWN[ci])];
 

@@ -2,7 +2,7 @@
 // 방장이 진행하고 모두에게 알린다. 공격은 각자 화면에서 예고를 보고, 맞았는지는 자기 몸만 스스로 판정한다
 import * as THREE from 'three';
 import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, damp, lerp, sin, wrap } from './core.js';
-import { BASES, N, PITCH, ZONES, canvasTex, near } from './city.js';
+import { BASES, N, PITCH, ZONES, canvasTex, near, shore } from './city.js';
 import { floorBelow } from './rays.js';
 import { scene } from './view.js';
 import { BOSS, bossRig, elFx } from './boss.js';
@@ -584,6 +584,7 @@ const road = (p) => {
   }
   p.x = clamp(p.x, -L, L);
   p.z = clamp(p.z, -L, L);
+  shore(p, 2.4);
   return p;
 };
 function think(dt) {

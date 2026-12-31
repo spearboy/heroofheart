@@ -1,7 +1,7 @@
 import { $, DT, G, HH, R, S, UP, V, cam, clamp, cos, damp, keys, sin } from './core.js';
 import { burst, dust, ring } from './fx.js';
 import { noise, tone } from './audio.js';
-import { EDGE, SEA, near } from './city.js';
+import { EDGE, SEA, land, near } from './city.js';
 import { drown, full } from './combat.js';
 G.drown = () => drown();
 import { cast, rayBox } from './rays.js';
@@ -384,13 +384,20 @@ export function collide() {
       if (S.rope.on && !S.wall && v.y < G.me.ch.climb) v.y = Math.min(G.me.ch.climb, v.y + 70 * DT); // 줄을 당겨 벽을 타고 오름
       if (into && top < 2.4 && !S.rope.on) v.y = Math.max(v.y, 7.5);
     } // 옥상 턱 넘기
-  const land = Math.abs(p.x) < EDGE + 0.6 && Math.abs(p.z) < EDGE + 0.6;
-  if (!land && p.y < SEA + 0.7) {
+  let dry = land(p.x, p.z);
+  if (dry && p.y < -0.4 && !land(S.prev.x, S.prev.z)) {
+    // 물 쪽에서 안벽이나 다리 밑에 부딪혔다
+    p.x = S.prev.x;
+    p.z = S.prev.z;
+    v.x = v.z = 0;
+    dry = 0;
+  }
+  if (!dry && p.y < SEA + 0.7) {
     p.y = Math.max(p.y, SEA - 2.2);
     v.multiplyScalar(0.94);
     G.drown?.();
   }
-  if (land && p.y <= HH) {
+  if (dry && p.y <= HH) {
     p.y = HH;
     if (v.y <= 0) {
       g = true;

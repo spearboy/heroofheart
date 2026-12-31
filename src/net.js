@@ -25,7 +25,7 @@ const _a = new THREE.Vector3();
 
 // ponytail: 레벨과 위치는 서로 믿는다. 경쟁 순위가 필요해지면 서버 판정으로 교체
 export const MAXP = 5,
-  PRE = 'heartofhero-v7-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
+  PRE = 'heartofhero-v8-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
   net = { peer: null, up: null, host: false, id: 0, code: '', live: false, conns: new Map(), players: new Map(), fast: new Map(), fastUp: null, now: 0, ping: 0, again: null }; // now: 이 화면의 시계(초), fast: 순서를 기다리지 않는 두 번째 통로
 export const stat = (t) => ($('nstat').textContent = t),
   myName = () => ($('nick').value.trim() || '플레이어').slice(0, 10);

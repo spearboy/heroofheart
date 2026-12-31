@@ -5,7 +5,7 @@ import { drawHold, tie } from './bind.js';
 import { M4, near } from './city.js';
 import { RMAX, ROPES, RSEG, SC, SR, SW, both } from './rig.js';
 const RAG = [0.2, 0.9, 0, 0.7, 0.15, 1, 0.3, 0.8]; // 해진 끝
-import { dust, emit, fire, flash, ring, rv, smokeUp, spark } from './fx.js';
+import { dust, emit, fire, flash, ring, rv, smokeUp, spark, streaks } from './fx.js';
 import { noise, tone } from './audio.js';
 import { camera, scene } from './view.js';
 
@@ -927,25 +927,9 @@ function ribbon(R, dt) {
   at.needsUpdate = true;
   scG.computeVertexNormals();
 }
-export const WN = 70,
-  wp = Array.from({ length: WN }, () => V(0, -999, 0)),
-  wG = new THREE.BufferGeometry();
-wG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(WN * 6), 3));
-export const windL = new THREE.LineSegments(wG, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
-windL.frustumCulled = false;
-scene.add(windL);
+const windL = streaks(90, [40, 26, 40], 0.012);
 export function updateWind() {
   const sp = S.v.length();
-  windL.material.opacity = clamp((sp - 20) / 40, 0, 0.45) + (S.boost ? 0.2 : 0);
-  if (!(windL.visible = sp > 20)) return;
-  const at = wG.attributes.position;
-  wp.forEach((q, i) => {
-    if (q.distanceToSquared(camera.position) > 1200)
-      q.copy(camera.position)
-        .addScaledVector(S.v, ((0.3 + Math.random() * 0.5) * 24) / sp)
-        .add(_d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(26));
-    at.setXYZ(i * 2, q.x, q.y, q.z);
-    at.setXYZ(i * 2 + 1, q.x - S.v.x * 0.05, q.y - S.v.y * 0.05, q.z - S.v.z * 0.05);
-  });
-  at.needsUpdate = true;
+  windL.u.a.value = clamp((sp - 20) / 40, 0, 0.3) + (S.boost ? 0.12 : 0);
+  if ((windL.m.visible = sp > 20)) windL.u.d.value.copy(S.v).multiplyScalar(0.14);
 }

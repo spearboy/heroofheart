@@ -1,7 +1,7 @@
 // 건물 세부: 1층 상가, 차양, 발코니, 실외기, 층 띠, 옥상 설비. 주인공 주변 블록에만 인스턴싱으로 붙인다
 import * as THREE from 'three';
 import { PI, S, UP, V } from './core.js';
-import { N, SIDE, blocks, cells, h01, parks, styleOf } from './city.js';
+import { N, SIDE, blocks, cells, h01, kindAt, parks, styleOf } from './city.js';
 import { scene } from './view.js';
 import { cbox, crown, finish, leafMaterial, surf } from './surface.js';
 import { line } from './letters.js';
@@ -11,11 +11,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const IR = '#33353f',
   GL = '#27324a',
-  CONC = '#a59c9a',
+  CONC = '#6e6866',
   ST = '#8f949d',
-  STONE = '#b3aa9e',
-  CREAM = '#d8cbb8',
-  BRASS = '#d9b65a',
+  STONE = '#746d65',
+  CREAM = '#7d746a',
+  BRASS = '#96793c',
   // 색마다 [거칠기, 종류(1 금속), 구석 그늘]. 진열창은 셰이더가 색으로 알아보므로 그늘을 넣지 않는다
   MATS = {
     [GL]: [0.07, 0, 0], [IR]: [0.42], [CONC]: [0.88], [ST]: [0.36, 1], [STONE]: [0.8], [CREAM]: [0.7], [BRASS]: [0.25, 1], '#2c2a33': [0.4], '#3b3844': [0.38], '#8b8f98': [0.42, 1], '#5d606a': [0.45, 1], '#e8dcc2': [0.8], '#f1e9d8': [0.85],
@@ -37,21 +37,26 @@ const fold = (c, pts, x0, x1) => {
   rod = (c, r, h, x, y, z, n = 4) => paint(new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(x, y, z), c),
   hoop = (c, r, h, y, n = 8, z = 0) => paint(new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(0, y, z), c);
 // 간판 이름 열여덟 개를 그림 한 장에: 여섯 줄, 줄마다 빨강 초록 파랑 채널에 하나씩
-const NAMES = '하트커피 별빛서점 꽃피는날 달콤제과 한빛약국 바다횟집 온누리상회 새벽식당 골목국수 은하사진관 초록식물원 모퉁이책방 햇살세탁소 푸른이발소 오늘의빵 정든분식 고래안경 나무공방'.split(' ');
-const signTex = () => {
+const NAMES = '까마귀주점 별빛서점 흑마전당포 장물시계 새벽약국 부두횟집 외상상회 한밤식당 막차국수 은하사진관 그믐여관 폐점책방 잿빛세탁소 붉은이발소 식은빵집 밤샘분식 유리눈안경 쇠사슬철물'.split(' ');
+// up: 세로 간판용. 글자를 바로 세워 위에서 아래로 쌓는다. 가로 여섯 칸, 칸마다 세 이름
+const signTex = (up) => {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d');
   g.fillStyle = '#000';
   g.fillRect(0, 0, 512, 512);
   g.globalCompositeOperation = 'lighter';
-  NAMES.forEach((t, i) => {
-    const { w, polys } = line(t, 16),
-      k = Math.min(0.5, 440 / w);
-    g.fillStyle = ['#f00', '#0f0', '#00f'][i % 3];
+  const put = (t, x, y, k) => {
+    const { w, polys } = line(t, 16);
     g.beginPath();
-    for (const q of polys) q.forEach(([x, y], j) => g[j ? 'lineTo' : 'moveTo'](256 + (x - w / 2) * k, 512 - (((i / 3) | 0) + 0.5) * (512 / 6) + (y - 50) * k));
+    for (const q of polys) q.forEach(([a, b], j) => g[j ? 'lineTo' : 'moveTo'](x + (a - w / 2) * k, y + (b - 50) * k));
     g.fill();
+  };
+  NAMES.forEach((t, i) => {
+    g.fillStyle = ['#f00', '#0f0', '#00f'][i % 3];
+    const at = (((i / 3) | 0) + 0.5) * (512 / 6);
+    if (up) [...t].forEach((q, j) => put(q, at, (j + 0.5) * (512 / t.length), Math.min(0.68, 440 / t.length / 100)));
+    else put(t, 256, 512 - at, Math.min(0.5, 440 / line(t, 16).w));
   });
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 8;
@@ -117,7 +122,7 @@ const T = {
       const cap = paint(side, '#ffffff');
       return join(
         Array.from({ length: 8 }, (_, i) => {
-          const c = i % 2 ? '#f1e9d8' : '#ffffff',
+          const c = i % 2 ? '#8d8578' : '#ffffff',
             x = -1.85 + i * w,
             // 앞 드리개: 아래가 둥글게 마감된 조각
             v = paint(new THREE.ShapeGeometry(new THREE.Shape([[0, 0], [0, -0.17], [w * 0.2, -0.225], [w * 0.5, -0.245], [w * 0.8, -0.225], [w, -0.17], [w, 0]].map((p) => new THREE.Vector2(...p)))).translate(x, ey, ez), c);
@@ -157,6 +162,72 @@ const T = {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
       q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: 6 }, () => [1, 1, 1, 0.5]).flat(), 4));
       return mergeGeometries([g, q]);
+    },
+  },
+  // 벽에서 튀어나온 세로 네온 간판. 관은 uv.x 를 -1 로 적어 셰이더가 알아본다
+  blade: {
+    n: 5,
+    tint: true,
+    mat: () => surf(new THREE.MeshStandardMaterial({ vertexColors: true, map: signTex(true) }), 'neon'),
+    geo: () => {
+      const put = (g, u) => {
+          const n = g.attributes.position.count;
+          g.setAttribute('uv', new THREE.Float32BufferAttribute(u || new Float32Array(n * 2), 2));
+          g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 1, 1, 0.5]).flat(), 4));
+          return g;
+        },
+        frame = join(cbox('#fff', 0.16, 4.3, 0.95, 0.03, 0, 6.6, 0.85), [-1.6, 1.6].map((y) => box('#fff', 0.05, 0.05, 0.4, 0, 6.6 + y, 0.2))),
+        tubes = join([-1, 1].flatMap((s) => [[4.1, 0.03, 0, -0.42], [4.1, 0.03, 0, 0.42], [0.03, 0.87, 2.05, 0], [0.03, 0.87, -2.05, 0]].map(([h, d, y, z]) => box('#fff', 0.03, h, d, s * 0.095, 6.6 + y, 0.85 + z)))),
+        faces = [-1, 1].map((s) => new THREE.PlaneGeometry(0.78, 3.9).rotateY((s * PI) / 2).translate(s * 0.084, 6.6, 0.85).toNonIndexed());
+      return mergeGeometries([put(frame), put(tubes, new Float32Array(tubes.attributes.position.count * 2).fill(-1)), ...faces.map((g) => put(g, g.attributes.uv.array))]);
+    },
+  },
+  // 주택 현관: 돌계단, 쇠 난간, 문과 위쪽 살창, 처마돌
+  stoop: {
+    n: 7,
+    geo: () =>
+      join(
+        [0, 1, 2, 3].map((i) => box(STONE, 1.9, 0.2, 1.75 - i * 0.42, 0, 0.1 + i * 0.2, (1.75 - i * 0.42) / 2)),
+        [-0.98, 0.98].map((x) => cbox(STONE, 0.22, 1.05, 0.3, 0.03, x, 0.52, 1.6)),
+        [-0.98, 0.98].flatMap((x) => [
+          box(IR, 0.05, 0.05, 1.5, 0, 0, 0).rotateX(0.46).translate(x, 1.42, 0.85),
+          [0.25, 0.65, 1.05, 1.45].map((z) => box(IR, 0.03, 0.72, 0.03, x, 1.1 + (1.5 - z) * 0.45, z)),
+        ]),
+        box('#3a2a22', 1.05, 2.15, 0.08, 0, 1.88, 0.08),
+        [-0.24, 0.24].flatMap((x) => [cbox('#4a3429', 0.34, 0.8, 0.04, 0.02, x, 1.45, 0.13), cbox('#4a3429', 0.34, 0.8, 0.04, 0.02, x, 2.4, 0.13)]),
+        orb(BRASS, 0.045, 0.42, 1.85, 0.16),
+        box(GL, 1.05, 0.42, 0.05, 0, 3.2, 0.07),
+        [-0.64, 0.64].map((x) => cbox(CREAM, 0.24, 2.85, 0.2, 0.03, x, 2.22, 0.1)),
+        cbox(CREAM, 1.75, 0.26, 0.42, 0.04, 0, 3.72, 0.18),
+        cbox(CREAM, 1.5, 0.14, 0.3, 0.03, 0, 3.53, 0.12),
+      ),
+  },
+  // 옥상 모서리에 웅크린 석상
+  gargoyle: {
+    n: 7,
+    geo: () => {
+      const c = '#4a4744',
+        wing = (s) => {
+          const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0.18, 1.15, -0.2, 1.05, 2.1, -0.75, 0.95, 1.25, -0.85, 0.18, 1.15, -0.2, 0.95, 1.25, -0.85, 0.7, 0.75, -0.7, 0.18, 1.15, -0.2, 0.7, 0.75, -0.7, 0.2, 0.5, -0.5].map((v, i) => (i % 3 ? v : v * s)), 3)),
+            b = g.clone(),
+            p = b.attributes.position.array;
+          for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k], p[i + 3 + k]];
+          for (const q of [g, b]) q.computeVertexNormals();
+          return [paint(g, c), paint(b, c)];
+        };
+      return join(
+        box(c, 1.1, 0.35, 1.3, 0, 0.17, -0.1),
+        orb(c, 0.42, 0, 0.85, -0.12, 0.85, 1.05, 1.1, 9, 6),
+        orb(c, 0.24, 0, 1.33, 0.38, 0.85, 0.95, 1.2, 8, 6),
+        cbox(c, 0.2, 0.14, 0.26, 0.03, 0, 1.24, 0.66),
+        [-1, 1].flatMap((s) => [
+          paint(new THREE.ConeGeometry(0.06, 0.4, 5).rotateX(-0.5).rotateZ(-s * 0.35).translate(s * 0.15, 1.66, 0.24), c),
+          orb(c, 0.26, s * 0.34, 0.58, 0.08, 0.7, 1.1, 1.5, 7, 5),
+          cyl(c, 0.08, 0.11, 0.72, s * 0.24, 0.68, 0.46, 6),
+          box(c, 0.2, 0.1, 0.34, s * 0.24, 0.38, 0.55),
+          wing(s),
+        ]),
+      ).scale(1.35, 1.35, 1.35);
     },
   },
   // 건물을 두르는 띠: 세 겹으로 턱이 진다
@@ -342,8 +413,9 @@ const T = {
       ),
   },
 };
-const AWN = ['#b5463c', '#2f6f6a', '#d9a441', '#3f5a8f', '#7a3f5f', '#4f7a48', '#e8ddc8'],
-  SIGNC = ['#20242f', '#7a2a2a', '#1f4a48', '#c98a2f', '#2f3f7a', '#e3ddd2', '#5a2f5f'];
+const AWN = ['#5a231f', '#1d3a37', '#5e4722', '#232f49', '#3f2434', '#2b3d2a', '#4a453e'],
+  SIGNC = ['#14161c', '#3a1512', '#11282a', '#4a3110', '#161d3a', '#2a2622', '#2c1731'],
+  NEON = ['#ff3b2a', '#ff8a2a', '#2ad4c8', '#ff3f86', '#ffc04a', '#58a6ff'];
 const FACE = [
   [0, 1, 0],
   [1, 0, PI / 2],
@@ -368,14 +440,17 @@ export function planCity() {
         put = (t, x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, col) => L.push([t, x, y, z, yaw, sx, sy, sz, col]);
       if (parks.has(id)) {
         put('garden', i * 44, 0.14, j * 44);
-        for (const a of [-11, 11]) put('hedge', i * 44 + a, 0, j * 44 - a, 0, 1, 1, 1, '#5d7f45');
+        for (const a of [-11, 11]) put('hedge', i * 44 + a, 0, j * 44 - a, 0, 1, 1, 1, '#34452b');
       }
       for (const [x, z, w, d, y0, h, color, win] of blocks[id]) {
         if (!win) continue;
-        const kind = styleOf(x, z, y0),
+        const kind = styleOf(x, z),
           low = y0 === 0,
           top = y0 + h,
-          covered = blocks[id].some((q) => q[7] && q[4] === top && q[0] === x && q[1] === z);
+          D = kindAt(x, z),
+          house = D === 1 && h < 18,
+          shops = D === 1 ? !house && h01(Math.round(x), Math.round(z), 703) < 0.4 : D !== 3,
+          covered = blocks[id].some((q) => q[4] === top && q[0] === x && q[1] === z && q[2] > 5);
         FACE.forEach(([fx, fz, yaw]) => {
           const len = fx ? d : w,
             n = Math.round(len / 4),
@@ -388,7 +463,8 @@ export function planCity() {
             const t = (a + 0.5) * st - len / 2,
               px = ox + (fx ? 0 : t),
               pz = oz + (fx ? t : 0);
-            if (low) {
+            if (low && house && !(a & 1) && d !== w) put('stoop', px, 0.12, pz, yaw);
+            if (low && shops) {
               put('shop', px, 0.12, pz, yaw, st / 4);
               if (h01(Math.round(px * 3), Math.round(pz * 3), 700) < 0.62) put('shutter', px, 0.12, pz, yaw, st / 4);
               const c = (R() * 7) | 0;
@@ -398,6 +474,7 @@ export function planCity() {
             for (let f = low ? 1 : 0; f < Math.min(h / 4, 11); f++) {
               const r = R();
               if (kind < 2 && r < 0.1) put('balcony', px, y0 + f * 4 + 0.5, pz, yaw, (st / 4) * 1.05);
+              else if (low && shops && f === 1 && r > (D === 2 ? 0.6 : 0.74)) put('blade', px + (fx ? 0 : 1.95), 0.3, pz + (fx ? 1.95 : 0), yaw, 1, 1, 1, NEON[(h01(Math.round(px * 3), Math.round(pz * 3), 701) * 6) | 0]);
               else if (kind < 3 && r > 0.93) put('ac', px + (fx ? 0 : 0.9), y0 + f * 4 + 0.45, pz + (fx ? 0.9 : 0), yaw);
             }
           }
@@ -407,9 +484,10 @@ export function planCity() {
           }
         });
         if (kind < 3) {
-          put('band', x, y0 + (low ? 4.05 : 0.1), z, 0, w + 0.5, 0.32, d + 0.5, '#e4d6c4');
-          put('band', x, top - 1.5, z, 0, w + 0.7, 0.3, d + 0.7, '#e4d6c4');
-          if (h > 24) put('band', x, y0 + Math.round(h / 8) * 4, z, 0, w + 0.36, 0.22, d + 0.36, '#d8cab9');
+          put('band', x, y0 + (low ? 4.05 : 0.1), z, 0, w + 0.5, 0.32, d + 0.5, '#7f766c');
+          put('band', x, top - 1.5, z, 0, w + 0.7, 0.3, d + 0.7, '#7f766c');
+          if (h > 20 && low && D !== 3) for (const a of [-1, 1]) for (const b of [-1, 1]) if (h01(Math.round(x + a * 5), Math.round(z + b * 5), 702) < 0.42) put('gargoyle', x + a * (w / 2 - 0.3), top - (covered ? -2.3 : 0), z + b * (d / 2 - 0.3), Math.atan2(a, b));
+          if (h > 24) put('band', x, y0 + Math.round(h / 8) * 4, z, 0, w + 0.36, 0.22, d + 0.36, '#746b62');
         }
         if (covered || h < 12) continue;
         const big = Math.min(w, d); // 옥상
@@ -440,7 +518,7 @@ export function initDetail() {
       g = t.geo(),
       m = new THREE.InstancedMesh(t.mat ? g : finish(g, MATS, { floor: false, ao: k === 'garden' ? 0 : 0.8, cell: k === 'shop' ? 0.09 : 0 }), t.mat?.() ?? mat, t.n * 25);
     m.receiveShadow = true;
-    m.castShadow = /awning|balcony|tank|hvac|garden|hedge/.test(k);
+    m.castShadow = /awning|balcony|tank|hvac|garden|hedge|gargoyle/.test(k);
     if (t.tint) m.setColorAt(0, _c.set('#fff'));
     scene.add(m);
     t.slots = new Slots(m);

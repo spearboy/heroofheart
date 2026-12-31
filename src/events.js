@@ -1,7 +1,7 @@
 // 기지, 퀘스트, 무작위 범죄, 치안. 방장이 진행하고 모두에게 알린다
 import * as THREE from 'three';
 import { $, G, HH, PI, S, UP, V, clamp, sin, cos } from './core.js';
-import { BASES, EDGE, N, PITCH, ZONES, h01, zoneAt } from './city.js';
+import { BASES, EDGE, N, PITCH, ZONES, h01, shore, wet, zoneAt } from './city.js';
 import { scene } from './view.js';
 import { cars, evCar, freeCar, callCar } from './cars.js';
 import { alive, clearFoes, foes, party, spawnFoe } from './foes.js';
@@ -51,9 +51,11 @@ const site = (p, r0, r1) => {
       x = i * PITCH + (Math.random() < 0.5 ? 15.4 : -15.4),
       z = j * PITCH + (Math.random() < 0.5 ? 15.4 : -15.4),
       d = Math.hypot(x - p.x, z - p.z);
-    if (d > r0 * PITCH) return V(x, 0.12, z);
+    if (d > r0 * PITCH && !wet(i, j)) return V(x, 0.12, z);
   }
-  return V(Math.round(p.x / PITCH) * PITCH + 15.4, 0.12, Math.round(p.z / PITCH) * PITCH + 15.4);
+  const v = V(Math.round(p.x / PITCH) * PITCH + 15.4, 0.12, Math.round(p.z / PITCH) * PITCH + 15.4);
+  shore(v);
+  return v;
 };
 const gang = (e, n) => {
   for (let i = 0; i < n; i++) {

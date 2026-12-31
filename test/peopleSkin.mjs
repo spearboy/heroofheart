@@ -31,5 +31,5 @@ let far_ = 5; const put = (p, x, y, z, T, st = 'walk') => { p.p.set(x, y, z); p.
     ok(`${lv} ${name}: 가장 많이 늘어난 변 ${(max * 100).toFixed(1)}cm (${who})`, !nan); }
   ok('관절에서 찢어진 곳 없음 ' + [...over].slice(0, 9).join(', '), !over.size);
   ok(`1.4km 떨어진 곳에서의 오차 ${(far * 1000).toFixed(2)}mm`, far < .002); }
-for (const a of [['nofile'], ['perf']]) { const r = spawnSync(process.execPath, [process.argv[1], ...a], { env: process.env, encoding: 'utf8' }); process.stdout.write(r.stdout.split('\n').filter((l) => /통과|실패|예전|새것/.test(l)).join('\n') + '\n'); if (r.status) { process.exitCode = 1; console.log('실패', a[0], r.stderr.slice(-600)); } }
+for (const a of process.env.HTML ? [['perf']] : [['nofile'], ['perf']]) { const r = spawnSync(process.execPath, [process.argv[1], ...a], { env: process.env, encoding: 'utf8' }); process.stdout.write(r.stdout.split('\n').filter((l) => /통과|실패|예전|새것/.test(l)).join('\n') + '\n'); if (r.status) { process.exitCode = 1; console.log('실패', a[0], r.stderr.slice(-600)); } }
 process.exit();

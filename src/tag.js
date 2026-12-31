@@ -4,19 +4,22 @@ import { $, G, HH, PI, S, UP, V, cam, sin, wrap } from './core.js';
 import { drawTie, tie } from './bind.js';
 import { startReel } from './motion.js';
 import { setView } from './game.js';
-import { N, PITCH, SIDE, ZONES, zoneAt, zoneOf } from './city.js';
+import { N, PITCH, SIDE, ZONES, zoneAt, zoneOf, wet } from './city.js';
 import { MAXP, gotState, drop, net, num, r2 } from './net.js';
 import { alarm, resetEvents } from './events.js';
 import { scene } from './view.js';
 import { burst, dust, ring } from './fx.js';
 import { noise, tone } from './audio.js';
-import { aim, releaseAll } from './moves.js';
+import { aim, releaseAll, ropeSound } from './moves.js';
+import { busy } from './combat.js';
 import { cast } from './rays.js';
 
-export const TAG = { on: false, zone: 0, it: 0, t: 0, out: new Set(), head: 0, over: 0, lost: 0, wait: false, bots: [], eye: null, eyeT: 0, near: false, fp: false };
+export const TAG = { on: false, zone: 0, it: 0, t: 0, out: new Set(), head: 0, over: 0, lost: 0, wait: false, bots: [], eye: null, eyeT: 0, near: false, fp: false, cd: 0, prey: null };
 export const LIMIT_T = 180;
 const REACH = 4.2, // 손이 닿는 거리. 스윙 속도에서는 2.4m 가 스쳐 지나갔다
-  LUNGE = 17; // 이 안에서 도망자를 보고 있으면 술래가 줄을 당기듯 덮친다
+  LUNGE = 17, // 이 안에서 도망자를 보고 있으면 술래가 줄을 당기듯 덮친다
+  SNARE = 24; // 술래의 사슬 잡기(F)가 닿는 거리
+export const SNARE_CD = 3; // 사슬 잡기를 다시 쓰기까지 초
 const HEAD = 5,
   nameOf = (id) => (id === net.id ? '나' : net.players.get(id)?.name || '플레이어');
 let wall = null;
@@ -44,7 +47,7 @@ function bindAll(dt) {
     if (!b) {
       const k = rig(TAG.it) || R;
       ties.set(id, (b = Object.assign(tie(k.ci), { R, t: 0, air: !R.S.ground })));
-      if (k !== R && k.S.p.distanceTo(R.S.p) < 40) startReel(k, { la: R.S.p.clone(), lh: 'R', lt: 9 }); // 술래 손에서 나온 줄
+      if (k !== R && (!k.S.hook.on || k.S.hook.zip) && k.S.p.distanceTo(R.S.p) < 40) startReel(k, { la: R.S.p.clone(), lh: 'R', lt: 9 }); // 술래 손에서 나온 줄
       if (id === net.id) sleep();
     }
     const s = R.S;
@@ -102,7 +105,7 @@ const roads = (z) => {
   // 구역 안의 교차로
   const L = [];
   for (let i = 0; i < SIDE - 1; i++)
-    for (let j = 0; j < SIDE - 1; j++) if ([0, 1, SIDE, SIDE + 1].every((d) => zoneOf[i * SIDE + j + d] === z)) L.push([i - N, j - N]);
+    for (let j = 0; j < SIDE - 1; j++) if ([0, 1, SIDE, SIDE + 1].every((d) => zoneOf[i * SIDE + j + d] === z) && !wet(i - N, j - N) && !wet(i - N + 1, j - N) && !wet(i - N, j - N + 1) && !wet(i - N + 1, j - N + 1)) L.push([i - N, j - N]);
   return L;
 };
 const cross = ([i, j]) => V((i + 0.5) * PITCH, HH, (j + 0.5) * PITCH);
@@ -202,6 +205,7 @@ function apply(m) {
     // 술래잡기는 스윙 모드만 쓴다
     Object.assign(S, { swing: true, fight: false, tug: 0, hookT: 0, atk: null, cast: null, down: 0, gasp: 0, sink: 0, hp: S.hpMax });
     S.hook.on = false;
+    TAG.cd = 0;
     G.panel = null;
     alarm(m.it === net.id ? '내가 술래! 모두 잡으세요' : `술래: ${nameOf(m.it)}  3분 동안 도망치세요`, m.it === net.id ? 0xff5a3c : 0x7fe9ff);
   } else {
@@ -295,13 +299,60 @@ const feed = (b) => gotState(b.id, { n: b.n, c: b.c, p: r2(b.p), v: r2(b.v), y: 
 const WAIT = '술래잡기: 다른 참가자를 기다리는 중입니다';
 // 잡았는지는 술래의 화면에서 정한다. 닿은 것이 보이면 잡히므로 지연 때문에 억울한 일이 없다
 function lunge(dt) {
-  if (TAG.it !== net.id || TAG.head > 0 || TAG.over) return;
-  const [d, q] = nearest(true);
-  if (!(d < LUNGE)) return;
-  _u.copy(q).sub(S.p).divideScalar(d || 1);
-  if (_u.dot(aim()) < 0.6 || cast(S.p, _u, d) < d - 0.8) return;
+  if (!chase()) return;
+  const [, q] = nearest(true);
+  if (!q || seen(q, LUNGE) < 0.6) return;
   S.v.lerp(_u.multiplyScalar(Math.max(24, Math.min(S.v.length(), 34))), 1 - Math.exp(-5 * dt));
   if (S.ground) S.v.y = Math.max(S.v.y, 5); // 땅에서는 뛰어올라 덮친다
+}
+export const tagger = () => TAG.on && TAG.it === net.id;
+const chase = () => tagger() && !(TAG.head > 0) && !TAG.over && !TAG.wait;
+// far 안에 가리는 것 없이 보이면 보는 방향과 얼마나 맞는지(-1~1), 아니면 -2. 방향은 _u 에 남긴다
+function seen(q, far) {
+  const d = _u.copy(q).sub(S.p).length();
+  return d < far && cast(S.p, _u.divideScalar(d || 1), d) >= d - 0.8 ? _u.dot(aim()) : -2;
+}
+/* 사슬 잡기(F): 손이 닿지 않는 거리의 도망자를 사슬로 묶는다. 줄을 타는 중에는 빈손으로 던진다 */
+export function snareAt() {
+  let best = 0.85, // 보는 방향에서 약 30도까지
+    id = null;
+  if (chase())
+    for (const i of net.players.keys()) {
+      const c = TAG.out.has(i) ? -2 : seen(pos(i), SNARE);
+      if (c > best) (best = c), (id = i);
+    }
+  return id;
+}
+export function snare() {
+  const h = S.hook;
+  if (!chase() || TAG.cd > 0 || busy() || S.sink > 0 || (h.on && !h.zip)) return;
+  TAG.prey = snareAt();
+  TAG.cd = SNARE_CD;
+  S.rope2.on = false;
+  S.trick = S.queue = null;
+  Object.assign(h, { on: true, zip: false, done: false, t: 0, hand: S.rope.on && S.rope.hand === 'R' ? 'L' : 'R', L: 1, min: 1, car: null, foe: null });
+  const a = aim();
+  h.a.copy(S.p).addScaledVector(a, cast(S.p, a, SNARE));
+  h.a.y = Math.max(0.1, h.a.y);
+  S.hookT = 0.5;
+  S.hookN = (S.hookN || 0) + 1;
+  S.face = cam.yaw;
+  ropeSound();
+}
+function snareStep(dt) {
+  TAG.cd = Math.max(0, TAG.cd - dt);
+  const h = S.hook,
+    q = TAG.prey !== null && pos(TAG.prey);
+  if (!q || !h.on || h.zip || !chase()) return (TAG.prey = null);
+  h.a.copy(q).y += 0.3; // 사슬 끝이 도망자를 따라간다
+  S.face = Math.atan2(q.x - S.p.x, q.z - S.p.z);
+  if (h.done || h.t < 0.15) return;
+  h.done = true;
+  if (seen(q, SNARE + 4) < -1) return (TAG.prey = null); // 그 사이 벽 뒤로 숨거나 벗어났다
+  net.up ? G.tell({ t: 'tc', i: TAG.prey }) : claim(net.id, TAG.prey);
+  S.hookT = 0.35;
+  G.shake = Math.max(G.shake, 0.25);
+  noise(0.25, 1900, 0.35);
 }
 // 가장 가까운 상대: 술래에게는 도망자, 도망자에게는 술래
 function nearest(it) {
@@ -327,7 +378,7 @@ function touch(dt) {
 // 방장: 말이 되는 거리일 때만 받아들인다
 export function claim(id, i) {
   if (!TAG.on || TAG.it !== id || TAG.head > 0 || TAG.over || i === id || !ids().includes(i) || TAG.out.has(i)) return;
-  if (pos(i)?.distanceTo(pos(id)) < REACH + 12) told.add(i);
+  if (pos(i)?.distanceTo(pos(id)) < SNARE + 12) told.add(i);
 }
 let sendT = 0,
   feedT = 0;
@@ -368,6 +419,7 @@ export function updateTag(dt) {
   TAG.hit = Math.max(0, (TAG.hit || 0) - dt);
   if (TAG.it === net.id && TAG.head > 0) S.v.x = S.v.z = 0;
   lunge(dt);
+  snareStep(dt);
   if (!net.up) {
     if (ids().length < 2) {
       TAG.wait = true;

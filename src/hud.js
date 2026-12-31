@@ -6,11 +6,11 @@ import { SK } from './combat.js';
 import { alive, foes } from './foes.js';
 import { label } from './time.js';
 import { keyName as key } from './input.js';
-import { TAG, seat, watched } from './tag.js';
+import { SNARE_CD, TAG, seat, snareAt, tagger, watched } from './tag.js';
 import { MAT, MAXUP, cost, gain5, lack, matIcon, skillAt, upgrade } from './craft.js';
 import { B, LIVES, RAID, ask, lobbyText, raidLv } from './raid.js';
 import { BOSS } from './boss.js';
-import { skillIcons } from './ui.js';
+import { HOOK, icon, skillIcons } from './ui.js';
 import { net } from './net.js';
 
 export function msg(t) {
@@ -150,16 +150,19 @@ export function updateHud(dt) {
     'view',
     `${S.swing ? '스윙' : S.fight ? '전투' : '일반'} 모드${tag ? '' : ` (${key('KeyT')})`}   ${cam.fp ? '1인칭' : '3인칭'} (${key('KeyV')})`,
   );
-  show('sk', !tag);
+  const it = tagger(); // 술래에게는 고유 스킬 자리에 사슬 잡기를 보인다
+  show('sk', !tag || it);
+  once('skv', it ? -1 : G.me.ci, (i) => ($('skv').innerHTML = i < 0 ? icon(HOOK) : skillIcons(i)[4]));
   once('spec', S.bound ? seat().join('|') + TAG.near : '', (v) => {
     show('spec', v);
     document.body.classList.toggle('watch', !!v);
     if (v) $('spec').innerHTML = `<b></b><em></em><p><kbd>${key('KeyA')}</kbd><kbd>${key('KeyD')}</kbd> 볼 사람 바꾸기  <kbd>${key('KeyV')}</kbd> ${TAG.near ? '뒤에서' : '눈높이로'} 보기</p>`;
     if (v) [$('spec').children[0].textContent, $('spec').children[1].textContent] = seat(); // 이름은 다른 사람이 정한 글이라 글자로만 넣는다
   });
-  txt('skk', S.cd > 0 ? Math.ceil(S.cd) : key('KeyG'));
-  txt('skn', G.me.ch.skill);
-  cover('ski', clamp(S.cd / G.me.ch.cd, 0, 1));
+  const cd = it ? TAG.cd : S.cd;
+  txt('skk', cd > 0 ? Math.ceil(cd) : key(it ? 'KeyF' : 'KeyG'));
+  txt('skn', it ? '사슬 잡기' : G.me.ch.skill);
+  cover('ski', clamp(cd / (it ? SNARE_CD : G.me.ch.cd), 0, 1));
   show('slots', S.fight && !tag);
   if (S.fight)
     SK[G.me.ci].forEach((_, i) => {
@@ -224,14 +227,16 @@ export function updateHud(dt) {
     'hint',
     near
       ? `${key('KeyF')}  기지 이용: 임무, 기술 강화, 레이드`
-      : tipT > 0 && !G.panel && !S.hold
-        ? S.tug
-          ? ''
-          : `왼쪽 버튼 연속 공격   오른쪽 버튼 ${jackCar() ? '사슬로 차 잡기' : '사슬 잡기'}   ${key('KeyQ')} 회피`
-        : S.hold && S.hold.t < 6 && !G.panel
-          ? `오른쪽 버튼 돌려 던지기   ${S.swing ? '왼쪽 버튼 왼손 줄' : `${key('KeyT')} 잡은 채 모드 전환`}`
-          : S.wall
-            ? `${key('Space')}  벽 차고 튀어 오르기`
-            : '',
+      : it && !(TAG.cd > 0) && snareAt() !== null
+        ? `${key('KeyF')}  사슬로 잡기`
+        : tipT > 0 && !G.panel && !S.hold
+          ? S.tug
+            ? ''
+            : `왼쪽 버튼 연속 공격   오른쪽 버튼 ${jackCar() ? '사슬로 차 잡기' : '사슬 잡기'}   ${key('KeyQ')} 회피`
+          : S.hold && S.hold.t < 6 && !G.panel
+            ? `오른쪽 버튼 돌려 던지기   ${S.swing ? '왼쪽 버튼 왼손 줄' : `${key('KeyT')} 잡은 채 모드 전환`}`
+            : S.wall
+              ? `${key('Space')}  벽 차고 튀어 오르기`
+              : '',
   );
 }

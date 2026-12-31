@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FA, PI, Q, S, SH, TH, UA, V, clamp, cos, lerp, sin } from './core.js';
 import { h01 } from './city.js';
 import { scene } from './view.js';
+import { U as SURF } from './surface.js';
 import { modelBody, modelOf } from './models.js';
 
 export const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
@@ -663,6 +664,7 @@ export function makeRope(k) {
 export const scorch = (m, u, c) => {
   m.onBeforeCompile = (s) => {
     s.uniforms.dmg = u;
+    s.uniforms.uDay = SURF.uDay;
     s.uniforms.dmgC = { value: new THREE.Color(c) };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDmg;')
@@ -672,7 +674,7 @@ export const scorch = (m, u, c) => {
         '#include <common>',
         `#include <common>
 varying vec3 vDmg;
-uniform float dmg;
+uniform float dmg, uDay;
 uniform vec3 dmgC;
 float dmgH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float dmgN(vec3 p) {
@@ -694,7 +696,10 @@ if (dmg > 0.01) {
   diffuseColor.rgb *= 1.0 - 0.8 * dmgA;
 }`,
       )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += dmgC * dmgK * 2.2;');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += dmgC * dmgK * 2.2;
+// 어두운 거리에서도 윤곽이 읽히도록 가장자리에 달빛과 제 색을 얹는다
+totalEmissiveRadiance += (vec3(0.34, 0.46, 0.62) + dmgC * 0.35) * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * (0.55 + 0.45 * normal.y) * mix(0.62, 0.12, uDay);`);
   };
   m.customProgramCacheKey = () => 'dmg';
 };

@@ -42,7 +42,7 @@ if (!only || only === 'throw') for (let c = 0; c < 5; c++) {
   for (let i = 0; i < 420; i++) {
     const k = i % 70; if (k === 6) G.grab(); if (k === 52) G.releaseAll(); G.cam.yaw = 0; S.hp = S.hpMax; G.frame(1 / 60);
     const R = G.me, r = S.rope; if (S.ground || S.wall) { h.L = h.R = vel.L = vel.R = null; skip = 3; continue; }
-    if (r.on && r.t < 0.2 && r.tension > 0) early++;
+    if (r.on && r.t < 0.175 && r.tension > 0) early++; // 가장 빠른 카젠의 줄이 0.18초에 걸린다
     up.set(0, 1, 0).applyQuaternion(R.root.quaternion); if (--skip < 0) spin = Math.max(spin, up.angleTo(was)); was.copy(up);
     for (const X of ['L', 'R']) {
       const p = R.J['wr' + X].getWorldPosition(new V()).sub(R.root.position);

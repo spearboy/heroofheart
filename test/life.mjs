@@ -8,7 +8,7 @@ const ok = (n, c) => { console.log(c ? '통과' : '실패', n); if (!c) process.
   on = (n) => !only || only === n;
 G.setChar(0); G.start(); X.wipe();
 if (on('time')) {
-  ok('시작은 4월 1일 오전 8시: ' + T.label(), T.month() === 4 && T.day() === 0 && T.hour() === 8);
+  ok('시작은 4월 1일 오후 8시: ' + T.label(), T.month() === 4 && T.day() === 0 && T.hour() === 20);
   const h = T.T.h; run(12); ok('현실 2분 = 1시간 ' + ((T.T.h - h) * 10).toFixed(3), Math.abs((T.T.h - h) * 10 - 1) < 0.01);
   const seen = {}; for (let m = 0; m < 12; m++) { T.T.h = m * 72 + 12; const s = T.season(); seen[s] ??= new Set(); for (let i = 0; i < 60; i++) { T.rollWeather(); seen[s].add(T.T.wx); } }
   console.log(Object.entries(seen).map(([s, w]) => s + ':' + [...w].join(',')).join(' '));

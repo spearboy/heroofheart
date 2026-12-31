@@ -14,7 +14,7 @@ import { alive, strike, nearestFoe, wound } from './foes.js';
 import { carry, crowd, holder, lead, leash, limp, sway, tie, toss } from './people.js';
 import { walkers } from './cars.js';
 import { before } from './physics.js';
-import { EDGE } from './city.js';
+import { SEA, shore } from './city.js';
 import { jackCar, nearestBase, startTug } from './events.js';
 import { skillAt } from './craft.js';
 
@@ -529,7 +529,7 @@ function faint() {
 export function drown() {
   if (S.sink || S.down > 0 || S.mode !== 'play') return;
   releaseAll();
-  const p = V(S.p.x, -1.4, S.p.z);
+  const p = V(S.p.x, SEA + 0.2, S.p.z);
   ring(p, UP, 5, 0.9, 0xdff2ff);
   ring(p, UP, 2.6, 0.6, 0xffffff);
   for (let i = 0; i < 60; i++) emit(p, _w.set(rv() * 4, 4 + Math.random() * 9, rv() * 4), { c: i % 3 ? 0xbfdfee : 0xffffff, size: 0.2, life: 1.3, g: 15, drag: 0.4, a: 0.75 });
@@ -539,13 +539,15 @@ export function drown() {
 }
 function ashore() {
   S.sink = 0;
-  const L = EDGE - 2.6;
-  // 바깥 도로 위라 건물과 겹치지 않는다
-  S.p.set(clamp(S.p.x, -L, L), HH, clamp(S.p.z, -L, L));
+  // 가장 가까운 강변이나 바닷가 길 위. 길이라 건물과 겹치지 않는다
+  const wx = S.p.x,
+    wz = S.p.z;
+  shore(S.p, 2.4);
+  S.p.y = HH;
   S.prev.copy(S.p);
   S.v.set(0, 0, 0);
   S.ground = true;
-  S.yaw = cam.yaw = Math.atan2(-S.p.x, -S.p.z);
+  S.yaw = cam.yaw = Math.atan2(S.p.x - wx, S.p.z - wz);
   S.hp = Math.max(1, S.hp - S.hpMax * 0.2);
   S.gasp = 3.6;
   S.soak = 12;

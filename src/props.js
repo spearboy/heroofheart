@@ -4,7 +4,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { U as SURF, cbox, crown, finish, leafMaterial, surf, tube } from './surface.js';
 import { line } from './letters.js';
 import { G, S, PI, UP, V, HH, clamp, damp, sin } from './core.js';
-import { GROVE, N, SIDE, h01, hash, canvasTex, parks } from './city.js';
+import { GROVE, N, SIDE, h01, hash, canvasTex, parks, land, wet } from './city.js';
 import { camera, scene } from './view.js';
 import { BlockPool, Slots } from './pool.js';
 import { box, cyl, orb, turn, paint, join } from './geo.js';
@@ -20,7 +20,7 @@ const IRON = '#3a3d46',
   WOOD2 = '#7a5239',
   RED = '#b8342e',
   DARK = '#23232b',
-  BARK = '#6a4c40',
+  BARK = '#3a3029',
   BLACK = '#0b0b0e';
 // 색마다 [거칠기, 종류(1 금속, 2 나무), 구석 그늘]
 const MATS = {
@@ -620,6 +620,7 @@ const LINE = ['bin', 'bench', 'hydrant', 'mailbox', 'sign', 'news', 'planter', '
 function enter(b) {
   // 보도 바깥쪽 한 줄에 놓는다. 사람은 안쪽으로 걷는다
   b.items = [];
+  const sea = wet(b.i, b.j);
   const at = (side, t, d = 16.3) =>
       [
         [t, d],
@@ -633,12 +634,15 @@ function enter(b) {
     [-15.95, 15.95],
     [15.95, -15.95],
     [-15.95, -15.95],
-  ].forEach(([x, z]) => add(b, 'signal', x, z, 0));
+  ].forEach(([x, z]) => sea || add(b, 'signal', x, z, 0));
   for (let s = 0; s < 4; s++) {
+    // 강 위에서는 다리 보도의 가로등만 선다
+    if (sea && land(...at(s, 0, 22).map((v, i) => v + (i ? b.z : b.x))) < 2) continue;
     for (const t of [-11.5, 11.5]) {
       const [x, z] = at(s, t, 16.45);
       add(b, 'lamp', x, z, [-PI / 2, 0, PI / 2, PI][s]);
     }
+    if (sea) continue;
     if (s < 2)
       for (const t of [-7.5, 7.5]) {
         const [x, z] = at(s, t, 16.15);

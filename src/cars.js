@@ -3,7 +3,7 @@ import { cbox, finish, surf } from './surface.js';
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, S, PI, UP, V, HH, clamp, damp, sin, cos, wrap } from './core.js';
-import { EDGE, N, PITCH } from './city.js';
+import { EDGE, N, PITCH, drivable, land, shore } from './city.js';
 import { T as W, night } from './time.js';
 import { scene } from './view.js';
 import { box, cyl, turn, join, paint } from './geo.js';
@@ -478,12 +478,15 @@ function park(c, off) {
 }
 export function callCar(id, p) {
   const c = evCar();
+  p = { x: p.x, z: p.z }; // 방장이 보낸 자리는 벡터가 아니다
+  shore(p);
   park(c, false);
   c.net = null;
   Object.assign(c, { ev: id, won: false, pull: 0, axis: 0, dir: Math.random() < 0.5 ? 1 : -1, turn: 1 });
   c.lane = (clamp(Math.floor(p.x / PITCH), 1 - N, N - 2) + 0.5) * PITCH;
   c.home = c.lane;
   c.s = Math.round(p.z / PITCH) * PITCH;
+  if (!drivable(0, c.lane, c.s)) c.lane = c.home -= PITCH * Math.sign(c.lane - p.x); // 강변이면 뭍 쪽 길에서
   place(c);
   c.now = 10;
 }
@@ -502,7 +505,7 @@ function flee(c, t, dt) {
   c.turn -= dt;
   if (Math.abs(s - mid) < 1.4 && c.turn <= 0) {
     c.turn = 1.6;
-    const out = Math.abs(mid + c.dir * PITCH) > EDGE - PITCH,
+    const out = Math.abs(mid + c.dir * PITCH) > EDGE - PITCH || !drivable(c.axis, c.lane, mid + c.dir * 22),
       far = Math.hypot(t.x - S.p.x, t.z - S.p.z) > 130 && (c.axis ? S.p.x - t.x : S.p.z - t.z) * c.dir < 0;
     if (out || far || Math.random() < 0.3) {
       const ln = c.lane;
@@ -511,11 +514,29 @@ function flee(c, t, dt) {
       const o = c.axis ? t.x : t.z,
         w = c.axis ? S.p.x : S.p.z;
       c.dir = Math.abs(o + PITCH) > EDGE - PITCH ? -1 : Math.abs(o - PITCH) > EDGE - PITCH ? 1 : far ? Math.sign(w - o) || 1 : Math.random() < 0.5 ? 1 : -1;
+      if (!drivable(c.axis, c.lane, ln + c.dir * 22)) c.dir *= -1;
     }
   }
   return 17 * (1 - 0.8 * (c.pull || 0));
 }
-function place(c) {
+// 강가에서 길이 끊기면 모퉁이를 돌아 강변로로 들어선다
+const wrapLane = (l) => ((((Math.round(l / PITCH - 0.5) + 6) % 12) + 12) % 12 - 5.5) * PITCH;
+function bend(c, s) {
+  const mid = (Math.round(s / PITCH - 0.5) + 0.5) * PITCH;
+  if (Math.abs(s - mid) > 5 || drivable(c.axis, c.lane, mid + c.dir * 22)) return;
+  const axis = c.axis ^ 1,
+    L = [1, -1].filter((d) => drivable(axis, mid, c.lane + d * 22)),
+    n = { axis, lane: mid, dir: L[c.i % L.length] || 1 };
+  if (!L.length || (s - off(n)) * c.dir < -0.2) return;
+  const g = groups.get(c.axis + '|' + c.home + '|' + c.dir);
+  g.splice(g.indexOf(c), 1);
+  Object.assign(c, n);
+  c.home = wrapLane(mid);
+  const key = c.axis + '|' + c.home + '|' + c.dir;
+  if (!groups.has(key)) groups.set(key, []);
+  groups.get(key).push(c);
+}
+export function place(c) {
   grip(c, false);
   const o = off(c);
   c.now = c.sp * 0.6;
@@ -565,7 +586,8 @@ function want(c, x, z) {
   const stopAt = (d) => {
     w = Math.min(w, d < 0.4 ? 0 : Math.sqrt(2 * 7 * d));
   };
-  if (light(c.axis) !== 'g') {
+  if (!drivable(c.axis, c.lane, s + c.dir * 24)) w = Math.min(w, 4.5);
+  if (light(c.axis) !== 'g' && land(x, z) < 2) {
     const cross = (Math.floor((s * c.dir + 10.4) / PITCH + 0.5) + 0.5) * PITCH,
       d = cross - 10.4 - s * c.dir;
     if (d > -0.6 && d < 30 && (light(c.axis) === 'r' || d > (c.now * c.now) / 14)) stopAt(Math.max(0, d));
@@ -620,7 +642,7 @@ function drive(dt) {
           o = c.axis ? S.p.z : S.p.x;
         c.lane = a - Math.round((a - o) / (2 * SPAN)) * 2 * SPAN;
         c.s = Math.round(((c.axis ? S.p.x : S.p.z) + (Math.random() < 0.5 ? 1 : -1) * SPAN * 0.7) / PITCH) * PITCH;
-        if (Math.abs(c.lane) < EDGE - 8 && Math.abs(c.s) < EDGE - 30) {
+        if (Math.abs(c.lane) < EDGE - 8 && Math.abs(c.s) < EDGE - 30 && drivable(c.axis, c.lane, c.s)) {
           park(c, false);
           place(c);
         }
@@ -656,7 +678,11 @@ function drive(dt) {
     } else if (ds || dl || t.y < -4) {
       c.s -= ds * 2 * SPAN;
       c.lane -= dl * 2 * SPAN;
-      place(c);
+      if (drivable(c.axis, c.lane, c.s)) place(c);
+      else {
+        park(c, true);
+        c.nap = 1;
+      }
       continue;
     }
     const jolt = Math.hypot(lv.x - c.set.x, lv.z - c.set.z);
@@ -681,6 +707,7 @@ function drive(dt) {
     }
     c.dead = 0;
     grip(c, false);
+    if (!c.evc) bend(c, c.s);
     const w = c.evc ? flee(c, t, dt) : want(c, t.x, t.z);
     c.stuck = c.now < 0.5 && light(c.axis) === 'g' ? (c.stuck || 0) + dt : c.now > 3 ? 0 : c.stuck || 0;
     c.now += clamp(w - c.now, -11 * dt, 4 * dt);

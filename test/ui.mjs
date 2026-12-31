@@ -4,7 +4,7 @@ const { events: V, stats: T, tag, time, cityMod: C } = G.mods, S = G.S;
 const ok = (n, c) => { console.log(c ? '통과' : '실패', n); if (!c) process.exitCode = 1; };
 const run = (n) => { for (let i = 0; i < n; i++) G.frame(1 / 60); }, click = (b) => H['el:mousedown'].forEach((f) => f({ button: b })), tap = (c) => { key(c); key(c, false); };
 G.pause(true); G.setChar(0);
-ok('첫 저장은 4월 1일 8시', time.label().startsWith('4월 1일  오전 8:00'));
+ok('첫 저장은 4월 1일 밤 8시', time.label().startsWith('4월 1일  오후 8:00'));
 G.start(); run(5);
 const modes = []; for (let i = 0; i < 4; i++) { modes.push(+S.swing + '' + +S.fight); tap('KeyT'); }
 ok('모드 순환 ' + modes, modes.join() === '10,01,00,10' && S.fight);
@@ -54,17 +54,17 @@ const K = 'neonhartSlots', file = () => JSON.parse(localStorage[K]), card = (a, 
 const make = (k, i, c) => { E('t' + k).onclick(); hero(c); card('new', i); E('make').onclick(); };
 E('go').onclick(); ok('칸을 고르지 않으면 시작 불가', S.mode === 'menu' && E('need').textContent.includes('혼자 하기'));
 make('solo', 0, 2); ok('솔로 칸 만들기', T.me().c === 2 && G.me.ci === 2 && file().solo[0].c === 2 && file().sel.solo === 0 && E('cards').innerHTML.includes('제피라'));
-E('go').onclick(); run(2); ok('시작', S.mode === 'play' && time.T.h < 8.1); T.gain(500); T.spend(2); const L2 = T.me().lv; time.T.h = 33; V.law[4] = 12; G.toMenu();
+E('go').onclick(); run(2); ok('시작', S.mode === 'play' && time.T.h < 20.1); T.gain(500); T.spend(2); const L2 = T.me().lv; time.T.h = 33; V.law[4] = 12; G.toMenu();
 E('mk').onclick(); ok('솔로 칸만 있으면 멀티 불가', !G.net.peer && E('need').textContent.includes('함께 하기') && !E('mk').disabled);
-make('solo', 1, 4); ok('칸마다 도시가 따로', time.T.h === 8 && V.law[4] === 70 && T.me().lv === 1); make('multi', 1, 1); T.gain(300); const L3 = T.me().lv; T.save();
+make('solo', 1, 4); ok('칸마다 도시가 따로', time.T.h === 20 && V.law[4] === 70 && T.me().lv === 1); make('multi', 1, 1); T.gain(300); const L3 = T.me().lv; T.save();
 ok('솔로와 멀티 분리', file().solo[0].lv === L2 && file().solo[1].lv === 1 && file().multi[1].lv === L3 && !file().multi[1].city && !file().multi[0]);
 time.T.h = 77; T.save(); E('tsolo').onclick(); card('pick', 0); ok('저장 복원', T.me().lv === L2 && T.me().add[2] === 1 && time.T.h === 33 && V.law[4] === 12);
-G.mods.game.enter('multi'); ok('멀티는 4월 1일 8시부터', time.T.h === 8 && T.me().lv === L3 && G.me.ci === 1);
+G.mods.game.enter('multi'); ok('멀티는 4월 1일 밤 8시부터', time.T.h === 20 && T.me().lv === L3 && G.me.ci === 1);
 G.net.live = true; E('tsolo').onclick(); card('pick', 0); ok('방에 있으면 캐릭터 고정', T.picked().k === 'multi'); G.start(); run(2); E('leave').onclick(); ok('방을 나가면 이어 하기 없음', S.mode === 'menu' && E('back').hidden && !G.net.live);
 E('tsolo').onclick(); card('del', 1); ok('한 번 누르면 그대로', !!file().solo[1]); card('del', 1); ok('두 번 누르면 삭제', !file().solo[1] && !!file().solo[0] && !!file().multi[1]);
 const f = file(); f.solo[0].add = [99, 0, 0, 0, 0]; f.solo[1] = { ...f.multi[1], city: { h: 'x', law: [null, 1e9], wx: '__proto__' } }; f.solo[2] = 5; f.multi = 'x'; f.sel = { solo: 9 }; f.tab = 'q'; localStorage[K] = JSON.stringify(f); T.load();
 ok('망가진 칸 무시', !T.slots('solo')[0] && T.slots('solo')[1].lv === L3 && !T.slots('solo')[2] && T.slots('multi').every((x) => x === null) && T.sel('solo') === null && T.tab() === 'solo');
-T.pick('solo', 1); ok('망가진 도시 값 무시', time.T.h === 8 && V.law.every((x) => x === 70));
+T.pick('solo', 1); ok('망가진 도시 값 무시', time.T.h === 20 && V.law.every((x) => x === 70));
 T.wipe(); delete localStorage[K]; const z = (lv, xp = 0) => ({ lv, xp, add: [0, 0, 0, 0, 0] }); localStorage.neonhartSave = JSON.stringify({ v: 1, h: 50, wx: 'rain', until: 52, white: 0, law: Array(16).fill(33), heroes: [z(3), z(1), z(9), z(1, 5), z(4)] });
 G.mods.game.boot(); ok('예전 저장 옮기기', T.slots('solo').map((h) => h.c + ':' + h.lv).join() === '2:9,4:4,0:3' && time.T.h === 50 && V.law[0] === 33 && G.me.ci === 2 && T.slots('solo')[1].city.h === undefined);
 { // 첫 화면: 전체 화면 권유와 버전

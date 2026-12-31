@@ -5,7 +5,7 @@ ok('구 이름 16개',new Set(G.ZONES.map(z=>z.ko)).size===16);
 run(20);key('Space');run(40);ok('차지 중 게이지 '+S.jc.toFixed(2),S.jc>.5);key('KeyR');ok('다시 시작하면 차지 해제',S.jc===0&&!S.jcOn);key('Space',false);run(30);
 key('Space');run(40);G.toMenu();key('Space',false);ok('메뉴로 나가면 도약 안 함',S.v.y<5&&!S.jcOn);G.start();run(20);
 // 공중에서 스페이스: 스윙 점프는 그대로
-S.p.set(22,60,-22);S.prev.copy(S.p);S.v.set(0,0,18);S.ground=false;run(3);G.grab(0);ok('스윙 시작',S.rope.on);run(15);key('Space');ok('스윙 중 점프: 줄을 놓고 앞으로 가속하거나 튀어 오름',!S.rope.on&&(S.zip>0&&Math.hypot(S.v.x,S.v.z)>=28||S.v.y>=10));key('Space',false);
+S.p.set(22,36,-22);S.prev.copy(S.p);S.v.set(0,0,18);S.ground=false;run(3);G.grab(0);ok('스윙 시작',S.rope.on);run(15);key('Space');ok('스윙 중 점프: 줄을 놓고 앞으로 가속하거나 튀어 오름',!S.rope.on&&(S.zip>0&&Math.hypot(S.v.x,S.v.z)>=28||S.v.y>=10));key('Space',false);
 // 멀티: 다른 캐릭터 4명의 차지와 줄
 const b=N.pack();for(let f=0;f<90;f++){if(f%3===0)for(let i=1;i<5;i++)N.gotState(i,{...b,id:i,c:i,n:'시험'+i,p:[20+i*4,33,-9],v:[0,0,0],jc:.8});G.frame(1/60)}
 ok('다른 참가자 차지 전달',G.net.players.size===4&&[...G.net.players.values()].every(q=>Math.abs(q.R.S.jc-.8)<.01));

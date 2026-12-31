@@ -6,7 +6,7 @@ import { _t, pose, updateRope, updateScarf, updateWind } from './motion.js';
 import { updateFx } from './heroFx.js';
 import { rv, updateParticles } from './fx.js';
 import { cast } from './rays.js';
-import { SUN, aimSun, camera, draw, watchSpeed, rim, scene, sky } from './view.js';
+import { SUN, aimSun, camera, draw, watchSpeed, rim, scene, sky, fit } from './view.js';
 import { layTrees, streamCity, watchZone } from './city.js';
 import { physStep, syncGhosts } from './physics.js';
 import { updateWorld } from './world.js';
@@ -146,7 +146,7 @@ export function frame(dt) {
   }
   updateWind();
   const fov = G.cine ? 48 : cam.dist ? 45 : first ? 78 : 65 + clamp(sp - 10, 0, 30) * 0.55;
-  camera.fov = damp(camera.fov, fov, 4, dt);
+  camera.fov = damp(camera.fov, fit(fov), 4, dt);
   if (menu && G.shot) G.shot(camera, dt); // 이야기 장면
   camera.updateProjectionMatrix();
   S.p = H.p; // 도시는 카메라가 있는 곳을 채운다

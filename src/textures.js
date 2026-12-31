@@ -103,7 +103,7 @@ function crack(gs, x, y, a, len, w, fork = 2) {
   }
 }
 /* 외벽 4종: 벽돌, 석재, 콘크리트, 유리. 창 한 칸 = 4m = 128px */
-const LIT = ['#ffb45e', '#ffdf9e', '#ffcf86', '#ffe9c4', '#cfe2ff'];
+const LIT = ['#ffab52', '#e8944a', '#ffc678', '#d9ae7c', '#8fb9c9'];
 function facade(kind) {
   const L = layers(1024),
     { c, rect } = L,
@@ -113,25 +113,28 @@ function facade(kind) {
   e.fillStyle = '#000';
   e.fillRect(0, 0, 512, 512);
   if (kind === 0) {
-    rect(0, 0, 1024, 1024, '#c9bab0', 90, 235);
-    for (let y = 0; y < 64; y++)
-      for (let x = -1; x < 32; x++) {
-        const v = (205 + rnd() * 50) | 0;
-        const o = rnd() < 0.07 ? 0.72 : rnd() < 0.08 ? 1.08 : 1,
-          X = x * 32 + (y & 1) * 16 + 1,
-          Y = y * 16 + 1;
-        rect(X, Y, 30, 14, `rgb(${Math.min(255, v * o) | 0},${(v * 0.9 * o) | 0},${(v * 0.84 * o) | 0})`, (150 + rnd() * 40) | 0, 205 + rnd() * 30);
-        rect(X, Y, 30, 1.2, 'rgba(255,240,225,.28)');
-        rect(X, Y + 12.8, 30, 1.2, 'rgba(40,20,20,.28)');
+    // 벽돌 한 줄 12.5cm. 줄눈은 가는 선으로만 긋고 벽돌마다 밝기를 조금씩 달리한다
+    rect(0, 0, 1024, 1024, '#d9c6ba', 165, 220);
+    for (let y = 0; y < 256; y++) {
+      const o = (y & 1) * 6.4;
+      for (let x = -1; x < 80; x++) {
+        const v = 0.66 + rnd() * 0.44 - (rnd() < 0.06 ? 0.22 : 0);
+        c.fillStyle = `rgb(${(232 * v) | 0},${(206 * v) | 0},${(190 * v) | 0})`;
+        c.fillRect(x * 12.8 + o, y * 4, 12.8, 4);
+        rect(x * 12.8 + o, y * 4, 0.8, 4, 'rgba(60,48,44,.55)', 80);
       }
+      rect(0, y * 4, 1024, 0.9, 'rgba(60,48,44,.6)', 80);
+    }
+    L.speck(2600, 20, 120, 9, 0.07); // 그을음
   } else if (kind === 1) {
     rect(0, 0, 1024, 1024, '#cfc8be', 80, 220);
-    for (let y = 0; y < 16; y++)
-      for (let x = -1; x < 8; x++) {
-        const v = (226 + rnd() * 26) | 0;
-        rect(x * 128 + (y & 1) * 64 + 2, y * 64 + 2, 124, 60, `rgb(${v},${v - 5},${v - 14})`, 160 + rnd() * 24, 205);
-        rect(x * 128 + (y & 1) * 64 + 2, y * 64 + 2, 124, 2, 'rgba(255,255,255,.4)');
-        rect(x * 128 + (y & 1) * 64 + 2, y * 64 + 59, 124, 3, 'rgba(60,50,50,.3)');
+    for (let y = 0; y < 32; y++)
+      for (let x = -1; x < 16; x++) {
+        const v = (198 + rnd() * 50) | 0,
+          X = x * 64 + (y & 1) * 32 + 1;
+        rect(X, y * 32 + 1, 62.6, 30.6, `rgb(${v},${v - 5},${v - 14})`, 160 + rnd() * 24, 205);
+        rect(X, y * 32 + 1, 62.6, 1.2, 'rgba(255,255,255,.3)');
+        rect(X, y * 32 + 29.6, 62.6, 1.8, 'rgba(50,44,44,.35)');
       }
     L.speck(5000, 150, 255, 4, 0.13);
   } else if (kind === 2) {
@@ -152,7 +155,8 @@ function facade(kind) {
     for (let i = 0; i < 8; i++) {
       const X = i * 128,
         Y = j * 128,
-        on = rnd() < 0.34,
+        on = rnd() < 0.23,
+        dimly = 0.22 + rnd() ** 2 * 0.78, // 방마다 밝기가 다르다
         lit = LIT[(rnd() * LIT.length) | 0],
         gl = ['#2b3450', '#333d5c', '#27304a', '#3a4566'][(rnd() * 4) | 0];
       const pane = (x, y, w, h) => {
@@ -187,7 +191,9 @@ function facade(kind) {
         rect(X + x, Y + y, 1.4, h, 'rgba(8,8,18,.4)');
         if (on) {
           e.fillStyle = lit;
+          e.globalAlpha = dimly;
           e.fillRect((X + x) / 2, (Y + y) / 2, w / 2, h / 2);
+          e.globalAlpha = 1;
           e.fillStyle = 'rgba(0,0,0,.45)';
           if (rnd() < 0.5) e.fillRect((X + x + rnd() * w * 0.6) / 2, (Y + y + h * 0.45) / 2, w * 0.16, h * 0.28);
         }
@@ -220,13 +226,13 @@ function facade(kind) {
       }
     }
   if (kind < 3)
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 170; i++) {
       const x = ((rnd() * 8) | 0) * 128 + 14 + rnd() * 100,
         y = ((rnd() * 8) | 0) * 128 + 116,
-        l = 14 + rnd() * 60,
+        l = 20 + rnd() * 95,
         g = c.createLinearGradient(0, y, 0, y + l);
-      g.addColorStop(0, 'rgba(52,42,48,.3)');
-      g.addColorStop(1, 'rgba(52,42,48,0)');
+      g.addColorStop(0, 'rgba(26,22,24,.42)');
+      g.addColorStop(1, 'rgba(26,22,24,0)');
       c.fillStyle = g;
       c.fillRect(x, y, 1.5 + rnd() * 5, l);
     }
@@ -242,7 +248,7 @@ export function road(PITCH) {
     m = n / PITCH,
     L = layers(n, Q.tex > 1 ? 2048 : 1024),
     { c, rect } = L;
-  rect(0, 0, n, n, '#4b4b4e', 128, 225);
+  rect(0, 0, n, n, '#363637', 128, 225);
   L.speck(Q.tex > 1 ? 170000 : 60000, 35, 130, Q.tex > 1 ? 1.1 : 3, 0.17);
   for (const q of [1.6, 3.4, 40.6, 42.4])
     for (const v of [0, 1]) {
@@ -274,13 +280,13 @@ export function road(PITCH) {
       y = rnd() * n;
     a ? c.fillRect(x, y, 40 + rnd() * 90, 60 + rnd() * 160) : c.fillRect(y, x, 60 + rnd() * 160, 40 + rnd() * 90);
   }
-  const line = (x, y, w, h, col = '#e6dfd2') => {
+  const line = (x, y, w, h, col = '#a19c90') => {
     rect(x * m, y * m, w * m, h * m, col, 140, 170);
   };
   for (let i = 9.5; i < 34.5; i += 4)
     for (const q of [0, 43.93]) {
-      line(i, q, 2.2, 0.07, '#edbe5a');
-      line(q, i, 0.07, 2.2, '#edbe5a');
+      line(i, q, 2.2, 0.07, '#9c7a38');
+      line(q, i, 0.07, 2.2, '#9c7a38');
     } // 중앙선
   for (const a of [5.9, 36.0])
     for (let i = 0; i < 5; i++)
@@ -314,17 +320,17 @@ export function road(PITCH) {
   c.strokeStyle = 'rgba(30,28,36,.55)';
   L.h.strokeStyle = 'rgba(60,60,60,.6)';
   for (let i = 0; i < 14; i++) crack([c], rnd() * n, rnd() * n, rnd() * 6.3, 70 + rnd() * 130, 1.3);
-  rect(5 * m, 5 * m, 34 * m, 34 * m, '#a09a96', 150, 215);
+  rect(5 * m, 5 * m, 34 * m, 34 * m, '#67635f', 150, 215);
   return L.done(1.6);
 }
 /* 보도블록 4m */
 export function paving() {
   const L = layers(512),
     { rect } = L;
-  rect(0, 0, 512, 512, '#6f6a69', 70, 235);
+  rect(0, 0, 512, 512, '#403d3c', 70, 235);
   for (let y = 0; y < 8; y++)
     for (let x = -1; x < 4; x++) {
-      const v = (138 + rnd() * 34) | 0;
+      const v = (88 + rnd() * 34) | 0;
       rect(x * 128 + (y & 1) * 64 + 2, y * 64 + 2, 124, 60, `rgb(${v},${v - 5},${v - 10})`, (165 + rnd() * 24) | 0, 205);
     }
   L.speck(9000, 80, 235, 2.4, 0.18);
@@ -405,21 +411,4 @@ export function smoke() {
     g.fillRect(0, 0, 128, 128);
   }
   return wrapTex(c, false);
-}
-
-/* 물결 */
-export function waves() {
-  const c = canvas(256, 256),
-    g = c.getContext('2d'),
-    im = g.createImageData(256, 256);
-  for (let y = 0; y < 256; y++)
-    for (let x = 0; x < 256; x++) {
-      const u = (x / 256) * Math.PI * 2,
-        v = (y / 256) * Math.PI * 2,
-        h = sin(u * 3 + sin(v * 2) * 1.6) + sin(v * 5 + sin(u * 3) * 1.3) * 0.6 + sin(u * 9 + v * 7) * 0.3 + sin(u * 4 - v * 11) * 0.25,
-        k = (h / 4.3 + 0.5) * 255;
-      im.data.set([k, k, k, 255], (y * 256 + x) * 4);
-    }
-  g.putImageData(im, 0, 0);
-  return normalFrom(c, 7);
 }

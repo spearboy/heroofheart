@@ -1,4 +1,4 @@
-import { EDGE, N, PITCH, SIDE, ZONES, boxes, near, zoneMid, zoneOf } from './city.js';
+import { DECKS, DISTRICT, DNAME, LAND, N, PITCH, SIDE, ZONES, boxes, near, wet, zoneMid, zoneOf } from './city.js';
 import { $, S, cam, clamp, cos, sin } from './core.js';
 import { net } from './net.js';
 import { orbs } from './orbs.js';
@@ -40,13 +40,15 @@ export function drawBase() {
   g.fillStyle = SEAC;
   g.fillRect(0, 0, BIG, BIG);
   g.fillStyle = street();
-  g.fillRect(X(EDGE), X(EDGE), 2 * EDGE * k, 2 * EDGE * k);
+  for (const [x0, x1, z0, z1] of [...LAND, ...DECKS]) g.fillRect(X(x1), X(z1), (x1 - x0) * k, (z1 - z0) * k);
   g.fillStyle = lot();
-  for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) g.fillRect(X(i * PITCH + 17), X(j * PITCH + 17), 34 * k, 34 * k);
+  for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) if (!wet(i, j)) g.fillRect(X(i * PITCH + 17), X(j * PITCH + 17), 34 * k, 34 * k);
   for (const b of [...boxes].sort((a, b) => a.y1 - b.y1)) {
     g.fillStyle = shade(b);
     g.fillRect(X(b.x1), X(b.z1), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
   }
+  g.fillStyle = '#a4a39b';
+  for (const [x0, x1, z0, z1] of DECKS) g.fillRect(X(x1), X(z1), (x1 - x0) * k, (z1 - z0) * k);
   g.strokeStyle = '#e6e1d6';
   g.lineWidth = 3;
   g.beginPath();
@@ -74,7 +76,7 @@ export function drawBase() {
     const q = ZONES[i];
     for (const [t, f, c, dy] of [
       [q.ko, 40, '#e6e1d6', -52],
-      [q.en, 20, '#ffb07c', -20],
+      [DNAME[DISTRICT[i]], 22, '#ffb07c', -20],
     ]) {
       g.font = `800 ${f}px "Malgun Gothic",sans-serif`;
       g.lineWidth = f * 0.24;
@@ -124,12 +126,12 @@ export function drawMini() {
   g.scale(-k, -k);
   g.translate(-S.p.x, -S.p.z);
   g.fillStyle = street();
-  g.fillRect(-EDGE, -EDGE, 2 * EDGE, 2 * EDGE);
+  for (const [x0, x1, z0, z1] of [...LAND, ...DECKS]) g.fillRect(x0, z0, x1 - x0, z1 - z0);
   g.fillStyle = lot();
   const ci = Math.round(S.p.x / PITCH),
     cj = Math.round(S.p.z / PITCH);
   for (let i = ci - 3; i <= ci + 3; i++)
-    for (let j = cj - 3; j <= cj + 3; j++) if (Math.abs(i) <= N && Math.abs(j) <= N) g.fillRect(i * PITCH - 17, j * PITCH - 17, 34, 34);
+    for (let j = cj - 3; j <= cj + 3; j++) if (Math.abs(i) <= N && Math.abs(j) <= N && !wet(i, j)) g.fillRect(i * PITCH - 17, j * PITCH - 17, 34, 34);
   g.strokeStyle = '#0008';
   g.lineWidth = 0.6;
   for (const b of near(S.p.x - W, S.p.z - W, S.p.x + W, S.p.z + W).sort((p, q) => p.y1 - q.y1)) {

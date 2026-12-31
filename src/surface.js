@@ -88,6 +88,11 @@ const SIGN = `
 float on=smoothstep(.3,.62,dot(tx,vec3(equal(vec3(floor(mod(hs,3.))),vec3(0.,1.,2.))))),lum=dot(vColor.rgb,vec3(.3,.6,.1));
 vec3 ink=lum>.3?vec3(.03,.028,.03):vec3(.93,.87,.74);diffuseColor.rgb=mix(diffuseColor.rgb,ink,on);roughnessFactor=mix(roughnessFactor,.35,on);
 totalEmissiveRadiance+=(lum>.3?diffuseColor.rgb*.9:mix(diffuseColor.rgb*.5,ink*1.7,on))*(1.-uDay);}`;
+// 세로 네온: 글자와 테두리 관이 밤에 스스로 빛나고 이따금 깜빡인다
+const NEON = `
+{float hs=hc(floor(vSeat*3.)+.5)*17.99;vec3 tx=texture2D(map,vec2((vMapUv.x+floor(hs/3.))/6.,vMapUv.y)).rgb;
+float on=vMapUv.x<-.5?.75:smoothstep(.3,.62,dot(tx,vec3(equal(vec3(floor(mod(hs,3.))),vec3(0.,1.,2.))))),fl=hs>13.?.25+.75*step(.22,hc(vec2(floor(uT*11.),hs))):1.;
+vec3 nc=vColor.rgb;diffuseColor.rgb=mix(vec3(.018,.018,.022),nc*.35,on);roughnessFactor=.4;totalEmissiveRadiance+=(nc*on*4.+nc*.035)*(1.-uDay*.8)*fl;}`;
 /* 종류: wall 외벽, street 길, paint 색칠한 물건, shop 상가와 옥상 설비, car 차 유리와 부속, sign 간판, leaf 잎
    finish() 로 마감한 물건은 꼭짓점 색의 알파에 재질을 담는다: 소수부 거칠기, 1 대 금속, 2 대 나무, 3 이상 차 유리(천장 높이별). 음수면 인스턴스 색을 입히지 않는다 */
 export function surf(m, kind) {
@@ -96,7 +101,7 @@ export function surf(m, kind) {
     old?.call(m, s, r);
     Object.assign(s.uniforms, U);
     s.vertexShader =
-      (kind === 'car' ? 'varying vec3 vCam;' : kind === 'sign' ? 'flat varying vec2 vSeat;' : '') +
+      (kind === 'car' ? 'varying vec3 vCam;' : /sign|neon/.test(kind) ? 'flat varying vec2 vSeat;' : '') +
       'varying vec3 vW,vWN,vO;varying float vDist;uniform float uT;\n' +
       s.vertexShader.replace(
         '#include <color_vertex>',
@@ -106,7 +111,7 @@ if(color.a<0.)vColor.rgb=color.rgb;
 #endif`,
       ).replace(
         '#include <project_vertex>',
-        `${kind === 'car' ? 'vCam=(inverse(instanceMatrix)*vec4(cameraPosition,1.)).xyz;' : kind === 'sign' ? 'vSeat=instanceMatrix[3].xz;' : ''}${kind === 'leaf' ? 'transformed.xz+=vec2(sin(uT*1.7+position.y*2.1+position.x*3.),cos(uT*1.3+position.z*2.7))*.035*smoothstep(-.4,1.6,position.y);' : ''}
+        `${kind === 'car' ? 'vCam=(inverse(instanceMatrix)*vec4(cameraPosition,1.)).xyz;' : /sign|neon/.test(kind) ? 'vSeat=instanceMatrix[3].xz;' : ''}${kind === 'leaf' ? 'transformed.xz+=vec2(sin(uT*1.7+position.y*2.1+position.x*3.),cos(uT*1.3+position.z*2.7))*.035*smoothstep(-.4,1.6,position.y);' : ''}
 vec4 wp4=vec4(transformed,1.);vec3 wn=objectNormal;
 #ifdef USE_INSTANCING
 wp4=instanceMatrix*wp4;wn=mat3(instanceMatrix)*wn;
@@ -115,9 +120,12 @@ vW=(modelMatrix*wp4).xyz;vWN=normalize(mat3(modelMatrix)*wn);vO=position;vDist=d
 #include <project_vertex>`,
       );
     const F = {
+      sea: `float nf=1.-smoothstep(12.,90.,vDist),ff=1.-smoothstep(90.,330.,vDist);vec2 wq=vW.xz;
+vec2 wd=(vec2(n3(vec3(wq*vec2(.16,.42),uT*.45)),n3(vec3(wq.yx*vec2(.2,.38),uT*.45+7.)))-.5)*.22*ff+(vec2(n3(vec3(wq*vec2(.9,2.3),uT*.9+3.)),n3(vec3(wq.yx*vec2(1.1,2.1),uT*.9+11.)))-.5)*.26*nf;
+normal=normalize((viewMatrix*vec4(wd.x,1.,wd.y,0.)).xyz);roughnessFactor=mix(.46,.2,ff*.5+nf*.5);diffuseColor.rgb*=.8+.5*n3(vec3(wq*.03,2.));`,
       wall: `float bare=step(length(fwidth(vMapUv)),length(fwidth(vW))*.004);
 if(bare>.5){normal=nonPerturbedNormal;metalnessFactor=0.;roughnessFactor=.88;totalEmissiveRadiance=vec3(0.);
-float up=step(.5,vWN.y),big=fb(vW*.35),fine=1.-smoothstep(14.,60.,vDist);
+float up=step(.985,vWN.y),slope=step(.1,vWN.y)*(1.-up),big=fb(vW*.35),fine=1.-smoothstep(14.,60.,vDist);
 vec3 roof=vec3(0.);
 if(up>.5&&vW.y>1.){roof=mix(vec3(.125,.122,.128),vec3(.185,.176,.168),big);
 if(DETAIL>0){float gr=n3(vW*41.)*.6+n3(vW*17.)*.4;roof*=1.+(gr-.5)*.42*fine;
@@ -128,7 +136,12 @@ diffuseColor.rgb=mix(vColor.rgb*(.8+.25*big),mix(roof,vColor.rgb*(.8+.3*big),ste
 #ifdef GARDEN
 if(up>.5&&vW.y<1.&&vColor.g>vColor.r*1.5)garden(vW,fine,diffuseColor.rgb,roughnessFactor,normal);
 #endif
-if(up<.5&&vW.y>4.&&abs(vColor.r-.272)<.012)diffuseColor.rgb*=mix(1.,mix(.5,1.08,smoothstep(.12,.42,fract(vW.y*5.5))),fine);}
+if(distance(vColor.rgb,vec3(.0437,.0232,.0908))<.004&&up<.5){float al=abs(vWN.x)>abs(vWN.z)?vW.z:vW.x;vec2 q=vec2(al*2.4+vW.y*1.2,al*2.4-vW.y*1.2),e=abs(fract(q)-.5);float r=hc(floor(q)+3.),ld=1.-smoothstep(.4,.46,max(e.x,e.y))*(1.-smoothstep(30.,90.,vDist));
+vec3 gc=r<.4?vec3(1.,.42,.08):r<.6?vec3(.85,.07,.04):r<.8?vec3(.1,.22,.75):vec3(1.,.72,.3);diffuseColor.rgb=gc*.08;roughnessFactor=.25;totalEmissiveRadiance=gc*ld*(.3+.4*n3(vW*.8))*(1.1-uDay);}
+else if(up<.5){float hiC=max(vColor.r,max(vColor.g,vColor.b)),loC=min(vColor.r,min(vColor.g,vColor.b)),al=abs(vWN.x)>abs(vWN.z)?vW.z:vW.x;
+if(slope>.5){float ry=vW.y*3.4,sx=al*2.6+floor(ry)*.5;diffuseColor.rgb*=mix(1.,(.72+.5*hc(vec2(floor(sx),floor(ry))))*mix(.55,1.,smoothstep(.0,.22,fract(ry)))*mix(.7,1.,smoothstep(0.,.1,fract(sx))),1.-smoothstep(25.,90.,vDist));}
+else if(hiC>.05){if((hiC-loC)/hiC<.34){float ry=vW.y*1.6,sx=al*.8+floor(ry)*.5;diffuseColor.rgb*=mix(1.,(.84+.3*hc(vec2(floor(sx),floor(ry))))*mix(.55,1.,smoothstep(0.,.07,fract(ry))*smoothstep(0.,.045,fract(sx))),1.-smoothstep(40.,130.,vDist));}
+else diffuseColor.rgb*=mix(1.,.62+.5*smoothstep(.1,.45,abs(fract(al*2.9)-.5)),fine);}}}
 if(DETAIL>0){float a=fb(vW*vec3(.09,.07,.09)),st=fb(vec3(vW.x*1.3,vW.y*.09,vW.z*1.3));
 float ws=smoothstep(.12,.4,rough0);
 diffuseColor.rgb*=.78+.42*a;diffuseColor.rgb*=1.-.26*smoothstep(.5,.78,st)*step(abs(vWN.y),.5)*ws;
@@ -153,22 +166,23 @@ if(DETAIL>0){float a=fb(vO*5.5),b=n3(vO*34.);float fade=1.-smoothstep(12.,45.,vD
 diffuseColor.rgb*=1.+((a-.5)*.3+(b-.5)*.1)*fade;roughnessFactor=clamp(roughnessFactor*(1.+(a-.5)*.7*fade),.04,1.);}${kind === 'car' ? `
 if(mk>=3.){vec3 cb=cabin(vO,normalize(vO-vCam),fract(ma)+.5,mk==3.?.46:mk==4.?.62:.95);diffuseColor.rgb=vec3(.01);roughnessFactor=.045;totalEmissiveRadiance+=cb*(.06+.62*uDay);}` : ''}`,
       leaf: `if(vMapUv.y>.975&&vMapUv.x<.025)diffuseColor.rgb*=vColor.r>vColor.b*1.6?.4+.75*n3(vO*vec3(24.,2.5,24.)):.85+.3*fb(vO*7.);else diffuseColor.rgb*=1.15+.5*h3(floor(vO*3.));totalEmissiveRadiance+=diffuseColor.rgb*uDay*.2;`,
-    }[/shop|car|sign/.test(kind) ? 'paint' : kind];
+    }[/shop|car|sign|neon/.test(kind) ? 'paint' : kind];
     s.fragmentShader =
       'varying vec3 vW,vWN,vO;varying float vDist;uniform float uSnow,uWet,uT,uShop,uDay;\n' +
       NOISE +
       ROOM_FN +
-      (kind === 'wall' ? '\n#define GARDEN' + GARDEN_FN : kind === 'car' ? CAB_FN : kind === 'sign' ? 'flat varying vec2 vSeat;' : '') +
+      (kind === 'wall' ? '\n#define GARDEN' + GARDEN_FN : kind === 'car' ? CAB_FN : /sign|neon/.test(kind) ? 'flat varying vec2 vSeat;' : '') +
       '\n' +
-      (kind === 'sign' ? s.fragmentShader.replace('#include <map_fragment>', '') : s.fragmentShader).replace(
+      (/sign|neon/.test(kind) ? s.fragmentShader.replace('#include <map_fragment>', '') : s.fragmentShader).replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 float rough0=roughnessFactor;
 ${F}
-${kind === 'wall' ? ROOM : kind === 'shop' ? SHOP : kind === 'sign' ? SIGN : ''}
+${kind === 'wall' ? ROOM : kind === 'shop' ? SHOP : kind === 'sign' ? SIGN : kind === 'neon' ? NEON : ''}
 if(uSnow>.01){float sn=uSnow*smoothstep(.45,.85,vWN.y+(n3(vW*1.7)-.5)*.35);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.88,.95),sn*.92);roughnessFactor=mix(roughnessFactor,.85,sn);}
 {vec3 dx=dFdx(normal),dy=dFdy(normal);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(.3,.6*(dot(dx,dx)+dot(dy,dy)))));}`,
       );
+    if (kind === 'sea') s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=.12;'); // 보조광이 물 위에 둥근 얼룩으로 뜨지 않게
   };
   m.customProgramCacheKey = () => kind + (old ? old.toString().length : '');
   const set = () => {

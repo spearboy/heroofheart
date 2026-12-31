@@ -3,7 +3,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { G, S, V, HH } from './core.js';
-import { EDGE, cells, SIDE, N } from './city.js';
+import { cells, SIDE, N } from './city.js';
+import { DECKS, LAND, land, landMesh } from './land.js';
 import { BlockPool } from './pool.js';
 import { hit } from './moves.js';
 
@@ -30,7 +31,10 @@ export async function initPhysics() {
   await RAPIER.init();
   world = new RAPIER.World({ x: 0, y: -20, z: 0 });
   world.timestep = H;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(EDGE, 1, EDGE).setTranslation(0, -1, 0).setFriction(0.9).setCollisionGroups(GROUP.fixed));
+  // 바닥은 이음매 없는 한 장의 그물이다. 상자를 맞붙이면 이음매의 세로 면에 차가 걸린다. 상자는 그물을 뚫고 떨어진 것만 받친다
+  const fixed = (d) => world.createCollider(d.setFriction(0.9).setCollisionGroups(GROUP.fixed));
+  fixed(RAPIER.ColliderDesc.trimesh(...landMesh(), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES));
+  for (const [x0, x1, z0, z1] of [...LAND, ...DECKS]) fixed(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, 1, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, -1.4, (z0 + z1) / 2));
   const cap = () => RAPIER.ColliderDesc.capsule(0.6, 0.35).setFriction(0.15).setRestitution(0).setCollisionGroups(GROUP.hero);
   hero = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().lockRotations().setGravityScale(0).setCcdEnabled(true).setCanSleep(false));
   heroCol = world.createCollider(cap().setMass(350), hero);
@@ -113,7 +117,7 @@ export function physStep() {
       S.onBody = 0.05;
     }
     if (k > 4) G.shake = Math.max(G.shake, Math.min(0.9, k * 0.05));
-    if (S.p.y < HH && Math.abs(S.p.x) < EDGE && Math.abs(S.p.z) < EDGE) S.p.y = HH;
+    if (S.p.y < HH && S.p.y > 0 && land(S.p.x, S.p.z)) S.p.y = HH;
   }
   last.copy(S.p);
 }

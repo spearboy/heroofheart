@@ -5,12 +5,13 @@ import { G, V, clamp } from './core.js';
 /* 그래픽 등급. 0 매우 낮음 … 4 매우 높음 */
 export const GFX = ['매우 낮음', '낮음', '중간', '높음', '매우 높음'];
 // near: 영웅 둘레 near 미터는 촘촘한 그림자 지도를 따로 쓴다. 4096 한 장보다 선명하고 훨씬 싸다
+// mp: 그리는 픽셀 수의 상한(백만). 화면이 넓을수록 해상도만 낮추고, 음영과 빛 번짐과 색 보정은 어느 등급에서도 끄지 않는다
 const LV = [
-  { ratio: 0.6, shadow: 1024, area: 40, near: 0, msaa: 0, post: 0, tex: 0.5, detail: 0, rooms: 0, view: 250, aniso: 2 },
-  { ratio: 0.8, shadow: 1024, area: 50, near: 0, msaa: 0, post: 0, tex: 1, detail: 0, rooms: 0, view: 340, aniso: 4 },
-  { ratio: 1, shadow: 2048, area: 60, near: 0, msaa: 2, post: 1, tex: 1, detail: 1, rooms: 0, view: 460, aniso: 8 },
-  { ratio: 1.25, shadow: 2048, area: 90, near: 24, msaa: 4, post: 2, tex: 2, detail: 1, rooms: 1, view: 460, aniso: 16 },
-  { ratio: 2, shadow: 2048, area: 110, near: 19, msaa: 4, post: 3, tex: 2, detail: 1, rooms: 1, view: 560, aniso: 16 },
+  { ratio: 0.8, mp: 0.95, shadow: 1024, area: 40, near: 0, msaa: 0, post: 1, tex: 1, detail: 0, rooms: 1, view: 250, aniso: 4 },
+  { ratio: 1, mp: 1.4, shadow: 1024, area: 50, near: 0, msaa: 0, post: 1, tex: 1, detail: 1, rooms: 1, view: 340, aniso: 4 },
+  { ratio: 1, mp: 2.3, shadow: 2048, area: 60, near: 0, msaa: 0, post: 2, tex: 1, detail: 1, rooms: 1, view: 460, aniso: 4 },
+  { ratio: 1.25, mp: 3.7, shadow: 2048, area: 90, near: 24, msaa: 2, post: 2, tex: 2, detail: 1, rooms: 1, view: 460, aniso: 16 },
+  { ratio: 2, mp: 8.3, shadow: 2048, area: 110, near: 19, msaa: 4, post: 3, tex: 2, detail: 1, rooms: 1, view: 560, aniso: 16 },
 ];
 let level = 3,
   chosen = false;
@@ -26,7 +27,6 @@ export const onGfx = (f) => hooks.push(f);
 export const gfx = () => level;
 let composer = null;
 export const renderer = globalThis.__renderer?.() ?? new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); // 점검 환경은 가짜 렌더러를 넣는다
-renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -34,8 +34,12 @@ renderer.toneMappingExposure = 1.15;
 document.body.prepend(renderer.domElement);
 export const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xe79a86, 90, 430);
+// 아주 넓은 화면에서는 가로로 114도까지만 보이게 세로 화각을 줄인다. 그러지 않으면 가장자리가 늘어나고 영웅이 콩알만 해진다
+export const fit = (fov) => Math.min(fov, (Math.atan(1.54 / camera.aspect) * 360) / Math.PI);
 export const camera = new THREE.PerspectiveCamera(65, 1, 0.15, 900);
+let dyn = 1; // 해상도 배율. 화면이 60번을 못 채우면 조금씩 낮추고 여유가 생기면 되돌린다
 export const resize = () => {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio, Math.sqrt((Q.mp * 1e6) / (innerWidth * innerHeight))) * dyn);
   renderer.setSize(innerWidth, innerHeight);
   composer?.resize();
   camera.aspect = innerWidth / innerHeight;
@@ -126,12 +130,13 @@ export const sky = new THREE.Mesh(
       b: { value: new THREE.Color() },
       c0: { value: new THREE.Color() },
       g: { value: new THREE.Color() },
+      f: { value: scene.fog.color },
       st: { value: 0 },
       cl: { value: 0.2 },
       tt: { value: 0 },
     },
     vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 s,a,b,c0,g;uniform float st,cl,tt;
+    fragmentShader: `varying vec3 d;uniform vec3 s,a,b,c0,g,f;uniform float st,cl,tt;
   float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.,1.)),f.x),f.y);}
   float fbm(vec2 p){float v=0.,k=.5;for(int i=0;i<4;i++){v+=k*noise2(p);p=p*2.03+17.;k*=.5;}return v;}
@@ -140,7 +145,7 @@ export const sky = new THREE.Mesh(
   float k=max(dot(n,s),0.);c+=g*(pow(k,14.)*.35+smoothstep(.9965,.998,k));
   vec3 q3=floor(n*170.);float r3=hash2(q3.xy+q3.z*17.3);c+=st*step(.9975,r3)*fract(r3*7919.)*smoothstep(.02,.25,n.y)*vec3(.9,.95,1.);
   if(n.y>.02){vec2 q=n.xz/(n.y+.12)*1.7+tt*.006;float w=fbm(q)+.35*fbm(q*2.7+7.);float m=smoothstep(.72-cl*.5,1.12-cl*.55,w)*smoothstep(.02,.16,n.y)*(1.-smoothstep(.5,.95,n.y)*.6);c=mix(c,mix(b*.75,g*.75+a*.45,pow(k,3.)*.7+.25),m*(.45+cl*.45));}
-  gl_FragColor=vec4(pow(max(c,0.),vec3(2.2))*.95,1.);
+  gl_FragColor=vec4(mix(pow(max(c,0.),vec3(2.2))*.95,f,exp(-h*6.)*.88),1.); // 지평선은 안개에 잠긴다. 먼 건물이 하늘보다 밝게 떠 보이지 않는다
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   }`,
@@ -210,7 +215,6 @@ export function setGfx(i, auto, over) { // over: 성능 측정 때 항목 하나
     } catch {}
   }
   dyn = 1;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
   for (const f of hooks) f();
   resize();
 }
@@ -218,7 +222,6 @@ let up = false;
 // 등급을 직접 고르지 않았으면 느린 컴퓨터에서 한 단계씩 낮춘다 (0.2초 넘게 멈춘 프레임은 창이 가려진 것이므로 제외)
 let slow = 0,
   seen = 0,
-  dyn = 1, // 해상도 배율. 화면이 60번을 못 채우면 조금씩 낮추고 여유가 생기면 되돌린다
   sum = 0,
   num = 0,
   good = 0,
@@ -238,7 +241,6 @@ export function watchSpeed(ms) {
     up = dyn > was;
     if (dyn !== was) {
       good = 0;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio) * dyn);
       resize();
     }
   }

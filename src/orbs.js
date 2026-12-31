@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { N, PITCH, near } from './city.js';
+import { N, PITCH, land, near } from './city.js';
 import { clamp } from './core.js';
 import { add, mat } from './rig.js';
 import { U } from './surface.js';
@@ -39,6 +39,7 @@ export function placeOrb(o, at) {
     o.position.set(f ? a : b, 11 + Math.random() * 24, f ? b : a);
     if (
       o.position.distanceTo(at) > 30 &&
+      land(o.position.x, o.position.z) &&
       !near(o.position.x - 3, o.position.z - 3, o.position.x + 3, o.position.z + 3).some(
         (b) =>
           o.position.x > b.x0 - 2 &&

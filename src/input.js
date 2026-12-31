@@ -10,7 +10,7 @@ import { GFX, gfx, lock, renderer, setGfx } from './view.js';
 import { initAudio, volume } from './audio.js';
 import { menuKey } from './ui.js';
 import { leaveNet } from './net.js';
-import { lookNear, lookNext } from './tag.js';
+import { lookNear, lookNext, snare, tagger } from './tag.js';
 
 /* ───── 키 설정: 실제 키를 표준 키로 바꿔 넘기므로 다른 파일은 표준 키만 안다 ───── */
 const ACTS = {
@@ -23,7 +23,7 @@ const ACTS = {
     KeyE: '줄 걸기',
     KeyT: '모드 전환',
     KeyQ: '뒤돌기, 전투 회피',
-    KeyF: '옆돌기, 기지 이용',
+    KeyF: '옆돌기, 기지 이용, 술래의 사슬 잡기',
     KeyC: '비틀기',
     KeyX: '앞돌기',
     KeyG: '고유 스킬',
@@ -196,7 +196,8 @@ addEventListener('keydown', (e) => {
   if (code === 'KeyT') nextMode();
   if (code === 'KeyR' && !tag && !busy() && !S.sink) reset();
   if (code === 'Escape') toMenu();
-  if (TRICKS[code]) trick(code);
+  if (code === 'KeyF' && tagger()) snare();
+  else if (TRICKS[code]) trick(code);
   if (code === 'KeyM') showMap($('map').hidden);
   if (code === 'KeyJ' && !tag) raidKey();
   if (code === 'KeyG' && !tag && !busy()) skill();

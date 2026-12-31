@@ -2,7 +2,7 @@ import { surf } from './surface.js';
 // 시민: 보도를 걷고 신호를 지키며 길을 건너고, 주인공이 일으킨 일에 성격대로 반응한다
 import * as THREE from 'three';
 import { G, S, PI, UP, V, HH, clamp, damp, sin, cos, wrap } from './core.js';
-import { PITCH, N, h01 } from './city.js';
+import { PITCH, N, h01, shore, wet } from './city.js';
 import { scene, camera } from './view.js';
 import { FOES, PARTS, PEOPLE, DIM } from './peopleParts.js';
 import { T as W, hour } from './time.js';
@@ -198,6 +198,7 @@ function spawn(p, first) {
   for (let k = 0; k < 14; k++) {
     p.bi = clamp(ci + ((rand() * 5) | 0) - 2, -N, N);
     p.bj = clamp(cj + ((rand() * 5) | 0) - 2, -N, N);
+    if (wet(p.bi, p.bj)) continue;
     p.k = (rand() * 4) | 0;
     p.dir = rand() < 0.5 ? 1 : -1;
     const [a, b] = CORNER[p.k],
@@ -207,6 +208,7 @@ function spawn(p, first) {
     const q = Math.hypot(p.p.x - S.p.x, p.p.z - S.p.z);
     if (q < NEAR - 4 && (first || q > 55)) break;
   }
+  if (wet(p.bi, p.bj)) return away(p);
   goal(p);
   p.yaw = Math.atan2(p.gx - p.p.x, p.gz - p.p.z);
   p.C.fill(0);
@@ -227,7 +229,7 @@ function arrive(p) {
     const ax = rand() < 0.5 ? 0 : 1,
       ni = p.bi + (ax ? 0 : a),
       nj = p.bj + (ax ? b : 0);
-    if (Math.abs(ni) <= N && Math.abs(nj) <= N) {
+    if (Math.abs(ni) <= N && Math.abs(nj) <= N && !wet(ni, nj)) {
       p.st = 'wait';
       p.t = 0;
       p.cross = {
@@ -248,6 +250,12 @@ function home(p) {
   // 놀란 뒤 가장 가까운 보도로 돌아간다
   p.bi = clamp(Math.round(p.p.x / PITCH), -N, N);
   p.bj = clamp(Math.round(p.p.z / PITCH), -N, N);
+  if (wet(p.bi, p.bj)) {
+    // 강변로 건너편 뭍의 칸으로
+    const q = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [p.bi + a, p.bj + b]).filter(([a, b]) => Math.abs(a) <= N && Math.abs(b) <= N && !wet(a, b));
+    if (!q.length) return away(p);
+    [p.bi, p.bj] = q.sort((a, b) => Math.hypot(a[0] * PITCH - p.p.x, a[1] * PITCH - p.p.z) - Math.hypot(b[0] * PITCH - p.p.x, b[1] * PITCH - p.p.z))[0];
+  }
   const x = p.p.x - cx(p),
     z = p.p.z - cz(p),
     sx = x < 0 ? -1 : 1,
@@ -260,7 +268,8 @@ function home(p) {
   goal(p);
 }
 function keepOut(p) {
-  // 건물 안으로 들어가지 않는다
+  // 물과 건물 안으로 들어가지 않는다
+  shore(p.p, 0.9);
   const x = p.p.x - Math.round(p.p.x / PITCH) * PITCH,
     z = p.p.z - Math.round(p.p.z / PITCH) * PITCH,
     L = 14.55;
@@ -1050,7 +1059,8 @@ export function updatePeople(dt, heroes) {
     if (p.st === 'doll') {
       dollStep(p, dt);
       if (p.st === 'doll') {
-        if (dist > NEAR) {
+        if (dist > NEAR && S.hold?.p !== p) {
+          // 내가 붙잡고 있으면 순간이동해도 사라지지 않는다(dist 는 옮기기 전 거리)
           dollOff(p);
           spawn(p);
         } else {
