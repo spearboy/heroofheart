@@ -65,6 +65,7 @@ export function reset() {
   S.rope.on = S.rope2.on = false;
   S.trick = S.queue = null;
   S.energy = 100;
+  S.heat = S.hot = 0;
   S.cd = S.over = S.quake = 0;
   S.slam = S.jcOn = false;
   S.jc = S.land = 0;
@@ -104,6 +105,7 @@ export function setChar(i) {
   if (me().c !== i) detach(i); // 칸의 영웅은 바꿀 수 없다. 다른 영웅은 임시 캐릭터로 보여 준다
   G.me?.dispose();
   G.me = makeRig(i, S);
+  S.heat = S.hot = 0;
   setCharText();
   derive(true);
   setView(cam.fp);

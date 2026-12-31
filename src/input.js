@@ -27,6 +27,7 @@ const ACTS = {
     KeyF: '옆돌기, 기지 이용, 술래의 사슬 잡기',
     KeyC: '비틀기, 하강',
     KeyX: '앞돌기',
+    KeyZ: '급정지',
     KeyG: '고유 스킬',
     Digit1: '스킬 1',
     Digit2: '스킬 2',
@@ -111,7 +112,8 @@ export function loadKeys() {
   sens = 1;
   try {
     const o = JSON.parse(localStorage[KEYSAVE] || '{}'),
-      b = Object.keys(ACTS).map((k) => o.bind?.[k] ?? k); // 나중에 생긴 동작은 기본 키로
+      used = new Set(Object.values(o.bind || {})),
+      b = Object.keys(ACTS).map((k) => o.bind?.[k] ?? (used.has(k) ? 'Key' + [...'BNHYUIOPKL'].find((c) => !used.has('Key' + c)) : k)); // 나중에 생긴 동작은 기본 키로, 이미 다른 동작에 쓰고 있으면 빈 키로
     if (b.every(valid) && new Set(b).size === b.length) Object.keys(ACTS).forEach((k, i) => (bind[k] = b[i]));
     if (o.sens >= 0.2 && o.sens <= 3) sens = +o.sens;
   } catch {}

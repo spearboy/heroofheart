@@ -67,6 +67,7 @@ export function selfTest(n = 9000) {
       skill();
     }
     keys.ShiftLeft = i % 400 < 200;
+    keys.KeyZ = i % 530 > 450;
     if (i % 47 === 0) trick(['KeyQ', 'KeyF', 'KeyC', 'KeyX'][i % 4]);
     step(DT);
     if (i % 2 === 0) {

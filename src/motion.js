@@ -549,12 +549,12 @@ export function pose(R, dt) {
   if (r.on) {
     _a.copy(r.a).sub(rp).normalize();
     if (S.rope2.on) _a.add(_b.copy(S.rope2.a).sub(rp).normalize()).normalize();
-    _a.lerp(UP, r.t < ROPES[R.ci].wind + ROPES[R.ci].fly ? 0.75 : 0.3).normalize();
+    _a.lerp(UP, r.t < ROPES[R.ci].wind + ROPES[R.ci].fly ? 0.75 : lerp(0.3, 0.8, R.bkW || 0)).normalize(); // 급정지하면 줄에 끌리지 않고 버틴다
     q.setFromUnitVectors(UP, _a);
   }
   const wt = wallTilt(R, q);
   R.tilt.slerp(q, 1 - Math.exp(-(S.ground || wt ? 14 : 6) * dt));
-  R.pitchNow = damp(R.pitchNow, pitch, 6, dt);
+  R.pitchNow = damp(R.pitchNow, pitch, 6 + 9 * (R.bkG || 0), dt);
   R.rollNow = damp(R.rollNow, roll, 8, dt);
   trickTurn(S);
   // 돌던 중에 줄을 걸거나 벽에 닿으면 남은 회전을 이어서 푼다. 그대로 끊으면 몸이 한순간에 바로 선다
@@ -593,7 +593,7 @@ export function pose(R, dt) {
   const H = r.hand,
     F = H === 'L' ? 'R' : 'L',
     { wind, fly } = ROPES[R.ci],
-    both = S.boost || R.ahead > SWING[R.ci].two - (R.ik[F] > 0.5 ? 0.25 : 0);
+    both = S.boost || (S.brake > 0 && !S.hold) || R.ahead > SWING[R.ci].two - (R.ik[F] > 0.5 ? 0.25 : 0);
   for (const X of [H, F]) {
     const q = r.on && X === H ? r : S.rope2.on && X === F ? S.rope2 : null,
       far = q && q.t > wind * 0.7, // 젖힌 손이 앞으로 나가는 때부터 고정점을 향해 뻗는다
@@ -601,6 +601,7 @@ export function pose(R, dt) {
       kp = R.keep[X],
       sh = J['sh' + X],
       el = J['el' + X];
+    if (!share) kp.s = false;
     if (!far && !share && R.ik[X] > 0) {
       // 놓은 팔은 놓는 순간의 모양에서 서서히 풀린다
       kp.f.copy(kp.q);
@@ -631,12 +632,32 @@ export function pose(R, dt) {
     } else {
       J['wr' + H].localToWorld(_h.set(0, -0.05, 0));
       _h.addScaledVector(_a.copy(r.a).sub(_h).normalize(), -0.15);
-      armIK(R, X, _h, R.ik[X], true);
+      // slerp 로 섞으면 두 자세가 반 바퀴 가까이 벌어질 때 도는 쪽이 바뀌어 팔이 튄다. 직전 프레임과 같은 쪽으로만 섞는다
+      const a = _sq.copy(sh.quaternion),
+        b = sh.quaternion,
+        e = el.rotation.x,
+        w = R.ik[X],
+        v = 1 - w;
+      armIK(R, X, _h, 1, true);
+      if (b.dot(kp.s ? kp.b : a) < 0) b.set(-b.x, -b.y, -b.z, -b.w);
+      (kp.b ??= Q()).copy(b);
+      kp.s = true;
+      b.set(a.x * v + b.x * w, a.y * v + b.y * w, a.z * v + b.z * w, a.w * v + b.w * w).normalize();
+      el.rotation.x = lerp(e, el.rotation.x, w);
+      sh.updateMatrixWorld(true);
     }
     kp.q.copy(sh.quaternion);
     kp.e = el.rotation.x;
   }
   fightIK(R, dt);
+  // 공중 급정지의 짧은 줄도 두 손으로 쥔다
+  const k = S.hook,
+    X = k?.hand === 'L' ? 'R' : 'L',
+    w = !r.on && k?.zip && !S.hold && !(R.fpw[X] > 0.01) ? (R.bkW || 0) * R.hk : 0;
+  if (w > 0.02) {
+    J['wr' + k.hand].localToWorld(_h.set(0, -0.05, 0));
+    armIK(R, X, _h.addScaledVector(_a.copy(k.a).sub(_h).normalize(), -0.15), w, true);
+  }
 }
 export const _h = V();
 const ease01 = (u) => ((u = clamp(u, 0, 1)), u * u * (3 - 2 * u));
@@ -649,6 +670,7 @@ export function trickTurn(S) {
   return _t.set(t.x * e, t.y * e, t.z * e);
 }
 export const _q = Q();
+const _sq = Q();
 export const _m = new THREE.Matrix4();
 export const _pq = Q();
 export const _x = V();
@@ -687,7 +709,7 @@ export const _rb = V();
 export const _rq = Q();
 export const _rs = V();
 export const _rt = Q();
-// 회수 시간과 손에 감기는 속도 곡선: 불사슬, 윈치, 무대 막, 번개, 봉합사
+// 회수 시간과 손에 감기는 속도 곡선: 불사슬, 윈치, 공중그네 줄, 번개, 은빛 실
 const REEL = [0.42, 0.45, 0.45, 0.3, 0.4];
 const REELED = [
   (p) => (1 - p) ** 1.7,
@@ -818,6 +840,7 @@ export function drawRope(R, V0, r, dt, w) {
       if (fl < 1) o.addScaledVector(UP, u * sin(fl * PI) * len * 0.05).addScaledVector(_ra, sin(u * 13 - t * 38) * 0.5 * (1 - fl * 0.6) * far * sin(u * PI)).addScaledVector(_rb, cos(u * 10 - t * 31) * 0.35 * (1 - fl * 0.6) * far * sin(u * PI));
       else if (x < 1) o.addScaledVector(_rb, Math.exp(-(((u - 1 + x) * 6) ** 2)) * sin(t * 95) * 0.3 * (1 - x) * far);
     }
+    if (!w && R.S.brake > 0 && u > 0 && u < 1) o.addScaledVector(_rb, sin(u * PI) * sin(t * 61 + u * 15) * (0.012 + 0.09 * (R.bkG || 0))); // 급정지: 줄이 팽팽하게 떤다
     if (r === R.S.hook && R.S.tug) o.addScaledVector(_ra, sin(u * PI) * sin(t * 47 + u * 19) * (0.05 + (R.S.yank || 0) * 0.9)); // 팽팽한 떨림
     return o;
   };
@@ -879,7 +902,7 @@ function ribbon(R, dt) {
     const L = R.tl;
     L.x = damp(L.x, clamp(_a.x * 0.02, -0.5, 0.5), 6, dt);
     L.y = damp(L.y, clamp(-_a.y * 0.025, -0.2, 0.9), 6, dt);
-    L.z = damp(L.z, clamp(_a.z * 0.045, -0.35, 1.05), 6, dt); // 옷자락은 몸 기준 바람에 밀린다
+    L.z = damp(L.z, clamp(_a.z * 0.045 - (R.bkG || 0) * 1.5, -0.35, 1.05), R.S.brake > 0 ? 12 : 6, dt); // 옷자락은 몸 기준 바람에 밀린다. 급정지하면 관성으로 앞으로 쏠린다
     // 뒤로 간 허벅지와 접힌 정강이의 발끝이 자락을 뚫지 않게 들어 올린다. 바로 들리고 천천히 내려온다
     let lb = 0;
     for (const s of 'LR') {

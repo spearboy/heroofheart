@@ -20,6 +20,9 @@ const CRUISE = 23,
   RANGE = 95,
   RELOAD = 6, // 유도탄 재장전(초)
   VOLLEY = 6,
+  BURN = 20, // 떠 있을 수 있는 시간(초)
+  REST = 5, // 가득 찬 열이 땅에서 다 식는 시간
+  OUT = 10, // 과열되면 날 수 없는 시간
   // 뼈 기준 자리: 총구, 발사대, 분사구
   GUN = V(-0.078, -0.348, 0.01),
   POD = V(0.192, 0.149, 0.057),
@@ -33,7 +36,7 @@ const _a = V(),
   _b = V(),
   _d = V(),
   _w = V();
-Object.assign(S, { fly: false, trig: false, gun: 0, gunT: 0, ap: 0, mcd: 0, mslN: 0 });
+Object.assign(S, { fly: false, trig: false, gun: 0, gunT: 0, ap: 0, mcd: 0, mslN: 0, heat: 0, hot: 0, heatT: 0 });
 
 /* ───── 비행 ───── */
 // 보는 쪽으로 난다. 시선이 거의 수평이면 높이를 지킨다. 스페이스 상승, C 하강
@@ -54,6 +57,31 @@ export function flyStep(dt) {
   if (S.p.y > CEIL) _w.y = Math.min(_w.y, CEIL - S.p.y);
   const k = S.boost ? 2.8 : idle ? 1.7 : 2.1;
   v.set(damp(v.x, _w.x, k, dt), damp(v.y, _w.y, k + 0.6, dt), damp(v.z, _w.z, k, dt));
+}
+
+// 떠 있는 동안 열이 차고 내려서야 식는다. 가득 차면 추진기가 꺼지고, S.hot 초 동안 날 수 없다
+export function heatStep(dt) {
+  if (S.hot > 0) {
+    S.hot = Math.max(0, S.hot - dt);
+    S.heat = S.hot / OUT;
+    if (S.hot) return;
+    msg('추진기가 다시 켜집니다');
+    sfx('ignite', null, 0.6, 1.3);
+  } else if (S.fly) {
+    S.heat += dt / BURN;
+    S.heatT = Math.min(S.heatT, 0) - dt;
+    // 75%부터 점점 잦게 울린다
+    if (S.heat > 0.75 && S.heatT < (S.heat - 1) * 2.4 - 0.2) {
+      S.heatT = 0;
+      sfx('click', null, 1.8, 1.7);
+    }
+    if (S.heat < 1) return;
+    S.hot = OUT;
+    S.fly = S.boost = false;
+    msg(`엔진 과열! ${OUT}초 동안 날 수 없습니다`);
+    sfx('snapoff');
+  } else if (!S.ground) S.heatT = 0;
+  else if ((S.heatT = Math.max(0, S.heatT) + dt) > 0.5) S.heat = Math.max(0, S.heat - dt / REST); // 내려서서 잠깐 뒤부터 식는다
 }
 
 /* ───── 기관포 ───── */
@@ -90,7 +118,7 @@ function shootOne() {
   const end = V().copy(o).addScaledVector(d, t);
   if (hit) {
     const k = D.dmg * 0.17 * (1 - 0.5 * clamp((t - t0 - 30) / 65, 0, 1));
-    wound(hit, k * (0.9 + Math.random() * 0.2), d.x * 0.7, 0.2, d.z * 0.7, 0, 0.12);
+    wound(hit, k * (0.9 + Math.random() * 0.2), d.x * 0.7, 0.2, d.z * 0.7, 0, 0.12, 2);
   }
   gunFx(G.me, end, hit ? 1 : t >= t0 + RANGE - 0.1 ? 0 : 2);
   G.shake = Math.max(G.shake, 0.16);
@@ -274,7 +302,7 @@ export function flyerFx(R, dt) {
     });
   }
   const sp = s.v.length(),
-    want = !s.fly ? (s.jc > 0.1 && s.ground ? 0.25 * s.jc : 0) : s.boost ? 1 : 0.38 + Math.min(0.3, sp * 0.012) + (s.v.y > 4 ? 0.12 : 0);
+    want = !s.fly ? (s.jc > 0.1 && s.ground ? 0.25 * s.jc : 0) : s.boost ? 1 : s.brake > 0 ? 0.4 + Math.min(0.6, sp * 0.06) : 0.38 + Math.min(0.3, sp * 0.012) + (s.v.y > 4 ? 0.12 : 0);
   if (want > 0.3 && R.jetK < 0.05 && dt > 0) {
     // 점화
     const f = V(s.p.x, s.p.y - HH + 0.1, s.p.z);
@@ -283,7 +311,20 @@ export function flyerFx(R, dt) {
     smokeUp(f, 5, 0xb9bcc2, 0.5);
     sfx('ignite', f);
   }
-  R.jetK = damp(R.jetK, want, want > R.jetK ? 9 : 6, dt);
+  R.jetK = s.hot > OUT - 0.6 ? (Math.random() < 0.4 ? 0.6 : 0.08) : damp(R.jetK, want, want > R.jetK ? 9 : 6, dt); // 과열되면 푸덕이다 꺼진다
+  // 과열: 흰 김이 터져 나오고 검은 연기가 이어진다
+  if (s.hot > 0 && dt > 0) {
+    const first = !R.hot;
+    for (const o of R.jets.slice(0, 2)) {
+      o.getWorldPosition(_a);
+      if (first) burst(_a, 14, { k: K.shard, c: 0xffa040, sp: 7, size: 0.05, life: 0.6, g: 12, add: 1 });
+      // 몸을 거의 따라와야 떨어지는 동안에도 보이고 화면을 가리지 않는다
+      for (let n = first ? 5 : Math.random() < dt * (s.hot > OUT - 3 ? 34 : 9) ? 1 : 0; n--; )
+        emit(_a, _w.copy(s.v).multiplyScalar(0.88).add(_d.set(rv() * 0.7, 1.3 + Math.random(), rv() * 0.7)), { k: K.smoke, c: first || Math.random() < 0.3 ? 0xd4dade : 0x24211f, size: 0.16, life: 0.8, grow: 2, drag: 0.3, a: first ? 0.35 : 0.5 });
+    }
+    if (first) sfx('gust', s.p, 0.8, 1.4);
+  }
+  R.hot = s.hot > 0;
   // 쏘는 동안 총열이 돌고, 놓으면 천천히 멎는다
   if (R.barrel === undefined) R.barrel = R.root.getObjectByName('spinA') || null;
   R.spin = damp(R.spin || 0, s.gun > 0 ? 34 : 0, s.gun > 0 ? 14 : 2.2, dt);

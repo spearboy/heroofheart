@@ -156,7 +156,7 @@ function join() {
   S.p.set(RAID.p.x + sin(a) * 25 + (i > 3 ? 3 : 0), HH, RAID.p.z + cos(a) * 25);
   S.prev.copy(S.p);
   S.v.set(0, 0, 0);
-  Object.assign(S, { ground: true, down: 0, gasp: 0, sink: 0, atk: null, cast: null, tug: 0, hookT: 0, swing: false, fight: true, hp: S.hpMax });
+  Object.assign(S, { ground: true, down: 0, gasp: 0, sink: 0, atk: null, cast: null, tug: 0, hookT: 0, swing: false, fight: true, hp: S.hpMax, heat: 0, hot: 0 });
   S.hook.on = false;
   S.yaw = cam.yaw = a + PI;
   B.side = a;

@@ -15,7 +15,7 @@
   <div id="enter" role="status"><span></span><b class="let"></b></div><div id="loot" role="status"></div>
   <div id="rush"></div><div id="side"><div id="board"></div><div id="tag"></div><div id="track"></div></div>
   <div id="radar"><canvas id="mini" width="360" height="360" aria-label="미니맵"></canvas></div><div id="view"></div>
-  <div id="zone" role="status"><b class="let"></b><span></span></div><div id="msg" role="status"></div><div id="dot"></div><div id="speed"><b id="spd"></b>km/h</div>
+  <div id="zone" role="status"><b class="let"></b><span></span></div><div id="msg" role="status"></div><div id="dot"></div><div id="heat" hidden><b id="heatt"></b></div><div id="speed"><b id="spd"></b>km/h</div>
   <div id="dock"><div id="hint"></div><div id="power"><div id="sk" class="cell"><div class="sock"><svg id="skv" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ski"></i></div></div><kbd id="skk"></kbd><span id="skn"></span></div><div id="slots" hidden><div class="cell"><div class="sock"><svg id="kv0" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki0"></i></div></div><kbd id="kc0">1</kbd><span id="kn0"></span></div><div class="cell"><div class="sock"><svg id="kv1" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki1"></i></div></div><kbd id="kc1">2</kbd><span id="kn1"></span></div><div class="cell"><div class="sock"><svg id="kv2" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki2"></i></div></div><kbd id="kc2">3</kbd><span id="kn2"></span></div><div class="cell"><div class="sock"><svg id="kv3" viewBox="0 0 24 24" aria-hidden="true"></svg><div class="cd"><i id="ki3"></i></div></div><kbd id="kc3">4</kbd><span id="kn3"></span></div></div></div><div id="bar"><i id="bari"></i></div></div>
   <div id="spec" role="status" hidden></div><div id="tug" hidden><i id="grip"></i></div><div id="panel" role="dialog" aria-label="상태와 임무" hidden></div>
 </div>
@@ -65,7 +65,8 @@
       <section><h3>기본</h3><dl>
         <dt>마우스</dt><dd>시점 회전</dd>
         <dt><kbd data-key="KeyT">T</kbd></dt><dd>스윙 모드, 전투 모드, 일반 모드 순서로 전환</dd>
-        <dt><kbd data-key="KeyW">W</kbd> <kbd data-key="KeyA">A</kbd> <kbd data-key="KeyS">S</kbd> <kbd data-key="KeyD">D</kbd></dt><dd>달리기, 공중에서 방향 조절</dd>
+        <dt><kbd data-key="KeyW">W</kbd> <kbd data-key="KeyA">A</kbd> <kbd data-key="KeyS">S</kbd> <kbd data-key="KeyD">D</kbd></dt><dd>달리기, 줄과 공중에서 방향 틀기. 옆 키를 누르거나 시점을 돌리면 속력을 거의 지키며 휘어 나갑니다</dd>
+        <dt><kbd data-key="KeyZ">Z</kbd> 누르고 있기</dt><dd>급정지. 줄에서는 그 자리에 매달리고, 공중에서는 짧은 줄로 잠깐 멈춥니다 (기력 소모). 방향 키를 누른 채 떼거나 점프하면 그쪽으로 튀어 나갑니다</dd>
         <dt><kbd data-key="Space">스페이스</kbd></dt><dd>점프. 땅에서 길게 누르면 힘을 모아 높이 도약, 스윙 중 공중에서는 앞쪽 벽에 줄을 걸어 가속하고, 걸 벽이 없으면 위로 튀어 오르기. 캐릭터에 따라 활공이나 두 번 점프</dd>
         <dt><kbd data-key="ShiftLeft">Shift</kbd> 누르고 있기</dt><dd>스윙 중 가속 (기력 소모), 전투와 일반 모드에서는 달리기</dd>
         <dt>벽 달리기</dt><dd>벽을 비스듬히 스치면 벽을 달립니다. 줄을 잡으면 높이를 지키고, 줄이 없으면 점점 아래로 내려갑니다. 점프 키로 벽을 차고 튀어 오르기</dd>
@@ -73,7 +74,8 @@
         <dt><kbd data-key="KeyR">R</kbd></dt><dd>처음 위치로</dd>
       </dl></section>
       <section><h3>카르돈: 비행과 화기</h3><dl>
-        <dt>날기</dt><dd>줄 대신 추진기로 납니다. 스윙 모드에서 <kbd data-key="Space">스페이스</kbd>로 뛰어오르면 떠 있고, 보는 쪽으로 날아갑니다. 누르고 있으면 상승, <kbd data-key="KeyC">C</kbd> 하강, <kbd data-key="ShiftLeft">Shift</kbd> 가속 (기력 소모)</dd>
+        <dt>날기</dt><dd>줄 대신 추진기로 납니다. 스윙 모드에서 <kbd data-key="Space">스페이스</kbd>로 뛰어오르면 떠 있고, 보는 쪽으로 날아갑니다. 누르고 있으면 상승, <kbd data-key="KeyC">C</kbd> 하강, <kbd data-key="ShiftLeft">Shift</kbd> 가속 (기력 소모), <kbd data-key="KeyZ">Z</kbd> 급정지</dd>
+        <dt>엔진 과열</dt><dd>20초쯤 떠 있으면 과열되어 10초 동안 날 수 없습니다. 조준점 옆의 호가 다 차기 전에 땅이나 지붕에 내려서면 5초 안에 식습니다</dd>
         <dt>왼쪽 버튼 누르고 있기</dt><dd>기관포 (기력 소모). 전투 모드에서 가까운 적은 주먹으로 칩니다</dd>
         <dt>오른쪽 버튼, <kbd data-key="KeyE">E</kbd></dt><dd>스윙 모드에서 유도탄 여섯 발. 6초마다 다시 채워집니다. 전투 모드의 오른쪽 버튼은 케이블 잡기</dd>
       </dl></section>

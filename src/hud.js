@@ -193,6 +193,14 @@ export function updateHud(dt) {
   // 피격과 저체력, 어두워짐
   const gun = G.me.ch.fly && !tag && (S.swing || S.fight) && !S.bound;
   once('gun', gun, (v) => document.body.classList.toggle('gun', v)); // 화기를 쓰는 영웅의 조준점
+  // 추진기의 열: 조준점 왼쪽의 가는 호. 과열되면 남은 초를 함께 보인다
+  const heat = G.me.ch.fly && !S.bound && S.heat > 0.01;
+  show('heat', heat);
+  if (heat) {
+    once('heatv', (S.heat * 90).toFixed(1), (v) => $('heat').style.setProperty?.('--h', v + 'deg'));
+    once('heatw', S.hot > 0 ? 2 : S.heat > 0.75 ? 1 : 0, (v) => ($('heat').className = ['', 'near', 'out'][v]));
+    txt('heatt', S.hot > 0 ? `과열 ${Math.ceil(S.hot)}` : '');
+  }
   if (gun) once('mcd', S.mcd > 0, (v) => document.body.classList.toggle('reload', v));
   once('fight', S.fight ? 1 : gun ? 2 : 0, (v) => (tipT = v ? 4 + v : 0)); // 조작 안내는 모드를 바꾼 뒤 잠깐만
   tipT -= dt;

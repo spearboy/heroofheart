@@ -56,7 +56,7 @@ export const toAll = (m, not) => {
 };
 const f2 = (x) => +x.toFixed(2),
   int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b,
-  TIMER = { kick: 0.6, zip: 0.6, roll: 0.6, flin: 0.5, down: 4, gasp: 4, sink: 1 }; // 남은 시간으로 보내는 동작과 상한
+  TIMER = { kick: 0.6, zip: 0.6, roll: 0.6, flin: 0.5, down: 4, gasp: 4, sink: 1, brake: 0.3, hot: 10 }; // 남은 시간으로 보내는 동작과 상한
 // 평소와 다른 값만 보낸다
 const extra = () => {
   const o = {};
@@ -188,6 +188,8 @@ export const newState = () => ({
   down: 0,
   gasp: 0,
   sink: 0,
+  brake: 0,
+  hot: 0,
 });
 export function drop(id, quiet) {
   const q = net.players.get(id);
@@ -300,6 +302,7 @@ function gotMoves(s, m) {
     if (!s.hold) h.a.set(a[0], a[1], a[2]); // 잡고 있으면 이 화면의 잡힌 사람을 따라간다
     h.hand = a[3] ? 'L' : 'R';
     h.L = h.min = 1;
+    h.zip = s.brake > 0; // 급정지 줄은 끝까지 쥐고 있다
   } else h.on = false;
   // 새 동작이면 처음부터, 같은 동작이면 받은 시각이 크게 어긋날 때만 맞춘다
   const move = (key, d, max, make) => {

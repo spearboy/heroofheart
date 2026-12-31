@@ -5,6 +5,7 @@ import { RUN, T, pair, set } from './motion.js';
 import { near } from './city.js';
 import { foes } from './people.js';
 import { ROPES } from './rig.js';
+import { ring } from './fx.js';
 
 const _a = V(),
   _b = V(),
@@ -211,7 +212,54 @@ export function movePose(R, dt, K) {
   if (S.wall && !S.ground) wall(R, dt, K, hs);
   else if (!S.ground && !S.rope.on) leap(R, K);
   tossArms(R, dt, K);
+  brace(R, dt, K);
   R.lastPh = S.phase;
+}
+/* 급정지. 밀려가는 동안(go)은 두 다리를 앞으로 버티고 몸을 뒤로 젖히며 두 손으로 줄을 당긴다. 멎으면 다리를 늘어뜨리고 매달린다.
+   줄 쥔 손은 motion.js 의 역운동학이 맡고, 여기서는 나머지 팔과 몸통의 목표만 섞는다 */
+function brace(R, dt, K) {
+  const { S } = R,
+    on = S.brake > 0 && !S.ground,
+    sp = S.v.length(),
+    w = (R.bkW = damp(R.bkW || 0, on ? 1 : 0, on ? 16 : 7, dt)),
+    to = on ? clamp(sp / 9, 0, 1) : 0,
+    go = (R.bkG = damp(R.bkG || 0, to, to > (R.bkG || 0) ? 22 : 5, dt)); // 바로 버티고 천천히 풀린다
+  if (on && !R.bkOn && sp > 8) ring(S.p, _a.copy(S.v).normalize().clone(), 1.3, 0.24, 0x5a646e); // 옅은 바람 고리
+  R.bkOn = on;
+  if (w < 0.02) return;
+  K.pitch = lerp(K.pitch, -0.14 - (S.fly ? 0.85 : 0.62) * go, w);
+  K.roll *= 1 - w;
+  K.leg = lerp(K.leg, 12 + 8 * go, w);
+  K.arm = lerp(K.arm, 14, w);
+  K.body = lerp(K.body, 12, w);
+  const sway = sin(R.clock * 1.7) * 0.05 * (1 - go),
+    H = S.hook?.on && S.hook.zip && !S.rope.on ? S.hook : S.rope,
+    hang = S.rope.on || H === S.hook;
+  mix('pelvis', w, -0.14 * go);
+  mix('spine', w, 0.1 - 0.24 * go);
+  mix('chest', w, 0.04 - 0.16 * go);
+  mix('neck', w, 0.12 * go);
+  mix('head', w, 0.06 + 0.3 * go); // 턱을 당겨 앞을 본다
+  LR.forEach((X, i) => {
+    mixP('hip', X, w, lerp(i ? -0.12 : -0.5, i ? -0.85 : -1.3, go) + (i ? -sway : sway), 0, 0.1 + 0.1 * go);
+    mix('kn' + X, w, lerp(i ? 0.42 : 0.95, i ? 0.62 : 0.4, go));
+    mix('an' + X, w, lerp(0.5, -0.25, go)); // 발바닥으로 허공을 민다
+  });
+  if (!hang) {
+    // 줄 없이 나는 영웅: 두 팔을 벌려 균형을 잡는다
+    for (const X of LR) {
+      mixP('sh', X, w, lerp(-0.2, -0.75, go), 0, lerp(0.5, 0.95, go));
+      mix('el' + X, w, lerp(-0.6, -0.4, go));
+      R.grip[X] = lerp(R.grip[X], 0.8, w);
+    }
+    return;
+  }
+  // 쥔 손 곁으로 다른 손도 올린다. 줄이 앞이나 뒤로 기운 만큼 따라간다
+  const F = H.hand === 'L' ? 'R' : 'L';
+  _a.copy(H.a).sub(S.p).applyQuaternion(_q.copy(R.root.quaternion).invert());
+  mixP('sh', F, w * (S.hold ? 0 : 1), -PI + clamp(Math.atan2(_a.z, _a.y), -0.6, 1.3), 0, -0.22);
+  mix('el' + F, w * (S.hold ? 0 : 1), -0.75);
+  R.grip[F] = lerp(R.grip[F], 1, w);
 }
 /* 줄 던지기: 뒤로 젖히기 → 던지기 → 걸리며 당겨지기 → 놓은 손이 뒤로 흐르기 → 다음 손 미리 들기.
    [어깨 앞뒤, 벌림, 팔꿈치, 몸통 비틀기]: 애셔 옆으로 채찍질, 카르돈 묵직한 밀어 던지기, 제피라 아래에서 위로, 카젠 짧은 손목 던지기, 셀레인 머리 뒤에서 */
