@@ -162,6 +162,15 @@ def drape(tree, pts, off, n=30):
     for _ in range(4): P[1:-1] = (P[:-2] + 2 * P[1:-1] + P[2:]) / 4; N = unit(np.r_[N[:1], (N[:-2] + 2 * N[1:-1] + N[2:]) / 4, N[-1:]])
     return P + N * np.broadcast_to(off, n)[:, None], N
 
+def unfold(p, n=30):
+    """줄이다가 뒤로 접힌 삼각형을 편다. 접힌 모서리 둘레의 점만 이웃 가운데로 옮긴다"""
+    u, v = np.unique(np.round(p.V, 6), axis=0, return_inverse=True); v = v.ravel(); F = v[p.F]; e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); f = np.tile(np.arange(len(F)), 3); o = np.lexsort((e[:, 1], e[:, 0])); e, f = e[o], f[o]; s = np.flatnonzero((e[1:] == e[:-1]).all(1)); c = np.bincount(e.ravel(), minlength=len(u))[:, None]; rim = np.zeros(len(u), bool); one = np.ones(len(e), bool); one[s] = one[s + 1] = False; rim[e[one].ravel()] = True
+    for _ in range(n):
+        N = unit(np.cross(u[F[:, 1]] - u[F[:, 0]], u[F[:, 2]] - u[F[:, 0]])); bad = (N[f[s]] * N[f[s + 1]]).sum(1) < 0
+        if not bad.any(): break
+        hit = np.zeros(len(u), bool); hit[F[np.r_[f[s][bad], f[s + 1][bad]]].ravel()] = True; hit &= ~rim; t = np.zeros_like(u); np.add.at(t, e[:, 0], u[e[:, 1]]); np.add.at(t, e[:, 1], u[e[:, 0]]); u[hit] = (.5 * u + .5 * t / np.maximum(c, 1))[hit]
+    w = np.zeros_like(u); fn = np.cross(u[F[:, 1]] - u[F[:, 0]], u[F[:, 2]] - u[F[:, 0]]); [np.add.at(w, F[:, i], fn) for i in range(3)]; p.V, p.N = u[v], unit(w)[v]; print('  펴기', p.name, '남은 접힘', int(bad.sum())); return p
+
 def build(b):
     from asher import foot
     from bosskit import thin
@@ -269,7 +278,7 @@ def build(b):
         d = np.full(len(V), 9.)
         for i in range(5): d = np.where(limb(b, V, f'f{i}') > .5, np.minimum(d, (.046 if i == 4 else .023) + local(B[f'f{i}aL'], V)[:, 1]), d)      # 손가락 첫 마디에서 자른다
         return d
-    gl = garment(b, 'fglove', lambda f: ha[f].mean() > .01 and b.V[f][:, 0].mean() > .3, .0022, 'fgl', 'arms', 3, half=True, dens=1.2); gl, _ = clip(gl, lambda V: np.minimum(bare(V), -.233 - local(B['elL'], V)[:, 1]), 1, .010); gl = thin(gl, .60); h = tuck(h, [gl], .012); add(h, skin.flip(h, b), gl, skin.flip(gl, b))
+    gl = garment(b, 'fglove', lambda f: ha[f].mean() > .01 and b.V[f][:, 0].mean() > .3, .0022, 'fgl', 'arms', 3, half=True, dens=1.2); gl, _ = clip(gl, lambda V: np.minimum(bare(V), -.233 - local(B['elL'], V)[:, 1]), 1, .010); gl = unfold(thin(gl, .60)); h = tuck(h, [gl], .012); add(h, skin.flip(h, b), gl, skin.flip(gl, b))
     fa = garment(b, 'forearm', lambda f: ha[f].mean() <= .45 and aw[f].mean() > .5 and b.V[f][:, 0].mean() > .262, 0., 'flesh', 'arms', 0, half=True, dens=1.35); add(recut(fa, lambda C: C[:, 2] > lerp(.0, .09, ss(-.05, -.22, local(B['elL'], C)[:, 1])))); add(garment(b, 'wristR', lambda f: ha[f].mean() <= .45 and local(B['elR'], b.V[f])[:, 1].mean() < -.17 and b.V[f][:, 0].mean() < -.3, 0., 'flesh', 'arms', 0, dens=.8))
     pair(panel('hplate', HD, o_ - .60, o_ + .52, lambda u: -.074 - .009 * (1 - abs(2 * u - 1)), lambda u: -.030 + .007 * (1 - abs(2 * u - 1)), .0040, .0036, .0015, 6, 4, 'iron', {'wrL': 1}, 'arms', gap=.004, dens=1.6, rnd=.5))
     # ═════ 건틀릿: 팔뚝을 따라 가늘어지는 구리 코일(줄이 나오는 곳), 바깥쪽 전극 판, 끊어진 수갑
@@ -378,8 +387,9 @@ def _skin(c, b, *a, **k):
     P = c['P']; x = abs(P[..., 0]); my = .6585 + .0045 * ss(.012, .036, x) - .0070 * ss(.036, .060, x); Q = P.copy(); Q[..., 1] += .0012 * (abs(P[..., 1] - my) < .0006) * (x < .07) * (P[..., 2] > .07)      # brow=0 이어도 공용 피부가 눈썹 한가운데에 점선을 남긴다. 그 줄만 비켜 칠한다
     q = _skin0(dict(c, P=Q, lid=c['lid'] * np.where(P[..., 1] < b.eye[1] - .0015, .20, .70)), b, *a, **k); m = mats; x = abs(P[..., 0]); X = P.copy(); X[..., 0] = x; T = np.asarray(TONE)
     an = np.arctan2(P[..., 0], P[..., 2] - .035); u, v = an * .075, P[..., 1] - .36; t, g_ = art('face', FACE_SCAR); s = lambda im: sample(im, u / .30, 1 - v / .36) * ss(.45, .62, an)
-    mid = .6560 + .0024 * ss(.012, .042, x) - .0044 * ss(.042, .060, x) + .0024 * ss(0, .02, P[..., 0]); dy = P[..., 1] - mid; wd = .0056 * ss(.004, .018, x) * lerp(1, .40, ss(.034, .062, x)) + 2e-4; fr_ = ss(.0070, .0170, x) * ss(.0590, .0490, x) * (P[..., 2] > .085) * (1 - .92 * m.g(P[..., 0] + .044 + dy * .5, 0, .0022))
+    mid = .6560 + .0024 * ss(.012, .042, x) - .0044 * ss(.042, .060, x) + .0024 * ss(0, .02, P[..., 0]); dy = P[..., 1] - mid; wd = .0056 * ss(.004, .018, x) * lerp(1, .40, ss(.034, .062, x)) + 2e-4; fr_ = ss(.0105, .0190, x) * ss(.0590, .0490, x) * (P[..., 2] > .085) * (1 - .92 * m.g(P[..., 0] + .044 + dy * .5, 0, .0022))
     st = noise(np.stack([(x - dy * 1.1) * 560, dy * 60, 0 * x], -1), 1, 7); bw = ss(1.15, .30, abs(dy) / (wd * (.88 + .28 * st))) * fr_ * (.86 + .14 * ss(.25, .60, st)); q['col'] = m.mix(q['col'], rgb(*HAIR) * 1.5, clamp(bw * .88)); q['h'] = q['h'] + .00018 * bw
+    q['col'] = q['col'] * (1 + .38 * m.g(x, 0, .0085) * m.g(P[..., 1], .655, .011) * (P[..., 2] > .07))[..., None]      # 미간: 가로등이 위에서 비추면 그늘 때문에 두 눈썹이 이어져 보인다
     hollow = np.exp(-(((X - [.052, .578, .105]) / [.016, .024, .05]) ** 2).sum(-1)); q['col'] = q['col'] * (1 - .30 * hollow)[..., None]                                          # 꺼진 볼
     w_ = (m.fbm(P, 95, 4, 9) - .5); r = np.hypot((abs(an) - .99) * .080, (P[..., 1] - .672) * .80) + w_ * .026; bn = ss(.0170, .0060, r); wr = 1 - abs(m.fbm(P * [1, 1.8, 1], 260, 3, 19) * 2 - 1); q['col'] = m.mix(q['col'], T * rgb(.86, .62, .57) * (.82 + .30 * wr)[..., None], bn * .70); q['col'] = m.mix(q['col'], T * rgb(1.12, 1.02, .98), clamp(bn * ss(.80, .95, wr) * .5)); q['h'] = q['h'] + bn * (.0008 * wr - .0007); q['rough'] = lerp(q['rough'], .40, bn * .6)      # 관자놀이의 전극 화상. 오래되어 쭈글쭈글하게 아물었다
     d = ss(.55, .80, fbm(P, 22, 4, 31)) * .16; q['col'] = m.mix(q['col'], q['col'] * rgb(.55, .50, .46), d)

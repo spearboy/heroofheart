@@ -22,8 +22,8 @@ const run = (n, each) => {
       if (u) { const d = p.distanceTo(u.p) * 100; if (d > o.mv) (o.mv = d), (o.at = `${X}${o.n}`); o.rot = Math.max(o.rot, q.angleTo(u.q)); }
       was[X] = { p: p.clone(), q: q.clone() };
       // 손목이나 손가락 뿌리가 화면 안에 있으면 보이는 것
-      let see = 0;
-      for (const y of [0, -0.1]) { w.localToWorld(p.set(0, y, 0)).project(cam); if (Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && p.z < 1) see = 1; if (Math.hypot(p.x * cam.aspect, p.y) < 0.13) o.mid++; }
+      let see = 0; // 셋째 점은 손끝. 주먹을 쥐면 손등까지
+      for (const y of [0, -0.1, -0.1 - 0.08 * (1 - Math.min(1, G.me.fp?.h?.[j][6].x ?? 1))]) { w.localToWorld(p.set(0, y, 0)).project(cam); if (Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && p.z < 1) see = 1; if (Math.hypot(p.x * cam.aspect, p.y) < 0.13) o.mid++; }
       o.see[j] += see;
     });
   }
@@ -76,16 +76,16 @@ for (const ci of only ? [+only] : [0, 1, 2, 3, 4]) {
   ok(`${n} 손이 튀지 않음`, a[0] < 6 && b[0] < 14 && r[0] < 0.75 && !L.some(([, o]) => o.bad), `한 프레임 최대: 이동 ${a[0].toFixed(1)}cm(${a[1]}), 싸움과 줄 ${b[0].toFixed(1)}cm(${b[1]}), 손목 회전 ${(r[0] * 57.3).toFixed(0)}도(${r[1]})`);
   ok(`${n} 손이 보이고 조준점은 비어 있음`, !hid.length && !mid.length && wall, [hid.length && '안 보임: ' + hid, mid.length && '가림: ' + mid, !wall && '벽 달리기를 못 함'].filter(Boolean).join(' / '));
 }
-// 화면비가 달라도 두 손이 화면 아래쪽에 보인다
+// 화면비가 달라도 두 손이 보이고 조준점을 가리지 않는다
 for (const [n, a] of [['21:9', 21 / 9], ['4:3', 4 / 3]]) {
   const bad = [];
   for (const ci of [0, 1, 2, 3, 4]) {
     G.setChar(ci); G.start(); G.setView(true); G.camera.aspect = a; st = {};
     G.setSwing(true); at('자리 잡기'); run(90); at('서기'); run(200); at('달리기'); key('KeyW'); run(120); at('싸울 자세'); S.fight = true; run(60); at('공중', 60); run(50);
-    for (const [x, o] of Object.entries(st)) if (x !== '자리 잡기' && Math.min(...o.see) < o.n * 0.95) bad.push(`${G.CHARS[ci].name} ${x}`);
+    for (const [x, o] of Object.entries(st)) if (x !== '자리 잡기' && (Math.min(...o.see) < o.n * 0.95 || o.mid)) bad.push(`${G.CHARS[ci].name} ${x}${o.mid ? ' 가림 ' + o.mid : ''}`);
   }
-  ok(`${n} 화면에서도 두 손이 보임`, !bad.length, bad.join(', '));
+  ok(`${n} 화면에서도 두 손이 보이고 조준점은 비어 있음`, !bad.length, bad.join(', '));
 }
-// 3인칭으로 돌아가면 어깨가 제자리로 온다
-G.setView(false); G.frame(1 / 60); ok('3인칭으로 돌아가면 어깨가 제자리', ['L', 'R'].every((X) => Math.abs(Math.abs(G.me.J['cl' + X].position.x) - 0.06) < 1e-6 && G.me.fpw[X] === 0));
+// 3인칭으로 돌아가면 어깨가 제자리로 오고 1인칭의 팔 비틀림이 남지 않는다
+G.setView(false); G.frame(1 / 60); ok('3인칭으로 돌아가면 팔이 제자리', ['L', 'R'].every((X) => Math.abs(G.me.J['el' + X].rotation.y) + Math.abs(G.me.J['el' + X].rotation.z) < 0.01 && Math.abs(Math.abs(G.me.J['cl' + X].position.x) - 0.06) < 1e-6 && G.me.fpw[X] === 0));
 process.exit(process.exitCode);

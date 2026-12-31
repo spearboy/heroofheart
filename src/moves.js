@@ -620,12 +620,13 @@ export function step(dt) {
     } else S.jc = Math.min(1, S.jc + dt / 0.95);
   }
   const weak = S.hpMax ? clamp((0.42 - S.hp / S.hpMax) / 0.42, 0, 1) : 0, // 다치면 느려진다
-    top = ch.run * (S.over > 0 ? 1.8 : 1) * (S.buff?.haste ? 1.3 : 1) * (S.jcOn && S.jc > 0.1 ? 0.6 : 1) * (1 - weak * 0.3);
+    slow = S.jcOn && S.jc > 0.1 ? 0.6 : 1,
+    top = ch.run * (S.over > 0 ? 1.8 : 1) * (S.buff?.haste ? 1.3 : 1) * slow * (1 - weak * 0.3);
   if (r.on) S.slam = false;
   S.glide = !!(ch.glide && !brake && keys.Space && !S.ground && !r.on && !S.trick && !S.wall && S.air > 0.25 && v.y < 2 && S.mode === 'play' && !S.bound);
   S.fly = !!(ch.fly && !(S.hot > 0) && S.swing && !S.ground && S.air > 0.2 && !S.slam && !S.wall && !(S.kick > 0) && S.mode === 'play' && !still);
   if (ch.fly && S.mode === 'play') heatStep(dt);
-  S.slide = S.ground && hs > (skid ? 2.5 : top + 2.5) && !(S.roll > 0);
+  S.slide = S.ground && hs > (skid ? 2.5 : top / slow + 2.5) && !(S.roll > 0); // 달리다 점프를 모아 느려지는 것은 미끄러짐이 아니다
   if (S.slide) {
     S.land = Math.max(S.land, 0.26);
     S.landPow = Math.max(S.landPow, 0.65);

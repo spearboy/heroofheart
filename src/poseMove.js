@@ -779,7 +779,7 @@ export function footLock(R, dt) {
     const flat = Math.hypot(_d.x, _d.z);
     if (_d.length() > max && kind !== 'free') sag = Math.max(sag, (R.sag || 0) + -_d.y - Math.sqrt(Math.max(0.25 * sc * sc, max * max - flat * flat)));
     o.out.copy(_t2);
-    const w = R.fw,
+    const w = on ? ease(R.fw) : R.fw, // 막 디딜 때 다리가 튀지 않게 천천히 붙는다
       A = TH * sc,
       B = SH * sc,
       raw = _d.length(),
