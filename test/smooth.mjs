@@ -36,7 +36,7 @@ for (const [n, f] of Object.entries(steps)) {
   }
 }
 // 줄 던지기: 손이 뒤로 갔다가 던지고, 줄이 걸린 뒤에 몸이 끌려가며, 손과 몸의 방향이 한 프레임에 튀지 않는다
-if (!only || only === 'throw') for (let c = 0; c < 5; c++) {
+if (!only || only === 'throw') for (const c of [0, 2, 3, 4]) { // 카르돈은 줄을 타지 않는다 (flyer.mjs)
   G.setChar(c); G.start(); S.p.set(22, 40, -300); S.prev.copy(S.p); S.v.set(0, -6, 16); S.ground = false; S.air = 1; G.setSwing(true); key('KeyW', true); G.cam.pitch = 0.1;
   const h = { L: null, R: null }, vel = { L: null, R: null }, up = new V(), was = new V(0, 1, 0); let jump = 0, kink = 0, spin = 0, n = 0, back = 0, early = 0, fwd = 0, skip = 9;
   for (let i = 0; i < 420; i++) {

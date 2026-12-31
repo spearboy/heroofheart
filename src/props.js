@@ -11,7 +11,7 @@ import { box, cyl, orb, turn, paint, join } from './geo.js';
 import { RAPIER, world, GROUP, owners, bodyMatrix } from './physics.js';
 import { listeners, clang, shock } from './impact.js';
 import { emit, burst, rv } from './fx.js';
-import { noise, tone } from './audio.js';
+import { sfx } from './audio.js';
 import { light } from './traffic.js';
 
 const IRON = '#3a3d46',
@@ -702,8 +702,7 @@ function loosen(o, v, k) {
   o.body.setLinvel({ x: v.x * k, y: 1.5 + Math.abs(v.y) * 0.2, z: v.z * k }, true);
   o.body.setAngvel({ x: v.z * k * 0.5, y: rv() * 2, z: -v.x * k * 0.5 }, true);
   clang(o.home.clone().setY(0.4), v, 8);
-  noise(0.3, 900, 0.4);
-  tone(320, 70, 0.25, 'square', 0.06);
+  sfx('wreck', o.home);
   if (o.t.jet) jets.push({ p: o.home.clone(), t: 14 });
   if (o.t.key === 'signal') lightKey = '';
 }
@@ -719,7 +718,7 @@ function bump(o, v, k) {
     shake(o, 0.02 + s * 0.1);
   }
   if (k < 1) return;
-  noise(0.12 + s * 0.15, o.t.mass > 30 ? 380 : 1100, 0.12 + s * 0.3);
+  sfx(o.t.mass > 10 ? 'clank' : 'thud', _p, 0.3 + s);
   if (o.t.mass > 10 && k > 5) clang(_p, v, k * 0.5);
   if (o.t.paper && k > 1.5)
     for (let i = 0; i < 9; i++)

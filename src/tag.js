@@ -9,7 +9,7 @@ import { MAXP, gotState, drop, net, num, r2 } from './net.js';
 import { alarm, resetEvents } from './events.js';
 import { scene } from './view.js';
 import { burst, dust, ring } from './fx.js';
-import { noise, tone } from './audio.js';
+import { sfx } from './audio.js';
 import { aim, releaseAll, ropeSound } from './moves.js';
 import { busy } from './combat.js';
 import { cast } from './rays.js';
@@ -59,7 +59,7 @@ function bindAll(dt) {
       dust(f, 16, 4, 0.3);
       ring(f, UP, 2.2, 0.35, G.me.ch.col[4]);
       if (id === net.id) G.shake = Math.max(G.shake, 0.5);
-      noise(0.2, 300, 0.2);
+      sfx('land', f);
     }
     if (R.root.visible) drawTie(R, b, b.t);
   }
@@ -86,7 +86,7 @@ export function lookNext(d) {
     i = L.indexOf(TAG.eye);
   TAG.eye = L[i < 0 ? 0 : (i + d + L.length) % L.length];
   TAG.eyeT = 0;
-  tone(500, 700, 0.06, 'triangle', 0.05);
+  sfx('click');
 }
 export const lookNear = () => (TAG.near = !TAG.near);
 // 지금 카메라가 따라갈 사람. 내가 뛰는 중이면 null
@@ -229,7 +229,8 @@ function caught(i) {
     burst(p, 34, { c: 0xff7a4a, sp: 7, size: 0.14, life: 0.9, add: 1 });
   }
   alarm(i === net.id ? '잡혔습니다! 술래의 줄에 묶였습니다' : `${nameOf(i)} 잡힘`, 0xff5a3c);
-  tone(500, 160, 0.4, 'triangle', 0.14);
+  sfx('grab', p);
+  sfx('alert');
 }
 const result = () => alarm(TAG.win === 'it' ? `술래 승리! ${nameOf(TAG.it)}` : `도망자 승리! ${ids().filter((i) => i !== TAG.it && !TAG.out.has(i)).map(nameOf).join(', ')}`, 0xffd76a);
 
@@ -352,7 +353,7 @@ function snareStep(dt) {
   net.up ? G.tell({ t: 'tc', i: TAG.prey }) : claim(net.id, TAG.prey);
   S.hookT = 0.35;
   G.shake = Math.max(G.shake, 0.25);
-  noise(0.25, 1900, 0.35);
+  sfx('grab');
 }
 // 가장 가까운 상대: 술래에게는 도망자, 도망자에게는 술래
 function nearest(it) {
@@ -413,7 +414,7 @@ export function updateTag(dt) {
     if (!(TAG.hit > 0)) {
       TAG.hit = 0.4;
       ring(S.p, _u.set(S.v.x || 0.01, 0, S.v.z).normalize().clone(), 3, 0.4, 0x7fd0ff);
-      tone(300, 500, 0.12, 'sine', 0.06);
+      sfx('flip');
     }
   }
   TAG.hit = Math.max(0, (TAG.hit || 0) - dt);

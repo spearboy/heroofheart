@@ -17,7 +17,7 @@ import { fpEye, fpLook } from './poseFight.js';
 import { orbs } from './orbs.js';
 import { drawBig, drawMini } from './map.js';
 import { updateHud } from './hud.js';
-import { wind } from './audio.js';
+import { ambience } from './ambience.js';
 import { menuView } from './ui.js';
 import { TAG, watched } from './tag.js';
 
@@ -37,6 +37,7 @@ export let acc = 0;
 let tick = 0,
   free = 6,
   back = 4, // 카메라 거리
+  aside = 0, // 어깨 너머로 비켜선 거리
   lift = 0, // 턱을 넘을 때 눈높이가 늦는 만큼
   eyY = 0;
 export const eye = new THREE.Vector3();
@@ -69,13 +70,13 @@ export function frame(dt) {
   eye.y = ey + lift;
   const hs = Math.hypot(S.v.x, S.v.z);
   let want = S.yaw;
-  if (cam.fp && S.mode === 'play') want = cam.yaw;
+  if (S.gun > 0 || (cam.fp && S.mode === 'play')) want = cam.yaw;
   else if (S.ground && S.wish.lengthSq()) want = Math.atan2(S.wish.x, S.wish.z);
   else if (hs > 2) want = Math.atan2(S.v.x, S.v.z);
   const act = !S.hook.zip && (S.atk || S.cast || S.tug || S.hookT > 0 || S.hold?.spin); // 공격 중에는 상대를 본다
   if (act && !cam.fp) want = S.face ?? want;
   if (S.down > 0 || S.sink > 0 || (S.gasp > 0.5 && !cam.fp)) want = S.yaw;
-  const dy = wrap(want - S.yaw) * (1 - Math.exp(-(act ? 20 : S.ground ? 11 : 5) * dt));
+  const dy = wrap(want - S.yaw) * (1 - Math.exp(-(act || S.gun > 0 ? 20 : S.ground ? 11 : 5) * dt));
   S.yaw += dy;
   S.yawRate = damp(S.yawRate, dy / Math.max(dt, 0.001), 10, dt);
   pose(G.me, dt);
@@ -110,7 +111,7 @@ export function frame(dt) {
   _a.y += menu || cam.dist ? 0 : 0.85;
   {
     menuShift(menu && !G.shot ? M.x : 0);
-    const o = menu || S.swing || cam.dist ? 0 : -0.6;
+    const o = (aside = menu || cam.dist ? 0 : damp(aside, H.fly || H.gun > 0 ? -0.85 : H.swing ? 0 : -0.6, 6, dt));
     _a.x += cos(yaw) * o;
     _a.z -= sin(yaw) * o;
   } // 일반 모드는 어깨 너머 시점
@@ -170,7 +171,7 @@ export function frame(dt) {
     updateHud(dt);
   }
   if (G.msgT > 0 && (G.msgT -= dt) <= 0) $('msg').style.opacity = 0;
-  if (wind) wind.gain.value = damp(wind.gain.value, S.mode === 'play' ? clamp((sp - 9) / 35, 0, 1) * 0.22 : 0, 5, dt);
+  ambience(dt, sp);
   cullSlots(S.p);
   S.p = mine;
   if (!hide) draw();

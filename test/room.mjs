@@ -66,5 +66,5 @@ if (!role) {
   await cue('won'); ok('보상은 각자 한 번', G.mods.stats.me().won[2] === won + 1 && G.mods.stats.me().mat[8] > core);
   await wait(500); if (me === 2) { net.up.close(); ok('내 연결만 끊기면 다시 이어짐', await till(() => net.again, 3000) && (await till(() => net.live && !net.host && others() === 2, 12000))); tell('all', 'back'); } else ok('끊긴 사람이 돌아온 것이 보임', await cue('back', 25000).then(() => till(() => others() === 2, 5000)));
   await cue('die'); ok('방장이 사라진 것을 앎', await till(() => net.again, 12000)); const t1 = Date.now(); ok(me === 1 ? '번호가 앞선 사람이 같은 코드로 이어받음' : '새 방장의 방에 다시 들어감', await till(() => net.live && others() === 1, 20000) && net.host === (me === 1) && net.code === code, `${((Date.now() - t1) / 1000).toFixed(1)}초`);
-  await wait(2500); ok('이어받은 뒤에도 서로 움직임이 보임', others() === 1 && [...net.players.values()][0].age < 0.5 && S.mode === 'play'); process.exit();
+  await wait(2500); ok('이어받은 뒤에도 서로 움직임이 보임', others() === 1 && [...net.players.values()][0].age < 0.5 && S.mode === 'play'); await wait(1000); process.exit(); // 상대가 아직 확인 중일 수 있다
 }

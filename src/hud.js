@@ -96,7 +96,7 @@ function raidPage() {
       lv = raidLv(pick);
     return `<div class="boss" style="--b:#${q.c.toString(16).padStart(6, '0')};--pic:var(--b${pick})"><i></i><span><small>${q.sub}</small><b>${q.ko}</b><small>레벨 ${lv}   격파 ${me().won[pick]}번</small></span></div><p>${q.text}</p><p>공격  ${q.atk.map((a) => a.ko).join(', ')}\n체력이 절반 아래로 내려가면  ${q.last.ko}</p><p>보상  ${matIcon(8)} ${MAT[8][0]}${lv >= 10 ? `  ${matIcon(9)} ${MAT[9][0]}` : ''}  ${q.fav.filter((m) => m < 8).map((m) => `${matIcon(m)} ${MAT[m][0]}`).join('  ')}</p><div><kbd>${key('Digit1')}</kbd><b>바로 시작</b><span>혼자 싸웁니다</span></div>${net.live ? `<div><kbd>${key('Digit2')}</kbd><b>함께할 사람 모으기</b><span>방 사람들이 ${key('KeyJ')} 키로 참가합니다. 최대 5명</span></div>` : '<p>함께 하기 방에서는 최대 5명까지 모아 시작할 수 있습니다</p>'}<p><kbd>${key('KeyA')}</kbd> 목록으로</p>`;
   }
-  return `<p>검은 심장회의 간부들입니다. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다</p>${BOSS.slice(page * 5, page * 5 + 5)
+  return `<p>대교가 무너진 밤, 장부에 서명한 열 명입니다. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다</p>${BOSS.slice(page * 5, page * 5 + 5)
     .map((q, i) => `<div class="foe" style="--b:#${q.c.toString(16).padStart(6, '0')};--pic:var(--b${page * 5 + i})"><kbd>${key('Digit' + (i + 1))}</kbd><i></i><b>${q.ko}</b><span>${q.sub}</span><em>${me().won[page * 5 + i] ? '격파  ' : ''}레벨 ${raidLv(page * 5 + i)}</em></div>`)
     .join('')}<p><kbd>${key('KeyW')}</kbd><kbd>${key('KeyS')}</kbd> ${page ? '앞' : '다음'} 다섯 명 (${page + 1}/2)</p>`;
 }
@@ -148,7 +148,7 @@ export function updateHud(dt) {
   txt('spd', Math.round((watched()?.S || S).v.length() * 3.6));
   txt(
     'view',
-    `${S.swing ? '스윙' : S.fight ? '전투' : '일반'} 모드${tag ? '' : ` (${key('KeyT')})`}   ${cam.fp ? '1인칭' : '3인칭'} (${key('KeyV')})`,
+    `${S.swing ? (G.me.ch.fly ? '비행' : '스윙') : S.fight ? '전투' : '일반'} 모드${tag ? '' : ` (${key('KeyT')})`}   ${cam.fp ? '1인칭' : '3인칭'} (${key('KeyV')})`,
   );
   const it = tagger(); // 술래에게는 고유 스킬 자리에 사슬 잡기를 보인다
   show('sk', !tag || it);
@@ -191,7 +191,10 @@ export function updateHud(dt) {
   show('tug', e);
   if (e) bar('grip', clamp(e.grip / 100, 0, 1));
   // 피격과 저체력, 어두워짐
-  once('fight', S.fight, (v) => (tipT = v ? 4 : 0)); // 조작 안내는 전투 모드로 바꾼 뒤 4초만
+  const gun = G.me.ch.fly && !tag && (S.swing || S.fight) && !S.bound;
+  once('gun', gun, (v) => document.body.classList.toggle('gun', v)); // 화기를 쓰는 영웅의 조준점
+  if (gun) once('mcd', S.mcd > 0, (v) => document.body.classList.toggle('reload', v));
+  once('fight', S.fight ? 1 : gun ? 2 : 0, (v) => (tipT = v ? 4 + v : 0)); // 조작 안내는 모드를 바꾼 뒤 잠깐만
   tipT -= dt;
   G.red = Math.max(0, (G.red || 0) - dt * 1.3);
   see('red', Math.max(G.red, hp < 0.3 ? (1 - hp / 0.3) * 0.5 + 0.2 + (CALM ? 0 : sin(G.clock * 5) * 0.08) : 0));
@@ -232,7 +235,9 @@ export function updateHud(dt) {
         : tipT > 0 && !G.panel && !S.hold
           ? S.tug
             ? ''
-            : `왼쪽 버튼 연속 공격   오른쪽 버튼 ${jackCar() ? '사슬로 차 잡기' : '사슬 잡기'}   ${key('KeyQ')} 회피`
+            : gun && S.swing
+              ? `왼쪽 버튼 기관포   오른쪽 버튼 유도탄   ${key('Space')} 상승   ${key('KeyC')} 하강   ${key('ShiftLeft')} 가속`
+              : `왼쪽 버튼 ${gun ? '기관포' : '연속 공격'}   오른쪽 버튼 ${jackCar() ? '사슬로 차 잡기' : '사슬 잡기'}   ${key('KeyQ')} 회피`
           : S.hold && S.hold.t < 6 && !G.panel
             ? `오른쪽 버튼 돌려 던지기   ${S.swing ? '왼쪽 버튼 왼손 줄' : `${key('KeyT')} 잡은 채 모드 전환`}`
             : S.wall

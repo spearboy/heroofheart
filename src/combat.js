@@ -6,7 +6,7 @@ import { aim, releaseAll, ropeSound } from './moves.js';
 import { HC, castFx, dropFx, hitFx } from './heroFx.js';
 import { K, burst, clearFx, dust, emit, fire, flash, ring, rv, slash, spark, star, surface } from './fx.js';
 import { shock } from './impact.js';
-import { noise, tone } from './audio.js';
+import { ELEM, sfx } from './audio.js';
 import { msg } from './hud.js';
 import { camera, scene } from './view.js';
 import { cast } from './rays.js';
@@ -17,6 +17,7 @@ import { before } from './physics.js';
 import { SEA, shore } from './city.js';
 import { jackCar, nearestBase, startTug } from './events.js';
 import { skillAt } from './craft.js';
+import { clearFlyer, initFlyer, updateFlyer } from './flyer.js';
 
 /* ───── 스킬 20종: 틀은 8가지, 수치와 연출은 영웅마다 다르다 ───── */
 export const SK = [
@@ -27,10 +28,10 @@ export const SK = [
     { ko: '업화 강림', k: 'rain', r: 13, n: 9, dmg: 1.7, cd: 30 },
   ],
   [
-    { ko: '강철 어퍼', k: 'cone', r: 3.4, arc: 1.8, dmg: 2.4, kb: 4, up: 9, down: 1, cd: 6 },
-    { ko: '지진 타격', k: 'nova', r: 8.5, dmg: 1.8, up: 3, stun: 1.6, cd: 10 },
+    { ko: '산탄 포격', k: 'cone', r: 9, arc: 1.1, dmg: 2.4, kb: 9, up: 3, down: 1, cd: 6 },
+    { ko: '폭뢰 투하', k: 'nova', r: 8.5, dmg: 1.8, up: 5, stun: 1.6, cd: 10 },
     { ko: '증기 장갑', k: 'buff', t: 8, guard: 0.6, heal: 0.18, cd: 18 },
-    { ko: '거신의 일격', k: 'cone', r: 10, arc: 1.3, dmg: 4.6, kb: 15, up: 6, down: 1, cd: 28 },
+    { ko: '함포 사격', k: 'rain', r: 14, n: 10, dmg: 1.7, up: 4, down: 1, cd: 28 },
   ],
   [
     { ko: '칼날 바람', k: 'cone', r: 12, arc: 0.8, dmg: 2.5, kb: 7, cd: 5 },
@@ -96,7 +97,6 @@ const front = (o = _d) => o.set(sin(cam.yaw), 0, cos(cam.yaw)),
   col = () => G.me.ch.col[4];
 
 export { hitFx };
-const say = (i) => tone([130, 90, 420, 700, 560][G.me.ci] * (1 + i * 0.12), [60, 45, 210, 160, 900][G.me.ci], 0.12, ['sawtooth', 'square', 'sine', 'sawtooth', 'triangle'][G.me.ci], 0.08);
 
 /* ───── 평타 ───── */
 export function attack() {
@@ -121,7 +121,7 @@ export function attack() {
   S.v.z = (d.z / l) * go;
   if (!S.ground) S.v.y = Math.max(S.v.y, t && !t.big ? clamp((t.p.y + HH - S.p.y) * 4, -6, 6) : 2);
   S.dash = 0.14;
-  noise(0.1, 1500 + n * 300, 0.12);
+  sfx('swing', null, fin ? 1.2 : 0.8, fin ? 0.8 : 1);
 }
 function land(a) {
   a.hit = true;
@@ -135,8 +135,8 @@ function land(a) {
   if (n) {
     G.shake = Math.max(G.shake, a.fin ? 0.5 : 0.2);
     G.stop = a.fin ? 0.075 : 0.035; // 타격 순간 멈칫
-    say(a.n);
-    noise(0.12, a.fin ? 320 : 700, a.fin ? 0.6 : 0.35);
+    sfx(a.fin ? 'punchhard' : 'punch', p);
+    sfx('acc' + G.me.ci, p, a.fin ? 1.3 : 0.8, 1 + a.n * 0.05);
   }
 }
 export function dodge() {
@@ -150,7 +150,7 @@ export function dodge() {
   S.roll = 0.42;
   S.dodgeCd = 0.75;
   dust(V(S.p.x, S.p.y - HH + 0.06, S.p.z), 8, 3, 0.25);
-  noise(0.18, 1000, 0.2);
+  sfx('flip');
 }
 
 /* ───── 스킬 ───── */
@@ -165,7 +165,7 @@ export function useSkill(i) {
   const t = nearestFoe(S.p, front(), 24, 0.2);
   S.face = t && q.k !== 'dash' ? Math.atan2(t.p.x - S.p.x, t.p.z - S.p.z) : cam.yaw;
   msg(q.ko);
-  tone(200, 800, 0.35, 'sawtooth', 0.05);
+  sfx('cast');
 }
 const at = (p, y) => V(p.x, y ?? p.y, p.z);
 function fire4(c) {
@@ -179,7 +179,8 @@ function fire4(c) {
     big = c.i === 3;
   flash(S.p, col(), big ? 2 : 1.1);
   G.shake = Math.max(G.shake, big ? 0.8 : 0.35);
-  noise(big ? 0.8 : 0.35, big ? 260 : 700, big ? 0.7 : 0.4);
+  sfx(ELEM[ci], null, big ? 1.2 : 0.85);
+  if (big) sfx('boom', null, 0.7);
   if (up) {
     // 강화할수록 기운이 크게 터진다
     burst(S.p, up * 5, { c: col(), sp: 3 + up * 0.6, size: 0.08 + up * 0.008, life: 0.7, drag: 2, add: 1 });
@@ -303,7 +304,7 @@ function hookStep(dt) {
       } else if (seize(S, h.foe)) {
         S.hookT = 0;
         if (h.foe.r.foe) wound(h.foe, D.dmg * 0.6, 0, 0, 0, 0, 0);
-        noise(0.25, 1900, 0.35);
+        sfx('grab');
       }
       G.shake = Math.max(G.shake, 0.25);
       if (S.hold) return;
@@ -355,7 +356,7 @@ export function windup(s, yaw) {
   h.turn = Math.max(h.turn < 5.7 ? h.turn + PI * 2 : h.turn, 6.7);
   h.spin = 0.001;
   h.p.once = h; // 도는 몸에 맞는 것은 다른 적뿐이고 한 번씩만 맞는다
-  if (s === S) noise(0.7, 800, 0.3);
+  sfx('spin', s.p);
 }
 const span = (h) => (heavy(h.p) ? 1 : 0.7),
   turned = (h) => h.a + h.turn * h.spin * (0.7 + 0.3 * h.spin);
@@ -392,7 +393,7 @@ function throwHeld(h) {
   S.hookT = 0.25;
   G.shake = Math.max(G.shake, 0.3);
   ropeSound();
-  noise(0.3, 1200, 0.4);
+  sfx('whoosh', null, 1.3, 0.8);
 }
 // 던져진 몸이 무엇에 세게 부딪힘. n: 튕겨 나온 방향, k: 세기 0~1
 function crash(o, n, k) {
@@ -403,9 +404,10 @@ function crash(o, n, k) {
   o.wait = 0.25;
   hitFx(o.ci, at.clone(), n, 0.6 + k * 1.4);
   shock(at, n, k * 0.9);
+  sfx('body', at, 0.5 + k);
+  sfx('rubble', at, k);
   if (!o.mine) return;
   G.shake = Math.max(G.shake, k * 0.7 * clamp(1 - at.distanceTo(S.p) / 50, 0.2, 1));
-  noise(0.3, 260, 0.3 + k * 0.4);
   if (p.r.foe && alive(p)) wound(p, D.dmg * 2.4 * k, 0, 0, 0, 0, 0);
   strike(at, n, 1.9, 7, D.dmg * 1.5 * k, { kb: 5, up: 3.5, down: 1, stun: 0.6, once: o });
 }
@@ -473,7 +475,7 @@ function holdStep(dt) {
       if (mine && p.r.foe && alive(p) && (h.rub = (h.rub || 0) + dt) > 0.5) {
         h.rub = 0;
         wound(p, D.dmg * 0.08, 0, 0, 0, 0, 0);
-        noise(0.12, 500, 0.2);
+        sfx('scrape', _p, 0.8);
       }
     }
   }
@@ -511,7 +513,7 @@ export function hurt(d, from, o = {}) {
   if (from) S.hurtYaw = wrap(Math.atan2(from.x - S.p.x, from.z - S.p.z) - cam.yaw);
   G.shake = Math.max(G.shake, clamp(d / S.hpMax, 0.03, 0.2) * 4);
   G.red = clamp((G.red || 0) + 0.35 + (d / S.hpMax) * 2, 0, 1);
-  noise(0.16, 380, 0.4);
+  sfx('hurt');
   number(S.p, Math.max(1, Math.round(d)), 1);
   if (S.hp <= 0) faint();
   return true;
@@ -522,7 +524,7 @@ function faint() {
   Object.assign(S, { down: 3.2, atk: null, cast: null, tug: 0, hookT: 0, buff: null, trick: null, slam: false, jcOn: false, jc: 0 });
   S.hook.on = false;
   msg('쓰러졌습니다. 가까운 기지로 옮겨집니다');
-  tone(220, 60, 0.9, 'sawtooth', 0.12);
+  sfx('faint');
   G.fell?.();
 }
 // 바다에 빠짐: 물보라 → 어두워짐 → 가까운 육지에서 헐떡이다가 자세를 잡는다
@@ -533,7 +535,7 @@ export function drown() {
   ring(p, UP, 5, 0.9, 0xdff2ff);
   ring(p, UP, 2.6, 0.6, 0xffffff);
   for (let i = 0; i < 60; i++) emit(p, _w.set(rv() * 4, 4 + Math.random() * 9, rv() * 4), { c: i % 3 ? 0xbfdfee : 0xffffff, size: 0.2, life: 1.3, g: 15, drag: 0.4, a: 0.75 });
-  noise(1.1, 700, 0.7);
+  sfx('splash');
   Object.assign(S, { sink: 0.9, atk: null, cast: null, tug: 0, trick: null, slam: false, jcOn: false, jc: 0 });
   S.hook.on = false;
 }
@@ -603,6 +605,7 @@ export function updateCombat(dt) {
     }
     if (c.t >= c.dur) S.cast = null;
   }
+  updateFlyer(dt);
   hookStep(dt);
   holdStep(dt);
   for (const z of zones) {
@@ -623,7 +626,7 @@ export function updateCombat(dt) {
     if ((z.n -= dt) <= 0) {
       z.n = 0.5;
       strike(z.p.clone().setY(z.p.y + 1), UP, z.q.r, 7, z.dmg, { pull: z.q.pull ? z.p : null, stun: z.q.pull ? 0.5 : 0.1, kb: 0 });
-      if (z.ci === 2) slash(at(z.p, z.p.y + 0.3 + Math.random() * 0.6), front(), { r: z.q.r * 0.75, w: 1.1, arc: 5.6, c: 0x7df5c0, life: 0.6, up: 0.6 });
+      if (z.ci === 2) slash(at(z.p, z.p.y + 0.3 + Math.random() * 0.6), front(), { r: z.q.r * 0.75, w: 1.1, arc: 5.6, c: 0xffcf6a, life: 0.6, up: 0.6 });
       else if (z.ci === 4) ring(z.p, UP, z.q.r, 0.55, 0xb3a6ff).grow = -1; // 안으로 모여드는 고리
       else surface(K.column, _p.set(z.p.x + rv() * z.q.r * 0.6, z.p.y, z.p.z + rv() * z.q.r * 0.6), { size: 0.7, x: V(0, 2.6, 0), c: 0xff7a2a, life: 0.6, ex: 0.5 });
     }
@@ -646,6 +649,7 @@ export function updateCombat(dt) {
 export const clearFight = () => {
   zones.length = rains.length = 0;
   clearFx();
+  clearFlyer();
   for (const s of shot) s.t = 0;
 };
 
@@ -657,6 +661,7 @@ let si = 0,
   rockM;
 export function initShots() {
   before.push(chainStep);
+  initFlyer();
   shotM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 0.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.3, 0.5) }), SN);
   rockM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.085, 0), new THREE.MeshStandardMaterial({ color: 0x8f8890, roughness: 1 }), SN);
   for (const m of [shotM, rockM]) {
@@ -676,8 +681,7 @@ export function shoot(p, v, k, d) {
     spark(p, 5, 3, v.clone().multiplyScalar(0.2), 0xffd27a);
     star(p, 0.45, 0xffc070, 0.07); // 총구 섬광
     flash(p, 0xffc070, 0.35);
-    const l = p.distanceTo(S.p);
-    noise(0.14, 2400, 0.35 * clamp(1 - l / 70, 0, 1));
+    sfx('gunfar', p, 1.4);
   }
 }
 const _m = new THREE.Matrix4(),

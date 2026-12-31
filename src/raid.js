@@ -15,7 +15,7 @@ import { glass, shock } from './impact.js';
 import { gain, me, save } from './stats.js';
 import { net } from './net.js';
 import { clearCars } from './cars.js';
-import { noise, tone } from './audio.js';
+import { sfx } from './audio.js';
 import { releaseAll } from './moves.js';
 import { lettering } from './letters.js';
 
@@ -115,7 +115,7 @@ export function gotRaid(m) {
 const invite = () => {
   if (RAID.who.has(net.id)) return;
   alarm(`${nameOf(RAID.by)} 님이 레이드를 모집합니다: ${BOSS[RAID.k].ko}`, col());
-  tone(420, 840, 0.4, 'triangle', 0.14);
+  sfx('alert');
 };
 
 /* ───── 등장 ───── */
@@ -172,9 +172,8 @@ function intro(dt) {
   if (t < FALL) {
     if (Math.random() < dt * 5) G.shake = Math.max(G.shake, 0.25 + t * 0.12);
     if (!B.siren || G.clock > B.siren) {
-      B.siren = G.clock + 0.9;
-      tone(300, 520, 0.8, 'sawtooth', 0.05);
-      noise(0.9, 90, 0.35);
+      B.siren = G.clock + 9;
+      sfx('twohorn');
     }
     tele(0, p.x, 0.16, p.z, 0, q.rad * 4 + 3, 0, t / FALL, q.c);
     for (let i = 0; i < 3; i++) {
@@ -200,7 +199,8 @@ function intro(dt) {
     surface(K.field, p, { size: 15, c: q.c, life: 4.5, ex: 0.3 });
     mark(p, 9, q.c, UP, 9);
     bend(_a, 30, 1.6, 0.9);
-    noise(2.4, 110, 1);
+    sfx('bigboom', p, 1.6);
+    sfx('collapse', p, 1.2);
     G.shake = 1.5;
     const d = S.p.distanceTo(p);
     if (d < 34 && !S.wall) {
@@ -227,8 +227,7 @@ function intro(dt) {
     B.roar = true;
     Object.assign(B, { act: 'roar', at: 0, w: 0.45 });
     setTimeout(() => {
-      noise(1.6, 240, 0.9);
-      tone(95, 48, 1.5, 'sawtooth', 0.16);
+      sfx('roar', p, 2);
       ring(_c.copy(p).setY(q.tall * 0.8), UP, 30, 1, q.c);
       bend(_c, 26, 1.2, 0.8);
       G.shake = Math.max(G.shake, 0.9);
@@ -368,14 +367,14 @@ export function launch(i, seq, pts, yaw) {
   Object.assign(B, { act: d.ps, at: 0, w: d.w });
   if (d.k === 'leap') B.air = { from: B.p.clone(), to: pts[0].clone().setY(0) };
   acts.push({ d, pts, yaw, t: 0, from: B.p.clone(), n: 0, ticks: 0 });
-  tone(d.k === 'nova' || d.k === 'pull' ? 70 : 130, d.k === 'nova' ? 220 : 60, d.w * 0.8, 'sawtooth', 0.06);
+  sfx('warn', B.p, 1.4, clamp(0.9 / d.w, 0.6, 1.4)); // 차오르는 소리가 예고 시간에 맞는다
 }
 // 큰 충격: 균열, 파편, 자동차와 물건, 먼지, 흔들림
 function pound(p, r, pow = 1) {
   shock(_c.copy(p), UP, clamp(pow, 0.3, 1.8));
   dust(_c, 16, r * 0.9, 1.1, 0x9a8f8c);
   G.shake = Math.max(G.shake, clamp(pow * 1.1 - p.distanceTo(S.p) / 60, 0, 1.2));
-  noise(0.7 + pow * 0.5, 150, clamp(0.9 - p.distanceTo(S.p) / 120, 0.08, 0.9));
+  sfx(pow > 0.8 ? 'slam' : 'stomp', p, 0.8 + pow * 0.6);
 }
 function blow(p, r, d) {
   elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 0.6 + r * 0.14);
@@ -531,7 +530,7 @@ function step(a, dt) {
         const r = d.len * (0.45 + Math.random() * 0.5);
         elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(w) * r, 0.4, a.from.z + cos(w) * r), 0.5);
         if (Math.random() < 0.4) smash(_a.set(_b.x, 0, _b.z), 9, 1);
-        noise(0.14, 900, 0.16);
+        sfx('zap', _b, 0.6);
         G.shake = Math.max(G.shake, 0.22);
       }
       if (((a.t * 4) | 0) !== ((was * 4) | 0)) hitMe(d.d, a.from, (x, z) => lane(x, z, a.from, w, d.len, d.r + 0.3), 3);
@@ -757,12 +756,11 @@ function finale(ok) {
       if (lvUp) setTimeout(levelUp, 1500);
       save();
     } else alarm(`${q.ko} 격파!`, 0xffd76a);
-    tone(392, 784, 0.6, 'triangle', 0.16);
-    setTimeout(() => tone(523, 1046, 0.9, 'triangle', 0.16), 350);
+    sfx('clear');
   } else {
     Object.assign(B, { act: 'roar', at: 0, w: 0.5 });
     alarm(`${RAID.falls >= LIVES ? `모두 합쳐 ${LIVES}번 쓰러졌습니다` : '도시를 지키지 못했습니다'}. 레이드 실패`, 0xff4a3a);
-    tone(300, 70, 1.4, 'sawtooth', 0.12);
+    sfx('fail', null, 1.3);
   }
 }
 function ending(dt) {
@@ -773,7 +771,7 @@ function ending(dt) {
       _a.set(B.p.x + rv() * q.rad, Math.random() * q.tall * 0.7 + 0.5, B.p.z + rv() * q.rad);
       elFx(q.el, _a, 0.7);
       flash(_a, q.c, 1.6);
-      noise(0.3, 400, 0.4);
+      sfx('boom', _a, 0.5);
       G.shake = Math.max(G.shake, 0.35);
     }
     if (t > 3.4 && !B.death) {
@@ -1054,8 +1052,7 @@ export function updateRaid(dt) {
     if ((beat -= dt) <= 0 && mine()) {
       // 심장 소리: 빌런이 다칠수록 빨라진다
       beat = B.ph > 1 ? 0.62 : 0.95;
-      tone(62, 38, 0.22, 'sine', 0.2);
-      setTimeout(() => tone(52, 34, 0.18, 'sine', 0.14), 170);
+      sfx('heart', null, B.ph > 1 ? 1.3 : 0.9);
     }
   }
   if (RAID.st === 'end') {
@@ -1073,7 +1070,7 @@ export function updateRaid(dt) {
       dust(_a, 5, 2, 0.6);
       shock(_a, UP, 0.24, false);
       G.shake = Math.max(G.shake, clamp(0.32 - _a.distanceTo(S.p) / 90, 0, 0.3));
-      noise(0.25, 90, clamp(0.6 - _a.distanceTo(S.p) / 60, 0, 0.5));
+      sfx('stomp', _a, 0.6);
     }
     if (Math.random() < dt * (B.ph > 1 ? 14 : 5)) {
       rig.J.chest.getWorldPosition(_a);
@@ -1093,8 +1090,7 @@ export function rage() {
   surface(K.shell, _c.setY(B.tall * 0.5), { size: B.tall * 0.85, c: col(), life: 1.1 });
   surface(K.column, B.p, { size: 2.4, x: V(0, 24, 0), c: col(), life: 1.4 });
   bend(_c, 24, 1.4, 0.8);
-  noise(1.5, 220, 0.8);
-  tone(110, 45, 1.2, 'sawtooth', 0.14);
+  sfx('roar', _c, 2, 0.9);
   G.shake = Math.max(G.shake, 0.9);
 }
 // 방장이 0.1초마다 보내는 위치와 체력

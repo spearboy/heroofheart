@@ -7,9 +7,9 @@ import bpy, kit
 from mathutils import Euler, Matrix, Vector
 from PIL import Image
 n = sys.argv[1]; FAST = '--fast' in sys.argv; NAMES = ['asher', 'kardon', 'zephyra', 'kazen', 'seleine']; BOSS = n.startswith('boss_'); C = __import__(n) if BOSS else None; ci = __import__('bossview').IDS.index(n[5:]) if BOSS else NAMES.index(n); tag = 'pb'[BOSS]
-ACC = [(1, .20, .03), (.05, .85, .65), (.10, .95, .45), (.62, 1, .04), (.36, .28, 1)][ci] if not BOSS else tuple(float(x) for x in C.ACC / max(C.ACC))
+ACC = [(1, .20, .03), (.05, .85, .65), (1, .66, .22), (.22, .58, 1), (.36, .28, 1)][ci] if not BOSS else tuple(float(x) for x in C.ACC / max(C.ACC))
 # 얼굴 높이, 몸 방향(도), 고개, 화각
-VIEW = [(.60, 24, -.24, 12.4), (.60, 22, -.2, 14.6), (.655, 24, -.24, 15.2), (.60, 26, -.28, 13), (.605, 22, -.24, 14.2)][ci] if not BOSS else C.PORTRAIT
+VIEW = [(.60, 24, -.24, 12.4), (.60, 22, -.2, 14.6), (.605, 24, -.24, 13.2), (.60, 26, -.28, 13), (.605, 22, -.24, 14.2)][ci] if not BOSS else C.PORTRAIT
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, 'tools', 'char', 'blend', n + '.blend')); arm = bpy.data.objects[n]
 for o in bpy.data.objects:
     if o.name.endswith('_far'): o.hide_render = True

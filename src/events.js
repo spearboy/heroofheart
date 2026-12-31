@@ -10,7 +10,7 @@ import { D, gain, me, save } from './stats.js';
 import { crowd, react } from './people.js';
 import { net } from './net.js';
 import { msg } from './hud.js';
-import { noise, tone } from './audio.js';
+import { sfx } from './audio.js';
 import { shock } from './impact.js';
 import { burst, fire, flash, ring, smokeUp } from './fx.js';
 import { box, cyl, join, orb, paint, rbox, ringG } from './geo.js';
@@ -99,24 +99,23 @@ export function note(w, e, ok) {
   if (!q) return;
   if (w === 'new') {
     alarm(`${ZONES[e.z]?.ko || ''} ${q.ko}`, q.c);
-    tone(e.quest ? 520 : 760, e.quest ? 780 : 380, 0.4, 'triangle', 0.14);
-    if (!e.quest) setTimeout(() => tone(760, 380, 0.4, 'triangle', 0.14), 450);
+    sfx(e.quest ? 'quest' : 'alert');
   } else if (ok) {
     const xp = Math.round(q.xp * (0.7 + e.lv * 0.3) * (lawHere() > 80 ? 1.15 : lawHere() < 30 ? 0.7 : 1)),
       up = gain(xp);
     alarm(`${q.ko} 해결  경험치 +${xp}`, 0x8dff9a);
     if (up) setTimeout(levelUp, 700);
     loot(forEvent(e.k, e.lv, e.quest));
-    tone(523, 1046, 0.35, 'triangle', 0.14);
+    sfx('win');
     save();
   } else {
     alarm(`${q.ko} 실패${e.quest ? '' : '  치안이 떨어졌습니다'}`, 0xff4a3a);
-    tone(300, 90, 0.6, 'sawtooth', 0.1);
+    sfx('fail');
   }
 }
 export function levelUp() {
   alarm(`레벨 ${me().lv}  보너스 스탯을 얻었습니다`, 0xffd76a);
-  tone(660, 1320, 0.5, 'triangle', 0.14);
+  sfx('level');
   ring(S.p, UP, 4, 0.8, 0xffd76a);
   for (let i = 0; i < 3; i++) burst(S.p, 16, { c: i ? 0xffd76a : 0xffffff, sp: 4 + i * 3, size: 0.12, life: 1, add: 1 });
 }
@@ -146,7 +145,7 @@ export function boom(p) {
   smokeUp(p, 26, 0x3a363e, 1.8);
   flash(p, 0xff9040, 4);
   ring(p, UP, 14, 0.8, 0xffb070);
-  noise(1.6, 160, 0.9);
+  sfx('bigboom', p, 1.4);
   G.shake = Math.max(G.shake, clamp(1.4 - p.distanceTo(S.p) / 90, 0, 1));
 }
 G.foeDown = (f) => {
@@ -162,7 +161,7 @@ export function startTug(c) {
   if (!c.ev || c.won) return false;
   S.tug = 1;
   alarm('마우스 왼쪽 버튼을 연타해 차를 멈추세요', 0xffa23a);
-  noise(0.3, 400, 0.5);
+  sfx('hook' + G.me.ci);
   return true;
 }
 export function yank() {
@@ -171,8 +170,7 @@ export function yank() {
   S.yank = 0.16;
   if (net.up) G.tell({ t: 'tug', a: +a.toFixed(2) });
   else tugBy(a);
-  noise(0.08, 900, 0.25);
-  tone(180, 120, 0.08, 'square', 0.05);
+  sfx('reel' + G.me.ci, null, 1.5);
 }
 export const tugBy = (a) => {
   const e = EV.find((q) => q.car);
@@ -207,7 +205,7 @@ function tugStep(dt) {
   if (e.grip <= 0 || l > 60) {
     S.tug = 0;
     alarm('사슬이 끊어졌습니다. 다시 던지세요', 0xff4a3a);
-    noise(0.3, 1600, 0.5);
+    sfx('snapoff');
     if (!net.up) e.grip = 40;
   }
 }
@@ -272,7 +270,7 @@ export function updateEvents(dt) {
       if (who().some((h) => h.p.distanceTo(g) < (e.k === 'patrol' ? 7 : 4))) {
         ring(g, UP, 5, 0.6, KIND[e.k].c);
         burst(g, 26, { c: KIND[e.k].c, sp: 6, size: 0.14, life: 0.8, add: 1 });
-        tone(600 + e.n * 90, 1100 + e.n * 90, 0.2, 'triangle', 0.12);
+        sfx('orb', null, 1, 1 + e.n * 0.12);
         if (++e.n >= e.pts.length) {
           finish(e, true);
           continue;

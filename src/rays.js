@@ -27,6 +27,17 @@ export const cast = (o, d, max, skip) => {
   for (const b of near(o.x, o.z, o.x + d.x * max, o.z + d.z * max)) if (b !== skip) m = Math.min(m, rayBox(o, d, b, m));
   return m;
 };
+// 그 자리에 서면 몸이 벽이나 지붕에 파묻히는 상자들
+export const buried = (p) =>
+  near(p.x, p.z, p.x, p.z).filter(
+    (b) =>
+      p.x + R > b.x0 + 0.05 &&
+      p.x - R < b.x1 - 0.05 &&
+      p.z + R > b.z0 + 0.05 &&
+      p.z - R < b.z1 - 0.05 &&
+      p.y - HH < b.y1 - 0.31 &&
+      p.y + HH * 0.88 > b.y0 + 0.05,
+  );
 export const floorBelow = (p) => {
   let y = 0;
   for (const b of near(p.x, p.z, p.x, p.z))

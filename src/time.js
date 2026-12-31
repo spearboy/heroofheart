@@ -8,7 +8,7 @@ import { propLeaves, bulbs } from './props.js';
 import { detailNight } from './cityDetail.js';
 import { bridgeNight } from './bridge.js';
 import { emit, rv, streaks } from './fx.js';
-import { noise, rainS } from './audio.js';
+import { sfx } from './audio.js';
 import { smoke } from './textures.js';
 
 export const HOUR = 120, // 게임 1시간의 현실 초
@@ -139,7 +139,6 @@ export function updateTime(dt, mine = true) {
   T.white = clamp(T.white + (T.snow > 0.15 ? 0.03 : season() === 3 ? -0.002 : -0.03) * dt, 0, 1);
   look(dt, w);
   fall(dt);
-  if (rainS) rainS.gain.value = damp(rainS.gain.value, S.mode === 'play' ? T.rain * 0.16 : 0, 2, dt);
 }
 const _red = new THREE.Color(0.45, 0.05, 0.03),
   _dc = new THREE.Color();
@@ -165,7 +164,7 @@ function look(dt, w) {
   T.flash = Math.max(0, T.flash - dt * 5);
   if (w.thunder && T.rain > 0.5 && Math.random() < dt * 0.09) {
     T.flash = 1;
-    setTimeout(() => noise(2.6, 130, 0.7), 500 + Math.random() * 1500);
+    setTimeout(() => sfx('thunder', null, 0.4 + Math.random() * 0.6), 500 + Math.random() * 1500);
   }
   if (dm > 0.01) {
     A.setHex(G.doomC || 0xff3020).lerp(_red, 0.55);

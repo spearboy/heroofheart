@@ -13,3 +13,6 @@ tools/char/blend/
 *.blend1
 .vercel/
 .env*
+# 받아 둔 원본 녹음(77MB). 출처는 tools/sound/README.md
+tools/sound/raw/
+tools/char/.cache/

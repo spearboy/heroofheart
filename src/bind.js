@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PI, V, clamp, cos, sin } from './core.js';
 import { h01 } from './city.js';
-import { ROPES } from './rig.js';
+import { ROPES, linkMat } from './rig.js';
 import { scene } from './view.js';
 
 const K = [0.46, 0.5, 0.23, 0.36, 0.42], // 줄마다 고리 크기
@@ -24,14 +24,15 @@ export function tie(ci) {
     m = new THREE.MeshStandardMaterial({ color: d.color, emissive: d.glow, emissiveIntensity: d.gi, roughness: 0.4, metalness: ci < 2 ? 0.7 : 0.1, side: THREE.DoubleSide }),
     r = Math.max(d.core, ci === 0 || ci === 2 ? 0 : 0.012),
     core = new THREE.InstancedMesh(new THREE.CylinderGeometry(r || 0.01, r || 0.01, 1, 6), m, SEG),
-    links = new THREE.InstancedMesh(d.link(), m, SEG);
+    lm = d.hot ? linkMat(d, m.clone()) : m,
+    links = new THREE.InstancedMesh(d.link(), lm, SEG);
   core.visible = r > 0;
   for (const o of [core, links]) {
     o.frustumCulled = false;
     scene.add(o);
   }
   links.castShadow = true;
-  return { ci, d, core, links, gap: d.gap * K[ci], free: () => (m.dispose(), [core, links].forEach((o) => (scene.remove(o), o.geometry.dispose(), o.dispose()))) };
+  return { ci, d, core, links, gap: d.gap * K[ci], free: () => (m.dispose(), lm.dispose(), [core, links].forEach((o) => (scene.remove(o), o.geometry.dispose(), o.dispose()))) };
 }
 // 몸통 좌표(가슴 기준)에서 팔까지 감싸는 타원의 반지름
 const arm = [];
@@ -128,7 +129,6 @@ function coil(B, clock, step) {
     if (!jump) {
       const k = K[ci];
       if (ci !== 2) q.multiply(_r.setFromAxisAngle(UPY, d.turn(i, clock)));
-      if (d.orb) c.addScaledVector(out, 0.02 + 0.02 * sin(i * 2.1 + clock * 4));
       links.setMatrixAt(n++, M.compose(c, q, X.set(k, ci === 2 ? l / 0.13 : ci > 2 ? k : l / (d.gap * 0.86), k)));
     }
     a0.copy(a1);

@@ -40,6 +40,7 @@ for (let c = 0; c < 5; c++) {
   const ratio = slip / n / F / Math.hypot(S.v.x, S.v.z);
   ok(`${G.CHARS[c].name} 차지 걸음: 1초에 발 ${sw}번 교대, 디딘 발 미끄러짐 ${(ratio * 100).toFixed(0)}%, 속도 ${Math.hypot(S.v.x, S.v.z).toFixed(1)}`, sw >= 3 && ratio < 0.35);
   off(); S.jcOn = false; S.jc = 0;
+  if (G.CHARS[c].fly) continue; // 나는 영웅의 줄 없는 움직임은 flyer.mjs 에서 본다
   // 벽: 줄을 잡고, 그다음 맨몸, 그다음 차기
   const run = (rope) => {
     go(wall.x1 + 0.8, 22, wall.z0 + 2, -5, 0, 14, 0); G.cam.pitch = 0;
@@ -61,7 +62,7 @@ for (let c = 0; c < 5; c++) {
   const z = S.zip, v1 = Math.hypot(S.v.x, S.v.z); for (let i = 0; i < 12; i++) { G.frame(F); nan += !fin(); } sig('zip'); shot(c, 6, 1.9);
   ok(`${G.CHARS[c].name} 가속 줄: ${v0.toFixed(0)} → ${v1.toFixed(0)}m/s`, had && z > 0 && v1 > v0 + 5 && !S.rope.on);
 }
-for (const [k, L] of Object.entries(poses)) { let m = 1e9; for (let i = 0; i < 5; i++) for (let j = 0; j < i; j++) m = Math.min(m, Math.hypot(...L[i].map((x, q) => x - L[j][q]))); ok(`다섯 명 자세가 서로 다름: ${k} 최소 차이 ${m.toFixed(2)}`, m > 0.6); }
+for (const [k, L] of Object.entries(poses)) { let m = 1e9; for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) m = Math.min(m, Math.hypot(...L[i].map((x, q) => x - L[j][q]))); ok(`자세가 서로 다름: ${k} 최소 차이 ${m.toFixed(2)}`, m > 0.6); }
 ok('비정상 값 없음', !nan);
 for (const swing of [true, false]) {
   G.setChar(0); G.start(); G.setSwing(swing); go(P / 2, 0.98, -P, 0, 0, 0, 0); S.ground = true; key('KeyW');

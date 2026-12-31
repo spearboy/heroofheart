@@ -1,9 +1,11 @@
 import { shock } from './impact.js';
+import { flyerFx } from './flyer.js';
 import * as THREE from 'three';
-import { FWD, G, HH, PI, UP, V, cam, cos, sin } from './core.js';
+import { clamp, FWD, G, HH, PI, UP, V, cam, cos, sin } from './core.js';
 import { K, after, band, bend, burst, dust, emit, fire, flash, line, mark, ring, rv, slash, smokeUp, spark, star, surface } from './fx.js';
 import { SK } from './combat.js';
-import { noise } from './audio.js';
+import { sfx } from './audio.js';
+import { T } from './time.js';
 import { ROPES } from './rig.js';
 
 const _c = new THREE.Vector3(),
@@ -11,8 +13,8 @@ const _c = new THREE.Vector3(),
   _f = new THREE.Vector3();
 
 /* ───── 효과 낱말: 아래 기술들은 이 낱말을 엮어 예고, 터짐, 여운을 만든다 ───── */
-export const HC = [0xff7a2a, 0xcfdde2, 0x7df5c0, 0xd9ff5a, 0xb3a6ff]; // 불, 증기와 쇳빛, 바람, 번개, 별빛
-const LIT = [0xffc27a, 0xf0f6f8, 0xc4ffe2, 0xf2ffb8, 0xdcd4ff]; // 같은 색의 밝은 쪽
+export const HC = [0xff7a2a, 0xcfdde2, 0xffcf6a, 0x7fc8ff, 0xb3a6ff]; // 불, 증기와 쇳빛, 바람, 번개, 별빛
+const LIT = [0xffc27a, 0xf0f6f8, 0xfff0cc, 0xd6ecff, 0xdcd4ff]; // 같은 색의 밝은 쪽
 const round = (n, f) => {
   for (let i = 0; i < n; i++) f(sin((i / n) * 2 * PI), cos((i / n) * 2 * PI), i);
 };
@@ -36,11 +38,12 @@ function chips(p, n, sp, c, d, size = 0.13) {
     emit(p, _e, { k: K.shard, c, size, life: 1, g: 17, drag: 0.5, a: 1, swirl: 0 });
   }
 }
+// 무대에서 흩날리는 꽃잎과 금종이
 function leaves(p, n, sp, d) {
   for (let i = 0; i < n; i++) {
     _e.set(rv(), rv() * 0.6 + 0.4, rv()).multiplyScalar(sp);
     if (d) _e.addScaledVector(d, sp * (0.5 + Math.random()));
-    emit(p, _e, { k: K.shard, c: i % 3 ? 0x8fdcb4 : 0xe9f7ec, size: 0.15, life: 1.3, g: 1.2, drag: 1.8, a: 1, swirl: 9 });
+    emit(p, _e, { k: K.shard, c: i % 3 ? 0xa3243f : 0xffe2a0, size: 0.13, life: 1.3, g: 1.2, drag: 1.8, a: 1, swirl: 9 });
   }
 }
 function motes(p, n, sp, spread = 0.3) {
@@ -154,6 +157,7 @@ function preFx(R, dt) {
 /* 하늘에서 떨어지는 한 발 */
 export function dropFx(ci, p) {
   const c = HC[ci];
+  sfx(['fire', 'cannon', 'gust', 'zap', 'star'][ci], p, 0.8);
   ring(p, UP, 2.8, 0.4, c);
   mark(p, 1.6, c);
   flash(p, c, 0.9);
@@ -174,6 +178,13 @@ export function dropFx(ci, p) {
     fire(p, 6, 3, 0.8, 4);
     chips(p, 6, 7, 0x4a3a38);
     after(0.18, () => smokeUp(p, 3, 0x3a3438, 0.9));
+  } else if (ci === 1) {
+    // 함포: 흙기둥과 폭염
+    line(from, p, 0.3, 0xffd9a0, 0.2);
+    fire(p, 7, 3.6, 0.8, 3.4);
+    chips(p, 8, 8, 0x6a625c, UP, 0.16);
+    dust(p, 6, 5, 0.5, 0x8a8078);
+    after(0.12, () => smokeUp(p, 3, 0x3a3634, 1));
   } else {
     line(from, p, 0.24, 0xffffff, 0.2);
     motes(p, 8, 4);
@@ -221,16 +232,19 @@ const CASTS = [
   ],
   [
     ({ p, d, c, g, A }) => {
-      slash(p, d, { r: 3, w: 1.4, arc: -2.9, roll: 1.2, c, life: 0.42 });
-      slash(p, d, { r: 2.2, w: 0.7, arc: -2.7, roll: 1.5, c: g, life: 0.4, wait: 0.04 });
-      const h = A(1.5, 1.5);
-      star(h, 1.7, 0xffc27a, 0.18);
-      rays(h, 16, 13, 0xffb45a, V(d.x * 0.3, 1, d.z * 0.3), 0.45, 0.45);
-      chips(A(1.3, 0.2), 9, 7, 0x9a9094);
-      ring(A(1.3), UP, 2.4, 0.35, c);
-      after(0.05, () => steam(A(1.4), 5, 9, 0.7));
+      // 산탄: 총구에서 부채꼴로 퍼지는 줄기와 연기
+      const m = A(0.9, 0.2);
+      star(m, 2.4, 0xffc27a, 0.14);
+      rays(m, 26, 26, 0xffb45a, d, 0.35, 0.35);
+      for (let i = 0; i < 14; i++) line(m, V(m.x + d.x * 8 + rv() * 3.4, m.y + rv() * 1.6, m.z + d.z * 8 + rv() * 3.4), 0.07, i % 3 ? 0xffd9a0 : 0xffffff, 0.1 + Math.random() * 0.06);
+      ring(m, d, 1.7, 0.25, 0xffb060);
+      steam(m, 4, 3, 0.7);
+      bend(A(2), 5, 0.6);
     },
     ({ foot, q, c, g }) => {
+      star(V(foot.x, foot.y + 0.6, foot.z), 2.6, 0xffc27a, 0.16);
+      round(10, (x, z) => fire(V(foot.x + x * 2.4, foot.y + 0.2, foot.z + z * 2.4), 1, 2.6, 0.9, 3.2));
+      round(6, (x, z) => after(0.08, () => smokeUp(V(foot.x + x * 3, foot.y + 0.4, foot.z + z * 3), 1, 0x3a3634, 1.1)));
       ring(foot, UP, q.r, 0.55, c);
       ring(foot, UP, q.r * 0.7, 0.5, g, 0.08);
       mark(foot, 3.8, g);
@@ -254,27 +268,19 @@ const CASTS = [
         emit(_f.set(p.x - d.x * 0.25, p.y + 0.2, p.z - d.z * 0.25), _e.set(d.z * s * (3 + Math.random() * 3) - d.x * 2, 1.2 + Math.random() * 1.5, -d.x * s * (3 + Math.random() * 3) - d.z * 2), { k: K.smoke, c, size: 0.6, life: 1.1, grow: 2.4, drag: 3, a: 0.6 });
       }
     },
-    ({ p, d, c, g, A }) => {
-      slash(p, d, { r: 4.6, w: 2.2, arc: 2.9, roll: 1.25, c, life: 0.5 });
-      slash(p, d, { r: 3.6, w: 1, arc: 2.7, roll: 1.55, c: g, life: 0.46, wait: 0.04 });
-      star(A(1.7, 0.9), 2.8, 0xffc27a, 0.2);
-      rays(A(1.7, 0.6), 18, 16, 0xffb45a, d, 0.5, 0.45);
-      bend(A(4), 11, 1.2);
-      for (let j = 0; j < 4; j++)
-        after(j * 0.06, () => {
-          // 앞으로 달려 나가는 충격
-          const s = A(1.8 + j * 2.5);
-          ring(s, UP, 2.3 + j * 0.6, 0.45, j % 2 ? g : c);
-          mark(s, 1.8 + j * 0.25, g);
-          steam(s, 4, 7 + j, 0.7 + j * 0.12);
-          dust(s, 6, 5, 0.6);
-          chips(s, 6, 8, 0x9a9094, d, 0.22);
-        });
+    ({ at, p, foot, c, g }) => {
+      // 신호탄을 쏘아 올리고 과녁을 비춘다
+      surface(K.field, at, { size: 7.5, c: 0xff7a2a, life: 2, ex: 0.6, a: 0.5 });
+      line(p, V(p.x, p.y + 22, p.z), 0.5, 0xffb060, 0.4);
+      star(p, 1.8, 0xffc27a, 0.2);
+      rays(p, 14, 14, 0xffb45a, UP, 0.3, 0.5);
+      steam(foot, 6, 6, 0.7);
+      ring(foot, UP, 3, 0.4, g);
     },
   ],
   [
     ({ d, c, A }) => {
-      for (let j = 0; j < 3; j++) slash(A(1, 1.1), d, { r: 2.1 + j * 0.4, w: 1, arc: j % 2 ? -2.5 : 2.5, roll: [0.15, -0.6, 0.6][j], c: j ? c : 0xc4ffe2, life: 0.5, wait: j * 0.05, v: V(d.x * 22, 0, d.z * 22) });
+      for (let j = 0; j < 3; j++) slash(A(1, 1.1), d, { r: 2.1 + j * 0.4, w: 1, arc: j % 2 ? -2.5 : 2.5, roll: [0.15, -0.6, 0.6][j], c: j ? c : 0xfff0cc, life: 0.5, wait: j * 0.05, v: V(d.x * 22, 0, d.z * 22) });
       leaves(A(1.4, 1), 14, 8, d);
       for (let j = 0; j < 6; j++) {
         const x = rv() * 0.9,
@@ -286,7 +292,7 @@ const CASTS = [
     },
     ({ at, q, c }) => {
       pillar(at, 2.7, 7.5, c, q.t, 0.26, 0.8);
-      pillar(at, 1.2, 6, 0xc4ffe2, q.t, 0.3, 0.6);
+      pillar(at, 1.2, 6, 0xfff0cc, q.t, 0.3, 0.6);
       surface(K.field, at, { size: q.r, c, life: q.t, ex: 1.2, a: 0.8 });
       ring(at, UP, q.r, 0.5, c);
       dust(at, 10, 6, 0.5);
@@ -295,17 +301,17 @@ const CASTS = [
       for (let j = 0; j < 6; j++) {
         const x = rv() * 0.6,
           h = -0.6 + j * 0.27;
-        line(V(p.x + d.z * x, p.y + h, p.z - d.x * x), V(to.x + d.z * x, to.y + h, to.z - d.x * x), 0.17, j % 2 ? 0xc4ffe2 : c, 0.36, 0, 0.8);
+        line(V(p.x + d.z * x, p.y + h, p.z - d.x * x), V(to.x + d.z * x, to.y + h, to.z - d.x * x), 0.17, j % 2 ? 0xfff0cc : c, 0.36, 0, 0.8);
       }
       for (let u = 1; u < go; u += 1.6) leaves(V(p.x + d.x * u, p.y, p.z + d.z * u), 2, 2, d);
       after(0.14, () => {
         slash(to, d, { r: 2.6, w: 1.1, arc: 2.6, roll: 0.75, c, life: 0.45 });
-        slash(to, d, { r: 2.6, w: 1.1, arc: -2.6, roll: -0.75, c: 0xc4ffe2, life: 0.45, wait: 0.05 });
+        slash(to, d, { r: 2.6, w: 1.1, arc: -2.6, roll: -0.75, c: 0xfff0cc, life: 0.45, wait: 0.05 });
         star(to, 1.3, c, 0.16);
       });
     },
     ({ p, d, foot, q, c }) => {
-      [0.32, 0.56, 0.85].forEach((k, j) => slash(V(p.x, foot.y + 0.5 + j * 0.35, p.z), d, { r: q.r * k, w: 1.6 + j * 0.3, arc: j % 2 ? -5.6 : 5.6, c: j === 1 ? 0xc4ffe2 : c, life: 0.62, wait: j * 0.07, up: 0.9 }));
+      [0.32, 0.56, 0.85].forEach((k, j) => slash(V(p.x, foot.y + 0.5 + j * 0.35, p.z), d, { r: q.r * k, w: 1.6 + j * 0.3, arc: j % 2 ? -5.6 : 5.6, c: j === 1 ? 0xfff0cc : c, life: 0.62, wait: j * 0.07, up: 0.9 }));
       pillar(foot, 3, 9.5, c, 1.2, 0.34, 0.75);
       surface(K.field, foot, { size: q.r * 0.75, c, life: 1.3, ex: 1.4, a: 0.7 });
       ring(foot, UP, q.r, 0.6, c, 0.05);
@@ -442,7 +448,7 @@ export function skillFx(R) {
     round(8, (x, z) => emit(p, _e.set(x * 5, 1, z * 5), { k: K.smoke, c, size: 0.7, life: 1, grow: 2, drag: 3.4, a: 0.6 }));
   } else if (ci === 2) {
     pillar(foot, 2, 8.5, c, 0.95, 0.35, 0.85);
-    for (let j = 0; j < 4; j++) slash(V(p.x, foot.y + 0.4 + j * 0.9, p.z), FWD, { r: 1.7 + j * 0.25, w: 0.8, arc: j % 2 ? -5.6 : 5.6, c: j % 2 ? 0xc4ffe2 : c, life: 0.6, wait: j * 0.05, up: 0.5, v: V(0, 5, 0) });
+    for (let j = 0; j < 4; j++) slash(V(p.x, foot.y + 0.4 + j * 0.9, p.z), FWD, { r: 1.7 + j * 0.25, w: 0.8, arc: j % 2 ? -5.6 : 5.6, c: j % 2 ? 0xfff0cc : c, life: 0.6, wait: j * 0.05, up: 0.5, v: V(0, 5, 0) });
     ring(foot, UP, 3.8, 0.5, c);
     dust(foot, 10, 6, 0.45);
     leaves(p, 22, 5, UP);
@@ -470,6 +476,7 @@ export function hookFx(R, r) {
   const p = r.a,
     c = R.ch.col[4],
     n = V().copy(R.S.p).sub(p).normalize();
+  sfx('hook' + R.ci, p, R === G.me ? 1.6 : 1);
   spark(p, R.ci === 1 ? 22 : 8, 6, n, c);
   star(p, 0.7, HC[R.ci], 0.13);
   mark(p, R.ci === 1 ? 0.8 : 0.55, c, n, 2.4); // 벽에 남는 자국
@@ -520,10 +527,8 @@ export function updateFx(R, dt) {
       star(_e.copy(foot).setY(foot.y + 0.5).clone(), 2.2, HC[1], 0.18);
       round(9, (x, z, i) => after(0.05 + i * 0.012, () => steam(V(p0.x + x * 3.6, p0.y, p0.z + z * 3.6), 3, 7)));
     }
-    if (mine) {
-      G.shake = Math.max(G.shake, k * 0.9);
-      noise(0.35, 260 + k * 300, 0.25 + k * 0.5);
-    }
+    sfx(k > 0.45 ? 'landhard' : R.ci === 1 ? 'heavy' : 'land', foot, 0.4 + k * 0.7);
+    if (mine) G.shake = Math.max(G.shake, k * 0.9);
   }
   preFx(R, dt);
   swingFx(R);
@@ -556,12 +561,8 @@ export function updateFx(R, dt) {
       R.J[n & 1 ? 'toR' : 'toL'].getWorldPosition(_f);
       foot.x = _f.x;
       foot.z = _f.z; // 실제로 디딘 발 자리
-      if (R.ci === 1) {
-        dust(foot, 7, 2.4, 0.2);
-        if (R === G.me) {
-          noise(0.12, 160, 0.3);
-        }
-      } else if (R.ci === 3 && hs > 12) burst(foot, 7, { c, sp: 4, size: 0.07, life: 0.25, add: 1, a: 1 });
+      sfx(R.ci === 1 ? 'heavy' : T.rain > 0.3 && foot.y < 1 ? 'stepwet' : 'step', foot, clamp(0.5 + hs * 0.05, 0.5, 1.2));
+      if (R.ci === 1) dust(foot, 7, 2.4, 0.2); else if (R.ci === 3 && hs > 12) burst(foot, 7, { c, sp: 4, size: 0.07, life: 0.25, add: 1, a: 1 });
       else if (R.ci === 2) emit(foot, _e.set(0, 0.8, 0), { c, size: 0.1, life: 0.6, add: 1, a: 0.5 });
       else dust(foot, 3, 1.2, 0.12);
     }
@@ -579,10 +580,8 @@ export function updateFx(R, dt) {
     const n = _e.copy(S.v).normalize().clone();
     ring(S.p, n, 2.6, 0.4, c);
     rays(S.p, 12, -9, c, n, 0.4);
-    if (mine) {
-      G.shake = Math.max(G.shake, 0.3);
-      noise(0.5, 1400, 0.22);
-    }
+    sfx(R.ci === 0 ? 'fire' : 'leap', S.p, 0.6);
+    if (mine) G.shake = Math.max(G.shake, 0.3);
   }
   if (S.skN !== R.skN) {
     if (R.skN !== undefined) skillFx(R);
@@ -594,7 +593,7 @@ export function updateFx(R, dt) {
     for (const n of ['wrL', 'wrR', 'toL', 'toR']) {
       R.J[n].getWorldPosition(_f);
       const o = L[n];
-      if (o && o.distanceToSquared(_f) < 9) line(o, _f.clone(), S.boost ? 0.2 : 0.14, c, S.boost ? 0.42 : 0.28, 0, trail * 0.62);
+      if (o && o.distanceToSquared(_f) < 9) line(o, _f.clone(), 0.14, c, 0.28, 0, trail * 0.62);
       (L[n] ??= V()).copy(_f);
     }
   else R.limb = null;
@@ -614,24 +613,30 @@ export function updateFx(R, dt) {
     dust(p, (6 + k * 16) | 0, 3 + k * 4, 0.4);
     ring(p, n, 1 + k * 2.4, 0.35, 0xffe2c0);
     chips(p, (k * 10) | 0, 3 + k * 4, 0x9a9094, n);
-    if (mine) {
-      G.shake = Math.max(G.shake, k * 0.6);
-      noise(0.25, 420, 0.2 + k * 0.35);
-    }
+    sfx('body', p, 0.6 + k * 0.6);
+    sfx('rubble', p, k);
+    if (mine) G.shake = Math.max(G.shake, k * 0.6);
   }
+  if (R.ch.fly) flyerFx(R, dt);
   if (S.glide && Math.random() < 0.5) {
     R.J[Math.random() < 0.5 ? 'wrL' : 'wrR'].getWorldPosition(_f);
     emit(_f, _e.set(0, 0, 0), { c: 0xffffff, size: 0.16, life: 0.7, add: 1, a: 0.35 });
   }
   // 고유 기운: 불티, 증기, 바람결, 방전, 별가루
   if (S.over > 0 && R.ci === 3 && Math.random() < 0.25) bolt(S.p, c, 1);
+  if (R.ci === 3 && !(R === G.me && cam.fp) && Math.random() < dt * (S.over > 0 ? 14 : S.swing && !S.ground ? 3.5 : 1.2)) {
+    // 등 코일에서 어깨 애자로, 또는 등뼈를 따라 튀는 방전
+    const s = Math.random() < 0.5 ? 1 : -1;
+    R.J.chest.localToWorld(_f.set(0, 0.16 - Math.random() * 0.25, -0.14));
+    zig(_f, R.J.chest.localToWorld(Math.random() < 0.7 ? V(s * 0.153, 0.29, -0.16) : V(0, -0.15, -0.12)), c, 0.035, 0.05, 0.1);
+  }
   if (R.ci === 0 && (S.boost || sp > 24)) {
     R.J.chest.getWorldPosition(_f);
-    // 달려온 쪽으로 눕는 불꼬리
-    const n = S.boost ? 5 : 2,
+    _f.y -= 0.12;
+    // 달려온 쪽으로 눕는 불꼬리. 아무리 빨라도 몸 뒤 1.5m 안에서 꺼져 화면 가운데를 가리지 않는다
+    const n = S.boost ? 4 : 2,
       x = V().copy(S.v).multiplyScalar(-1 / sp);
-    x.y += 0.25;
-    for (let i = 0; i < n; i++) emit(_c.copy(_f).addScaledVector(S.v, (-dt * i) / n), _e.copy(S.v).multiplyScalar(0.12 + Math.random() * 0.2), { k: K.flame, x, c, size: 0.52, life: 0.42, grow: 0.5, drag: 1.5, a: 0.8 });
+    for (let i = 0; i < n; i++) emit(_c.copy(_f).addScaledVector(S.v, (-dt * i) / n), _e.copy(S.v).multiplyScalar(1 - (3 + Math.random() * 3) / sp), { k: K.flame, x, c, size: S.boost ? 0.42 : 0.3, life: 0.28, grow: 0.2, a: 0.7 });
     if (Math.random() < 0.6) emit(_f, _e.set(rv() * 2, 1 + rv(), rv() * 2), { k: K.streak, c: 0xff7a22, size: 0.05, life: 0.8, drag: 1, a: 1, swirl: 6 });
   } else if (R.ci === 1 && S.boost)
     for (const s of [1, -1]) {
@@ -753,7 +758,7 @@ function wallFx(R, c, hs, dt) {
       _w.addScaledVector(R.wN, 0.04);
       grit(R, _w, R.wN, 1, c);
       for (let i = 0; i < 3; i++) emit(_w, _e.copy(R.wN).multiplyScalar(0.8 + Math.random()).add(_b.set(rv() * 0.5, 0.2, rv() * 0.5)), { c: 0xcdbfb6, size: 0.12, life: 0.55, grow: 2, drag: 2.5, a: 0.28 });
-      if (mine) noise(0.05, R.ci === 1 ? 220 : 700, 0.12);
+      sfx(R.ci === 1 ? 'heavy' : 'step', _w, 0.9);
     }
     // 줄 없이 미끄러지기 시작하면 발밑이 긁힌다
     if (!S.rope.on && S.v.y < -3 && Math.random() < dt * 60) {

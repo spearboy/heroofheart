@@ -11,7 +11,7 @@ import { listeners } from './impact.js';
 import { walkers, cars } from './cars.js';
 import { greenLeft } from './traffic.js';
 import { dust, rv } from './fx.js';
-import { noise, tone } from './audio.js';
+import { sfx } from './audio.js';
 import { RIGID, armShift, beginPeople, endPeople, look, people, put, stagePeople } from './peopleSkin.js';
 
 export const COUNT = 200; // 100종이 두 명씩
@@ -285,17 +285,6 @@ const onRoad = (p) => {
 };
 
 /* ───── 반응 ───── */
-let voices = 0;
-const cry = (p) => {
-  if (voices > 2) return;
-  const d = p.p.distanceTo(S.p);
-  if (d > 26) return;
-  voices++;
-  const f = ((p.r.fem ? 520 : 300) / Math.sqrt(p.r.h * p.r.h)) * (0.9 + rand() * 0.25),
-    k = 1 - d / 26;
-  tone(f, f * 1.7, 0.13, 'triangle', 0.07 * k);
-  setTimeout(() => tone(f * 1.6, f * 0.9, 0.2, 'sine', 0.05 * k), 90);
-};
 const BUSY = new Set(['doll', 'getup', 'off']);
 export function react(p, at, k, pow = k) {
   if (BUSY.has(p.st)) return;
@@ -331,7 +320,6 @@ function startle(p) {
   p.mark = 1;
   p.hv = 1.4 + k * 2.2;
   p.cross = null;
-  cry(p);
   p.yaw = Math.atan2(at.x - p.p.x, at.z - p.p.z);
   p.v
     .set(p.p.x - at.x, 0, p.p.z - at.z)
@@ -349,7 +337,6 @@ function dodge(p, h) {
   p.scared = 0.5;
   p.cool = 2.5;
   p.cross = null;
-  cry(p);
   p.v.set((h.v.z / l) * s * 4.6, 0, (-h.v.x / l) * s * 4.6);
   p.yaw = Math.atan2(h.p.x - p.p.x, h.p.z - p.p.z);
   p.next = { next: p.r.nerve > 0.6 ? 'gawk' : 'cower', at: h.p.clone(), k: 0.4 };
@@ -385,7 +372,6 @@ export function knock(p, v, must) {
     p.scared = 0.6;
     p.v.set(v.x * 0.3, 0, v.z * 0.3).clampLength(0, 3.5);
     p.next = { next: 'cower', at: p.p.clone().sub(v), k: 0.4 };
-    cry(p);
     return;
   }
   const h = p.r.h,
@@ -397,7 +383,6 @@ export function knock(p, v, must) {
   p.todo = null;
   p.cross = null;
   dolls.add(p);
-  cry(p);
   p.root.updateMatrixWorld(true);
   for (const n in DOLL) {
     const [hl, r, oy, mass] = DOLL[n];
@@ -1035,7 +1020,6 @@ function draw(p, dt, dist = 0) {
   }
 }
 export function updatePeople(dt, heroes) {
-  voices = Math.max(0, voices - dt * 4);
   walkers.list.length = 0;
   const frame = (updatePeople.f = (updatePeople.f || 0) + 1),
     wet = W.rain > 0.25;
@@ -1095,7 +1079,7 @@ export function updatePeople(dt, heroes) {
             S.v.x *= 0.86;
             S.v.z *= 0.86;
             G.shake = Math.max(G.shake, 0.22 + hs * 0.008);
-            noise(0.16, 300, 0.3);
+            sfx('body');
           }
           dust(p.p, 6, 2, 0.3);
           break;
@@ -1158,7 +1142,7 @@ export function updatePeople(dt, heroes) {
     }
   }
 }
-export { act, cry, dollOff, dollStep, draw, gait, keepOut, lookAt, onRoad, pose, set };
+export { act, dollOff, dollStep, draw, gait, keepOut, lookAt, onRoad, pose, set };
 export const dollCount = () => dolls.size;
 // 점검용: 한 사람만 그릴 목록에 넣는다
 export const testDraw = (p) => {

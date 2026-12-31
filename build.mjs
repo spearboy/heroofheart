@@ -1,5 +1,5 @@
 // src/main.js 를 묶는다. 결과는 두 가지다
-//  web/            index.html + game.js + assets/*.glb : 웹 서버에 올리는 배포본(에셋 분리, 캐시됨)
+//  web/            index.html + game.js + assets/*.glb, sound.bin : 웹 서버에 올리는 배포본(에셋 분리, 캐시됨)
 //  네온하르트시티.html  더블클릭으로 열리는 파일 하나(에셋 내장). file:// 에서는 브라우저가 외부 GLB 읽기를 막기 때문
 import { build } from 'esbuild';
 import fs from 'fs';
@@ -15,7 +15,7 @@ const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script'),
   ui = fs.existsSync('assets/ui') ? fs.readdirSync('assets/ui').filter((f) => f.endsWith('.webp')) : [],
   css = fs.readFileSync('src/ui.css', 'utf8') + `:root{${ui.filter((f) => /^[pb]\d/.test(f)).map((f) => `--${f.slice(0, 2)}:url(assets/ui/${f})`).join(';')}}`, // 영웅 초상 --p0~4, 빌런 초상 --b0~9
   page = fs.readFileSync('index.template.html', 'utf8').replace('/*CSS*/', () => css).replace('/*VERSION*/', ver),
-  glb = fs.existsSync('assets') ? fs.readdirSync('assets').filter((f) => f.endsWith('.glb')) : [];
+  glb = fs.existsSync('assets') ? fs.readdirSync('assets').filter((f) => /\.(glb|bin)$/.test(f)) : [];
 const inline = `globalThis.__ASSETS={${glb.map((f) => `${JSON.stringify(f.slice(0, -4))}:"${fs.readFileSync('assets/' + f).toString('base64')}"`).join()}};`;
 fs.writeFileSync(one, page.replace(/assets\/ui\/([\w-]+\.webp)/g, (_, f) => 'data:image/webp;base64,' + fs.readFileSync('assets/ui/' + f).toString('base64')).replace('/*BUNDLE*/', () => inline + js));
 if (!O) {

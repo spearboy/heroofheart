@@ -17,7 +17,7 @@ import { MAXLV, gain, load, me, save } from './stats.js';
 import { claim, gotTag, startTag, stopTag, tagHi } from './tag.js';
 import { pose, updateRope, updateScarf } from './motion.js';
 import { skillFx, updateFx } from './heroFx.js';
-import { initAudio } from './audio.js';
+import { ELEM, initAudio, sfx } from './audio.js';
 import { forFoe, loot } from './craft.js';
 import { EVID, bossWire, gotAct, gotBoss, gotRaid, kneel, mine, raidHi, rage, request, takeHit, raidFall, RAID } from './raid.js';
 
@@ -25,7 +25,7 @@ const _a = new THREE.Vector3();
 
 // ponytail: 레벨과 위치는 서로 믿는다. 경쟁 순위가 필요해지면 서버 판정으로 교체
 export const MAXP = 5,
-  PRE = 'heartofhero-v8-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
+  PRE = 'heartofhero-v9-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
   net = { peer: null, up: null, host: false, id: 0, code: '', live: false, conns: new Map(), players: new Map(), fast: new Map(), fastUp: null, now: 0, ping: 0, again: null }; // now: 이 화면의 시계(초), fast: 순서를 기다리지 않는 두 번째 통로
 export const stat = (t) => ($('nstat').textContent = t),
   myName = () => ($('nick').value.trim() || '플레이어').slice(0, 10);
@@ -67,6 +67,10 @@ const extra = () => {
   if (S.wall) o.w = [Math.round(S.wall.n.x), Math.round(S.wall.n.z), S.wall.dir < 0 ? -1 : 1];
   if (S.hook.on) o.hk = [...r2(S.hook.a), +(S.hook.hand === 'L')];
   if (S.tug) o.tg = 1;
+  if (S.fly) o.fy = 1;
+  if (S.gun > 0) o.gn = 1;
+  if (S.fly || S.gun > 0) o.ap = f2(S.ap);
+  if (S.mslN) o.mn = S.mslN;
   if (S.hold) o.hd = [S.hold.p.i, f2(S.hold.spin)]; // 사슬로 잡은 사람의 번호와 돌리기
   else if (S.tossT > 0) o.th = S.tossed; // 던진 자리와 속도. 하나를 놓쳐도 되게 0.5초 동안 되풀이해 보낸다
   if (S.atk) o.at = [S.atk.n, f2(S.atk.t), f2(S.atk.dur), f2(S.face || 0)];
@@ -243,6 +247,10 @@ export function gotState(id, m) {
   s.ground = !!m.g;
   s.boost = !!m.b;
   s.glide = !!m.gl;
+  s.fly = !!m.fy;
+  s.gun = m.gn ? 0.25 : 0;
+  s.ap = num(m.ap) ? clamp(m.ap, -1.2, 1.3) : 0;
+  s.mslN = int(m.mn, 0, 1e6) ? m.mn : 0;
   s.slide = !!m.sl;
   s.slam = !!m.sm;
   s.jc = num(m.jc) ? clamp(m.jc, 0, 1) : 0;
@@ -397,6 +405,7 @@ export function updateRemote(q, dt) {
     o.t = Math.min(o.t + dt, o.dur);
     if (o.hit || o.t < o.dur * 0.45) continue;
     o.hit = true; // 피해는 보낸 쪽이 계산하고 여기서는 보이기만 한다
+    sfx(k === 'cast' ? ELEM[R.ci] : 'swing', s.p, 0.8);
     if (k === 'cast') skillFx(R);
     else hitFx(R.ci, _a.set(s.p.x + Math.sin(s.face) * 1.25, s.p.y + 0.4, s.p.z + Math.cos(s.face) * 1.25).clone(), null, o.fin ? 1.6 : 0.6);
   }
@@ -553,7 +562,7 @@ export function fromGuest(id, m) {
     toAll({ t: 'o', i: m.i, p: r2(orbs[m.i].position) });
   } else if (m.t === 'hit') {
     // 피해량은 참가자를 믿되 터무니없는 값과 먼 적은 버린다
-    if (!int(m.i, 0, foes.length - 1) || !num(m.d, 4000) || m.d <= 0 || !vec(m.k) || far(id, foes[m.i].p, 45)) return;
+    if (!int(m.i, 0, foes.length - 1) || !num(m.d, 4000) || m.d <= 0 || !vec(m.k) || far(id, foes[m.i].p, 110)) return; // 유도탄은 85m 까지 간다
     harm(foes[m.i], m.d, ...m.k.map((x) => clamp(x, -60, 60)), +!!m.w, num(m.s) ? clamp(m.s, 0, 3) : 0.25);
   } else if (m.t === 'tug') {
     if (num(m.a, 20) && m.a > 0) tugBy(m.a);

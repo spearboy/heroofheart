@@ -29,7 +29,7 @@ export function setMode(m) {
   S.fight = m === 1;
   if (m) releaseAll();
   if (m !== 1) dropFight(S.hold); // 사슬로 잡은 사람은 모드를 바꿔도 놓지 않는다
-  msg(['스윙 모드', '전투 모드', '일반 모드'][m]);
+  msg([G.me.ch.fly ? '비행 모드' : '스윙 모드', '전투 모드', '일반 모드'][m]);
 }
 export const setSwing = (on) => setMode(on ? 0 : 2),
   nextMode = () => setMode(S.swing ? 1 : S.fight ? 2 : 0);
@@ -93,7 +93,7 @@ export function start(keep) {
   document.body.classList.add('play');
   document.activeElement?.blur();
   if (keep !== true && $q('[name=gm]:checked')?.value === 'tag') startTag();
-  else msg('건물 사이로 뛰어내려 줄을 거세요');
+  else msg(G.me.ch.fly ? '뛰어오르면 추진기가 켜집니다' : '건물 사이로 뛰어내려 줄을 거세요');
 }
 // 키 이름이 바뀌면 다시 쓴다
 export function setCharText() {

@@ -12,6 +12,8 @@ import * as foes from './foes.js';
 import * as combat from './combat.js';
 import * as stats from './stats.js';
 import * as tag from './tag.js';
+import * as flyer from './flyer.js';
+import * as audio from './audio.js';
 import * as time from './time.js';
 import * as cityMod from './city.js';
 import * as carsMod from './cars.js';
@@ -22,11 +24,12 @@ import { physStats, world } from './physics.js';
 import { cars, meshes, wheelM } from './cars.js';
 import { propList } from './props.js';
 import { shock } from './impact.js';
-import { DT, G, HH, R, S, cam, keys } from './core.js';
+import { DT, G, HH, S, cam, keys } from './core.js';
 import { reset, setChar, setSwing, setView, start, toMenu } from './game.js';
 import { drop, gotState, pack, net, newState, stat, updateRemote } from './net.js';
 import { findAnchor, grab, jump, letGo, release, releaseAll, skill, step, trick } from './moves.js';
 import { RUN, pose, updateRope, updateScarf } from './motion.js';
+import { buried } from './rays.js';
 import { ZONES, boxes, buildCity, chunks, near, streamCity, zoneAt, zoneMid, zoneOf } from './city.js';
 import { mapBase, showMap } from './map.js';
 import { camera, scene } from './view.js';
@@ -78,16 +81,7 @@ export function selfTest(n = 9000) {
     if (r.on) stat.minSwingY = Math.min(stat.minSwingY, p.y - HH);
     if (![p.x, p.y, p.z, S.v.x, S.v.y, S.v.z, root.quaternion.w].every(Number.isFinite)) bad.push('NaN ' + i);
     if (r.on && p.distanceTo(r.phys) > r.L + G.me.ch.stretch + 0.05) bad.push('줄 길이 ' + i);
-    for (const b of near(p.x, p.z, p.x, p.z))
-      if (
-        p.x + R > b.x0 + 0.05 &&
-        p.x - R < b.x1 - 0.05 &&
-        p.z + R > b.z0 + 0.05 &&
-        p.z - R < b.z1 - 0.05 &&
-        p.y - HH < b.y1 - 0.31 &&
-        p.y + HH * 0.88 > b.y0 + 0.05
-      )
-        bad.push('건물 침투 ' + i);
+    for (const _ of buried(p)) bad.push('건물 침투 ' + i);
     for (const X of ['L', 'R']) {
       if (J['el' + X].rotation.x > 0 || J['el' + X].rotation.x < -2.6) bad.push('팔꿈치 ' + i);
       if (J['kn' + X].rotation.x < 0 || J['kn' + X].rotation.x > 2.6) bad.push('무릎 ' + i);
@@ -101,7 +95,7 @@ export function selfTest(n = 9000) {
   return { bad, stat };
 }
 window.__game = {
-  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, foes, combat, stats, tag, time, input, game, cityMod, carsMod, orbsMod },
+  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, foes, combat, flyer, audio, stats, tag, time, input, game, cityMod, carsMod, orbsMod },
   conf: events.conf,
   classic: (v) => (G.classic = v), // 예전 도형 모델과 비교
   dark: () => G.dark || 0,

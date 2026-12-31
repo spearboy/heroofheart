@@ -233,7 +233,7 @@ function tossArms(R, dt, K) {
     { wind, fly } = ROPES[R.ci],
     land = wind + fly,
     r = S.rope,
-    air = !S.ground && !S.wall && !S.slam && !S.glide && !(S.zip > 0) && !(S.kick > 0) && !S.bound && !S.tug && !(S.hook?.on && !S.hold) && !S.fight && !(S.down > 0) && !(S.gasp > 0);
+    air = !S.ground && !S.wall && !S.slam && !S.glide && !S.fly && !(S.gun > 0) && !(S.zip > 0) && !(S.kick > 0) && !S.bound && !S.tug && !(S.hook?.on && !S.hold) && !S.fight && !(S.down > 0) && !(S.gasp > 0);
   for (const X of LR) {
     const s = sg(X),
       a = (R.toss[X] += dt),
@@ -475,7 +475,7 @@ function idle(R, t, dt) {
     mix('elR', k, -1.75);
     T.chest[0] += 0.08 * k;
   } else if (R.ci === 2) {
-    // 삿갓 챙을 고쳐 잡는다
+    // 금 간 가면을 손끝으로 짚는다
     mixP('sh', 'R', k, -1.75, 0.35, 0.35);
     mix('elR', k, -2.0);
     mix('head', k, 0.24, -0.18, 0.06);
@@ -500,7 +500,7 @@ function gaze(R, dt, I, hs) {
   const { S } = R;
   let yaw = null,
     pit = 0,
-    on = !(S.bound || S.roll > 0 || S.down > 0 || S.gasp > 0 || S.sink > 0 || S.trick || S.wall || S.slam || S.glide || S.atk || S.cast);
+    on = !(S.bound || S.roll > 0 || S.down > 0 || S.gasp > 0 || S.sink > 0 || S.trick || S.wall || S.slam || S.glide || S.fly || S.gun > 0 || S.atk || S.cast);
   if ((I.scan -= dt) < 0) {
     I.scan = 0.25;
     I.see = null;

@@ -66,6 +66,7 @@ void main(){k=aP.w;c=aC;m=aM;q=position.xy;e=q;nn=vec3(0.,1.,0.);vec3 p=aP.xyz,F
 float s=m.x*.5,d=length(F),u=m.y,ln=length(aQ.xyz),px=1.1*d/(projectionMatrix[1][1]*uH);
 l=uSky+uLc/(pow(distance(p,uL),1.6)+1.5);
 // 눈앞에서 화면을 덮지 않게 가까우면 옅어진다
+if(k==2.)c.a*=smoothstep(1.,3.4,d);
 if(k<8.5)c.a*=k<.5||k>6.5||(k==4.&&s>.5)?smoothstep(.4+s*.4,1.+s*1.6,d):smoothstep(.25,.9,d);
 if(c.a<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
 if(k<.5||k==4.||k==8.){if(k==4.)s*=mix(.5,1.,min(1.,u*7.))*(1.-u*.3);float a=k==8.?0.:m.z*6.283+(k<.5?u*(m.z-.5)*1.4:0.);vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*q;e=r;p+=(R*r.x+T*r.y)*s;}

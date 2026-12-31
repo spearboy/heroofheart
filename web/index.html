@@ -7,7 +7,7 @@
 <style>/* 화면 전체는 1280x720 도면에 그리고 --p 로 함께 커지고 작아진다. 강철 부품 그림은 tools/ui/forge.py 가 만든다 */
 :root{--p:clamp(.6px,min(100vw/1280,100vh/720),2px);--bone:#e6e1d6;--ash:#a3abb0;--ink:#0b0e12;--steel:#2a323a;--hot:#ff6a2b;--warm:#ffcf9a;--acc:#ff6a1c;
 --s:max(11px,calc(14*var(--p)));--m:max(12px,calc(17*var(--p)));--l:max(15px,calc(22*var(--p)));--num:"Bahnschrift","DIN Condensed","Pretendard","Malgun Gothic",sans-serif;
---logo:url(assets/ui/logo.webp?v=1.3.0);--logog:url(assets/ui/logo_glow.webp?v=1.3.0);--heart:url(assets/ui/heart.webp?v=1.3.0);--heartg:url(assets/ui/heart_glow.webp?v=1.3.0);--plate:url(assets/ui/plate.webp?v=1.3.0);--plateg:url(assets/ui/plate_glow.webp?v=1.3.0);--frame:url(assets/ui/frame.webp?v=1.3.0);--slot:url(assets/ui/slot.webp?v=1.3.0);--ring:url(assets/ui/ring.webp?v=1.3.0);--barf:url(assets/ui/bar.webp?v=1.3.0);
+--logo:url(assets/ui/logo.webp?v=1.4.0);--logog:url(assets/ui/logo_glow.webp?v=1.4.0);--heart:url(assets/ui/heart.webp?v=1.4.0);--heartg:url(assets/ui/heart_glow.webp?v=1.4.0);--plate:url(assets/ui/plate.webp?v=1.4.0);--plateg:url(assets/ui/plate_glow.webp?v=1.4.0);--frame:url(assets/ui/frame.webp?v=1.4.0);--slot:url(assets/ui/slot.webp?v=1.4.0);--ring:url(assets/ui/ring.webp?v=1.4.0);--barf:url(assets/ui/bar.webp?v=1.4.0);
 --cut:polygon(calc(17*var(--p)) 0,calc(100% - 17*var(--p)) 0,100% calc(17*var(--p)),100% calc(100% - 17*var(--p)),calc(100% - 17*var(--p)) 100%,calc(17*var(--p)) 100%,0 calc(100% - 17*var(--p)),0 calc(17*var(--p)));--oct:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;overflow:hidden;background:var(--ink);color:var(--bone);font:600 var(--m)/1.55 "Pretendard","Malgun Gothic",sans-serif;user-select:none;word-break:keep-all}
@@ -133,6 +133,7 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
 .mat{width:1.5em;height:1.5em;flex:none;vertical-align:-.35em;fill:color-mix(in srgb,currentColor 42%,#10151a);stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}.mat{display:inline-block}.mat .l{fill:none;stroke-width:1.2;opacity:.75}
 #msg{position:absolute;top:40%;width:100%;text-align:center;font-size:var(--l);font-weight:800;opacity:0;transition:opacity .25s}
 #dot{position:absolute;top:50%;left:50%;width:4px;height:4px;margin:-2px;background:#fff;box-shadow:0 0 0 1px #0009;rotate:45deg}
+.gun #dot{width:38px;height:38px;margin:-19px;rotate:0deg;box-shadow:none;background:linear-gradient(#fff,#fff) 50% 0/2px 9px,linear-gradient(#fff,#fff) 50% 100%/2px 9px,linear-gradient(#fff,#fff) 0 50%/9px 2px,linear-gradient(#fff,#fff) 100% 50%/9px 2px,radial-gradient(#fff 1.5px,#0000 2px);background-repeat:no-repeat;filter:drop-shadow(0 0 1px #000)}.gun.reload #dot{background:linear-gradient(#ffb060,#ffb060) 50% 0/2px 9px,linear-gradient(#fff,#fff) 0 50%/9px 2px,linear-gradient(#fff,#fff) 100% 50%/9px 2px,radial-gradient(#ffb060 1.5px,#0000 2px);background-repeat:no-repeat}
 #hurt{position:absolute;top:50%;left:50%;width:calc(300*var(--p));height:calc(300*var(--p));margin:calc(-150*var(--p));opacity:0}#hurt::before{content:"";position:absolute;top:0;left:50%;margin-left:calc(-18*var(--p));border:calc(18*var(--p)) solid transparent;border-top:0;border-bottom:calc(13*var(--p)) solid #ff4a26}
 #nums i{position:absolute;top:0;left:0;opacity:0;font:700 calc(30*var(--p)) var(--num);color:#fff1d8}#nums i.me{color:#ff7a5c}
 #radar{position:absolute;left:calc(22*var(--p));bottom:calc(20*var(--p));width:calc(188*var(--p));height:calc(188*var(--p))}#radar::after{content:"";position:absolute;inset:0;background:var(--ring) 0 0/100% 100%}#mini{position:absolute;inset:6%;width:88%;height:88%;clip-path:var(--oct)}
@@ -160,7 +161,7 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
 .foe i,.boss i{flex:none;background:var(--pic) center 20%/cover,#11161b;clip-path:var(--oct)}.foe i{width:calc(46*var(--p));height:calc(46*var(--p));margin:calc(-6*var(--p)) 0}.boss i{width:calc(150*var(--p));height:calc(150*var(--p))}.boss span{display:flex;flex-direction:column;gap:calc(4*var(--p))}#panel .boss b{font-size:calc(34*var(--p));font-weight:800;color:#fff}#panel .foe b,.boss small:first-child{color:var(--b)}
 #map{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(10*var(--p));background:#07090ce0;pointer-events:none}#mapf{position:relative;width:min(86vh,92vw);height:min(86vh,92vw);padding:calc(8*var(--p))}#mapf::after{content:"";position:absolute;inset:0;border:calc(34*var(--p)) solid transparent;border-image:var(--frame) 44 stretch}#map canvas{width:100%;height:100%}#map p{margin:0;font-size:var(--s)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}#embers{display:none}}
-:root{--b0:url(assets/ui/b0.webp?v=1.3.0);--b1:url(assets/ui/b1.webp?v=1.3.0);--b2:url(assets/ui/b2.webp?v=1.3.0);--b3:url(assets/ui/b3.webp?v=1.3.0);--b4:url(assets/ui/b4.webp?v=1.3.0);--b5:url(assets/ui/b5.webp?v=1.3.0);--b6:url(assets/ui/b6.webp?v=1.3.0);--b7:url(assets/ui/b7.webp?v=1.3.0);--b8:url(assets/ui/b8.webp?v=1.3.0);--b9:url(assets/ui/b9.webp?v=1.3.0);--p0:url(assets/ui/p0.webp?v=1.3.0);--p1:url(assets/ui/p1.webp?v=1.3.0);--p2:url(assets/ui/p2.webp?v=1.3.0);--p3:url(assets/ui/p3.webp?v=1.3.0);--p4:url(assets/ui/p4.webp?v=1.3.0)}</style>
+:root{--b0:url(assets/ui/b0.webp?v=1.4.0);--b1:url(assets/ui/b1.webp?v=1.4.0);--b2:url(assets/ui/b2.webp?v=1.4.0);--b3:url(assets/ui/b3.webp?v=1.4.0);--b4:url(assets/ui/b4.webp?v=1.4.0);--b5:url(assets/ui/b5.webp?v=1.4.0);--b6:url(assets/ui/b6.webp?v=1.4.0);--b7:url(assets/ui/b7.webp?v=1.4.0);--b8:url(assets/ui/b8.webp?v=1.4.0);--b9:url(assets/ui/b9.webp?v=1.4.0);--p0:url(assets/ui/p0.webp?v=1.4.0);--p1:url(assets/ui/p1.webp?v=1.4.0);--p2:url(assets/ui/p2.webp?v=1.4.0);--p3:url(assets/ui/p3.webp?v=1.4.0);--p4:url(assets/ui/p4.webp?v=1.4.0)}</style>
 </head>
 <body>
 <div id="hud">
@@ -228,6 +229,11 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
         <dt><kbd data-key="KeyG">G</kbd></dt><dd>캐릭터 고유 스킬</dd>
         <dt><kbd data-key="KeyR">R</kbd></dt><dd>처음 위치로</dd>
       </dl></section>
+      <section><h3>카르돈: 비행과 화기</h3><dl>
+        <dt>날기</dt><dd>줄 대신 추진기로 납니다. 스윙 모드에서 <kbd data-key="Space">스페이스</kbd>로 뛰어오르면 떠 있고, 보는 쪽으로 날아갑니다. 누르고 있으면 상승, <kbd data-key="KeyC">C</kbd> 하강, <kbd data-key="ShiftLeft">Shift</kbd> 가속 (기력 소모)</dd>
+        <dt>왼쪽 버튼 누르고 있기</dt><dd>기관포 (기력 소모). 전투 모드에서 가까운 적은 주먹으로 칩니다</dd>
+        <dt>오른쪽 버튼, <kbd data-key="KeyE">E</kbd></dt><dd>스윙 모드에서 유도탄 여섯 발. 6초마다 다시 채워집니다. 전투 모드의 오른쪽 버튼은 케이블 잡기</dd>
+      </dl></section>
       <section><h3>스윙 모드</h3><dl>
         <dt>왼쪽 버튼 누르고 있기</dt><dd>줄 걸고 스윙, 떼면 놓기 (<kbd data-key="KeyE">E</kbd> 키도 가능)</dd>
         <dt>스윙 중 오른쪽 버튼</dt><dd>반대 손으로 두 번째 줄. 번갈아 쥐면 줄을 갈아타고, 함께 당겼다 놓으면 발사</dd>
@@ -260,7 +266,7 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
       </dl></section>
   </div></div></div>
   <div id="tips"><button id="bk" type="button"><kbd>Esc</kbd>뒤로</button><span><kbd>↑</kbd><kbd>↓</kbd>이동</span><span><kbd>Enter</kbd>선택</span></div>
-  <p id="ver">버전 1.3.0</p>
+  <p id="ver">버전 1.4.0</p>
 </div>
 <dialog id="full" aria-labelledby="fullh"><form method="dialog">
   <h2 id="fullh">전체 화면으로 즐기는 것을 추천합니다</h2>

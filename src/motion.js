@@ -6,7 +6,7 @@ import { M4, near } from './city.js';
 import { RMAX, ROPES, RSEG, SC, SR, SW, both } from './rig.js';
 const RAG = [0.2, 0.9, 0, 0.7, 0.15, 1, 0.3, 0.8]; // 해진 끝
 import { dust, emit, fire, flash, ring, rv, smokeUp, spark, streaks } from './fx.js';
-import { noise, tone } from './audio.js';
+import { sfx } from './audio.js';
 import { camera, scene } from './view.js';
 
 import { footLock, movePose, rootShift, spring, wallFoot, wallTilt } from './poseMove.js';
@@ -441,6 +441,36 @@ export function pose(R, dt) {
       set('elL', -0.6);
       R.grip.L = R.grip.R = 1;
     }
+    if (S.fly) {
+      // 추진 비행: 떠 있을 때는 서고, 빠를수록 나아가는 쪽으로 눕는다. 옆으로 가면 그쪽으로 기운다
+      const sp = v.length(),
+        fw = v.x * sin(S.yaw) + v.z * cos(S.yaw),
+        sd = v.x * cos(S.yaw) - v.z * sin(S.yaw),
+        go = clamp((sp - 3) / 17, 0, 1),
+        run = S.boost ? 1 : 0.72,
+        bob = sin(R.clock * 1.9) * 0.05 * (1 - go);
+      pitch = 0.08 + go * run * clamp(Math.acos(clamp(vy / (sp || 1), -1, 1)) * clamp(fw / (hs || 1), -0.45, 1), -0.6, 2.3);
+      roll = clamp(-sd * 0.03, -0.45, 0.45) + clamp(-S.yawRate * hs * 0.014, -0.6, 0.6);
+      kLeg = kArm = 9;
+      set('pelvis', 0.02);
+      set('spine', -0.06);
+      set('chest', -0.1);
+      set('neck', -0.25 * go);
+      set('head', clamp(-pitch * 0.5, -0.75, 0.3));
+      pair('hip', 'L', lerp(-0.34, 0.06, go) + bob, 0, 0.1);
+      set('knL', lerp(0.62, S.boost ? 0.08 : 0.2, go));
+      pair('hip', 'R', lerp(0.02, 0.14, go) - bob, 0, 0.08);
+      set('knR', lerp(0.4, S.boost ? 0.1 : 0.3, go));
+      set('anL', 0.55);
+      set('anR', 0.5);
+      pair('sh', 'L', lerp(0.1, 0.45, go), 0, lerp(0.62, 0.42, go) + bob);
+      set('elL', lerp(-0.55, -0.25, go));
+      pair('sh', 'R', lerp(-0.25, -0.7, go), 0, 0.42 - bob);
+      set('elR', lerp(-0.9, -1.25, go));
+      pair('wr', 'L', 0, 0, 0.1);
+      R.grip.L = 0.7;
+      R.grip.R = 0.9;
+    }
     if (S.glide) {
       pitch = 1.02;
       set('spine', -0.12);
@@ -454,6 +484,21 @@ export function pose(R, dt) {
         set('kn' + X, 0.22);
         set('an' + X, 0.6);
       }
+    }
+  }
+  if (S.gun > 0) {
+    // 기관포를 든 오른팔은 몸이 어떻게 기울든 보는 곳을 가리킨다
+    const j = sin(R.clock * 70) * 0.02;
+    kArm = 26;
+    pair('cl', 'R', 0, 0, 0.05);
+    pair('sh', 'R', clamp(-PI / 2 + (S.ap || 0) - pitch * 0.92 + j, -3, 0.2), 0, 0.06);
+    set('elR', -0.08 + j);
+    set('wrR', 0);
+    R.grip.R = 1;
+    if (S.ground) {
+      set('chest', T.chest[0], 0.28);
+      set('elL', -1.3);
+      pair('sh', 'L', -0.7, 0.35, 0.2);
     }
   }
   const K = { leg: kLeg, arm: kArm, body: kBody, pitch, roll };
@@ -642,7 +687,7 @@ export const _rb = V();
 export const _rq = Q();
 export const _rs = V();
 export const _rt = Q();
-// 회수 시간과 손에 감기는 속도 곡선: 불사슬, 윈치, 바람 리본, 번개, 별가루
+// 회수 시간과 손에 감기는 속도 곡선: 불사슬, 윈치, 무대 막, 번개, 봉합사
 const REEL = [0.42, 0.45, 0.45, 0.3, 0.4];
 const REELED = [
   (p) => (1 - p) ** 1.7,
@@ -706,7 +751,7 @@ export function updateRope(R, dt = 0) {
       if (ci === 0) fire(_r0, 5, 1, 0.2);
       else spark(_r0, ci === 1 ? 8 : 5, 2, null, c);
       if (ci === 4) ring(_r0, UP, 0.5, 0.25, c);
-      if (mine) [() => noise(0.08, 1800, 0.12), () => (noise(0.09, 700, 0.35), tone(210, 90, 0.08, 'square', 0.05)), () => tone(700, 1100, 0.12, 'sine', 0.04), () => tone(2200, 600, 0.05, 'sawtooth', 0.04), () => tone(2093, 2637, 0.22, 'sine', 0.04)][ci]();
+      sfx('hook' + ci, _r0, 0.3, 1.25);
       w = R.reel[i] = null;
     }
     if (!w) {
@@ -715,7 +760,7 @@ export function updateRope(R, dt = 0) {
     }
     if (ci === 1 && mine && Math.floor(w.t * 7) !== w.n) {
       w.n = Math.floor(w.t * 7);
-      noise(0.03, 2400, 0.16); // 찰칵
+      sfx('reel1', null, 0.5); // 찰칵
     }
     drawRope(R, V0, w, dt, w);
   });
@@ -733,7 +778,7 @@ export function startReel(R, r, swing) {
   R.snap[X.toLowerCase()] = 0;
   spark(a, R.ci === 1 ? 10 : 5, 3, null, R.ch.col[4]);
   if (R.ci === 1) dust(a, 5, 2, 0.25);
-  if (R === G.me) [() => noise(0.35, 1500, 0.14), () => tone(120, 260, 0.4, 'sawtooth', 0.04), () => noise(0.4, 700, 0.12), () => tone(300, 2400, 0.14, 'sawtooth', 0.04), () => tone(1568, 1046, 0.35, 'sine', 0.04)][R.ci]();
+  sfx('reel' + R.ci, R.S.p);
 }
 export function drawRope(R, V0, r, dt, w) {
   const { d, core, links, tip, all } = V0;
@@ -794,11 +839,6 @@ export function drawRope(R, V0, r, dt, w) {
     _b.sub(_a);
     if (_b.lengthSq() < 1e-8) _b.copy(_r1);
     _rq.setFromUnitVectors(UP, _b.normalize());
-    if (d.orb) {
-      const q = i * 1.1 + t * 5,
-        k = w ? 1 + w.t * 4 : 1; // 회수할 때 별들이 넓게 흩어진다
-      _a.addScaledVector(_ra, cos(q) * d.orb * k).addScaledVector(_rb, sin(q) * d.orb * k);
-    }
     let wd = d.taper ? 0.3 + 0.55 * sin(Math.min(1, u * 1.15) * PI) ** 0.6 : 1;
     if (w && ci !== 1) wd *= 1 - w.t * 0.6;
     links.setMatrixAt(
@@ -820,9 +860,8 @@ export function drawRope(R, V0, r, dt, w) {
       const hot = R.ci === 0;
       emit(_a, _f.set(rv() * 0.5, hot ? (w && i % 2 ? -2.5 : 1.6 + Math.random() * 1.6) : rv() * 0.4, rv() * 0.5), {
         c: d.fx[(Math.random() * d.fx.length) | 0],
-        size: hot ? 0.34 : R.ci === 3 ? 0.12 : 0.16,
+        size: hot ? 0.07 : R.ci === 3 ? 0.12 : 0.16,
         life: hot ? 0.42 : R.ci === 3 ? 0.14 : R.ci === 2 ? 1.3 : 0.7,
-        grow: hot ? -0.6 : 0,
         add: 1,
         a: hot ? 0.75 : 0.8,
         drag: 1,
@@ -890,7 +929,7 @@ function ribbon(R, dt) {
         b = sc[i].p;
       _b.copy(b).sub(a);
       const d = _b.length() || 1e-5,
-        e = (d - (R.drive ? 0.064 : 0.085)) / d;
+        e = (d - (ch.ribbon === 'head' ? 0.04 : R.drive ? 0.064 : 0.085)) / d;
       if (i > 1) {
         a.addScaledVector(_b, e * 0.5);
         b.addScaledVector(_b, -e * 0.5);
@@ -915,7 +954,7 @@ function ribbon(R, dt) {
     _d.normalize();
     _f.copy(_x).addScaledVector(_d, -_x.dot(_d)).normalize();
     _g.crossVectors(_f, _d);
-    const wd = 0.034 + 0.062 * Math.sqrt(t),
+    const wd = (0.034 + 0.062 * Math.sqrt(t)) * (ch.ribbon === 'head' ? 0.4 : 1),
       deep = 0.016 * (1 - 0.45 * t); // 매듭 쪽은 좁고 깊게, 끝은 넓게 펴진다
     for (let j = 0; j < SW; j++) {
       const u = (j / (SW - 1)) * 2 - 1,

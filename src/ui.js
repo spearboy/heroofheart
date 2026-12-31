@@ -4,7 +4,7 @@ import { $, CALM, G, PI, S, clamp, cos, damp, sin } from './core.js';
 import { lettering } from './letters.js';
 import { SK } from './combat.js';
 import { CHARS } from './rig.js';
-import { tone } from './audio.js';
+import { sfx } from './audio.js';
 import { T } from './time.js';
 
 const all = (q, r = document) => [...(r.querySelectorAll?.(q) || [])],
@@ -108,12 +108,12 @@ $('bk').onclick = back;
 let was = null;
 const tick = (e) => {
   const b = e.target.closest?.('.plate,.card,.pic,.lite');
-  if (b && b !== was) tone(190, 120, 0.05, 'triangle', 0.05);
+  if (b && b !== was) sfx('hover');
   was = b;
 };
 $('menu').onpointerover = tick;
 $('menu').onfocusin = tick;
-$('menu').onclick = (e) => e.target.closest?.('button') && (tone(130, 48, 0.16, 'square', 0.05), tone(900, 420, 0.09, 'triangle', 0.04));
+$('menu').onclick = (e) => e.target.closest?.('button') && sfx('click');
 
 /* ───── 영웅 소개 ───── */
 let shown = -1;
@@ -145,10 +145,10 @@ export function menuView(dt) {
 /* ───── 이야기: 실제 도시를 비추는 짧은 장면들. 시간은 게임 화면이 그려질 때만 흐른다 ───── */
 const A = (x, y, z) => new THREE.Vector3(x, y, z);
 const TALE = [
-  [5.2, 8.6, 0, '네온하르트 시티. 밤에도 문을 잠그지 않던 도시였다.', A(-150, 88, -170), A(-95, 78, -120), A(40, 18, 60), A(50, 22, 60)],
-  [5.2, 18.5, 0, '어느 날부터 범죄가 늘었다. 골목에서 거리로, 거리에서 도시 전체로.', A(25.5, 2.1, -66), A(25.5, 2.6, -40), A(25.5, 3.6, 20), A(25.5, 4.6, 40)],
-  [5.0, 22.5, 0.75, '경찰이 밀려났고, 국가도 더는 버티지 못했다.', A(-25.5, 3, -30), A(-25.5, 9, -22), A(-6, 46, 34), A(4, 52, 34)],
-  [6.4, 20.2, 0, '그때, 다섯 사람이 나타났다.', A(70, 60, -80), A(60, 56, -70), A(0, 30, 0), A(0, 30, 0)],
+  [6.0, 22.6, 0.8, '십 년 전 비 오던 밤, 이 자리에 있던 대교가 무너졌다.', A(300, 3, 92), A(285, 5, 74), A(292, 6, 22), A(276, 7, 22)],
+  [6.4, 21.5, 0.75, '시장과 경찰과 조직이 장부 하나에 서명했고, 진실은 거기에 묻혔다.', A(-25.5, 3, -30), A(-25.5, 9, -22), A(-6, 46, 34), A(4, 52, 34)],
+  [5.6, 23.2, 0.5, '그날 이후 이 도시의 밤은 한 번도 끝나지 않았다.', A(-140, 124, -160), A(-100, 104, -124), A(40, 18, 60), A(50, 22, 60)],
+  [6.6, 20.2, 0, '모든 것을 잃은 다섯이 돌아왔다. 장부에는 열 개의 이름이 있다.', A(70, 60, -80), A(60, 56, -70), A(0, 30, 0), A(0, 30, 0)],
   [3.4, 18.45, 0, '', A(34, 41, -40), A(30, 39, -36), A(11.5, 33, -9), A(11.5, 33, -9)],
 ];
 let cut = -1,

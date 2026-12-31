@@ -10,7 +10,7 @@ import { box, cyl, turn, join, paint } from './geo.js';
 import { RAPIER, world, GROUP, owners, before, bodyMatrix, H } from './physics.js';
 import { listeners, clang, glass } from './impact.js';
 import { emit, rv } from './fx.js';
-import { noise, tone } from './audio.js';
+import { sfx } from './audio.js';
 import { light } from './traffic.js';
 import { Slots } from './pool.js';
 
@@ -566,8 +566,8 @@ function struck(c, v, k) {
   _p.set(S.p.x, Math.max(0.4, S.p.y - HH * 0.7), S.p.z);
   c.bv -= Math.min(3, k * 0.16);
   if (k < 1.5) return;
-  noise(0.2, 300, clamp(k * 0.03, 0.05, 0.5));
-  tone(150, 60, 0.15, 'square', 0.07);
+  sfx(k > 9 ? 'crash' : 'wreck', _p, clamp(k * 0.08, 0.12, 1));
+  if (k > 6) sfx('glass', _p, 0.7);
   if (k > 6) {
     hitCar(c, 1.5 + k * 0.08);
     c.alarm = 6;
@@ -746,9 +746,7 @@ export function updateCars(dt) {
     M[2].slots.set(c.at, _w);
     if (c.alarm > 0 && (c.honk = (c.honk || 0) - dt) < 0) {
       c.honk = 0.55;
-      const t = c.b.translation(),
-        d = Math.hypot(t.x - S.p.x, t.z - S.p.z);
-      if (d < 40) tone(430, 420, 0.22, 'square', 0.05 * (1 - d / 40));
+      sfx('horn', c.b.translation(), 0.6, 0.94 + (c.at % 5) * 0.04);
     }
     if (c.smoke > 0 && Math.random() < 0.4)
       emit(_p.set(0, 0.95, k.len / 2 - 0.7).applyMatrix4(c.m), _v.set(rv() * 0.3, 1.5 + Math.random(), rv() * 0.3), {

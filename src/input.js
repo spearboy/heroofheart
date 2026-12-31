@@ -2,6 +2,7 @@ import { $, G, S, cam, clamp, keys } from './core.js';
 import { TRICKS, grab, jump, letGo, releaseAll, skill, trick } from './moves.js';
 import { enter, nextMode, reset, setCharText, setView, start, toMenu } from './game.js';
 import { attack, busy, dodge, throwHook, useSkill } from './combat.js';
+import { volley } from './flyer.js';
 import { atBase, yank } from './events.js';
 import { closePanel, openPanel, panelKey, panelPage, panelTab } from './hud.js';
 import { raidKey } from './raid.js';
@@ -18,13 +19,13 @@ const ACTS = {
     KeyS: '뒤로',
     KeyA: '왼쪽',
     KeyD: '오른쪽',
-    Space: '점프, 벽 차기',
+    Space: '점프, 벽 차기, 상승',
     ShiftLeft: '가속, 달리기',
-    KeyE: '줄 걸기',
+    KeyE: '줄 걸기, 유도탄',
     KeyT: '모드 전환',
     KeyQ: '뒤돌기, 전투 회피',
     KeyF: '옆돌기, 기지 이용, 술래의 사슬 잡기',
-    KeyC: '비틀기',
+    KeyC: '비틀기, 하강',
     KeyX: '앞돌기',
     KeyG: '고유 스킬',
     Digit1: '스킬 1',
@@ -192,7 +193,7 @@ addEventListener('keydown', (e) => {
       S.jc = 0;
     } else jump();
   }
-  if (code === 'KeyE') grab('E');
+  if (code === 'KeyE') G.me.ch.fly ? volley() : grab('E');
   if (code === 'KeyT') nextMode();
   if (code === 'KeyR' && !tag && !busy() && !S.sink) reset();
   if (code === 'Escape') toMenu();
@@ -225,7 +226,7 @@ addEventListener('blur', () => {
     showKeys();
   }
   for (const k in keys) keys[k] = false;
-  S.jcOn = false;
+  S.jcOn = S.trig = false;
   S.jc = 0;
   releaseAll();
 });
@@ -237,6 +238,7 @@ renderer.domElement.addEventListener('mousedown', (e) => {
   else if (S.tug) {
     if (e.button === 0) yank();
   } else if (S.hold && e.button === 2) throwHook(); // 어느 모드든 잡고 있으면 돌려 던진다
+  else if (G.me.ch.fly && (S.swing || (S.fight && e.button === 0))) e.button === 2 ? volley() : (S.trig = !e.button);
   else if (S.fight) {
     if (e.button === 0) attack();
     if (e.button === 2) throwHook();
@@ -245,7 +247,10 @@ renderer.domElement.addEventListener('mousedown', (e) => {
     if (e.button === 2) grab(2);
   }
 });
-addEventListener('mouseup', (e) => letGo(e.button));
+addEventListener('mouseup', (e) => {
+  if (!e.button) S.trig = false;
+  letGo(e.button);
+});
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (S.mode !== 'play') return;

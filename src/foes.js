@@ -8,7 +8,7 @@ import { spark, ring, dust } from './fx.js';
 import { net } from './net.js';
 import { PITCH } from './city.js';
 import { camera, scene } from './view.js';
-import { noise } from './audio.js';
+import { sfx } from './audio.js';
 import { gain } from './stats.js';
 
 export { foes };
@@ -312,7 +312,7 @@ function think(f, dt, heroes) {
         f.did = true;
         const R = type === 2 ? 3.1 : 2.2,
           d = (type === 2 ? 17 : 8) + f.lv * 0.8;
-        noise(0.12, 900, 0.18);
+        sfx('swing', f.p, 0.9, type === 2 ? 0.75 : 1);
         if (type === 2) {
           G.slamFx?.(f);
           say(f, 'slam');
@@ -465,5 +465,5 @@ G.slamFx = (f) => {
   _w.set(f.p.x + sin(f.yaw) * 1.4, f.p.y + 0.06, f.p.z + cos(f.yaw) * 1.4);
   ring(_w, V(0, 1, 0), 3, 0.4, 0xffa060);
   dust(_w, 14, 5, 0.5);
-  noise(0.4, 220, 0.6);
+  sfx('landhard', _w);
 };

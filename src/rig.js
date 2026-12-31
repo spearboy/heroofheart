@@ -50,7 +50,7 @@ export const CHARS = [
     ...BASE,
     name: '애셔',
     en: 'ASHER',
-    past: '마피아 조직의 행동대장이었다. 조직에게 배신당해 불길 속에 버려졌고, 그 불씨를 사슬에 감고 돌아왔다.',
+    past: '마피아의 해결사였다. 대교가 무너진 밤의 장부를 태우라는 명령을 어기자, 조직은 애셔를 불길 속에 버렸다. 그 불씨를 사슬에 감고 돌아왔다.',
     snap: 5,
     desc: '불씨 사슬. 채찍처럼 휘감겨 걸리는 순간 앞으로 낚아챕니다. 완벽한 타이밍에 줄을 놓으면 남들보다 크게 가속합니다.',
     skill: '잿불 질주',
@@ -64,43 +64,42 @@ export const CHARS = [
     ...BASE,
     name: '카르돈',
     en: 'KARDON',
-    past: '무너지는 건물에서 사람을 꺼내던 구조대장이었다. 뇌물로 지은 다리가 동료들을 삼킨 날, 윈치를 둘러메고 혼자 남았다.',
+    past: '항만의 인양꾼이었다. 무너진 대교 밑에서 동료들을 건지다 홀로 살아남았다. 가라앉은 군함의 추진기와 총포를 몸에 용접하고, 물속에서 하늘로 올라왔다.',
     reel: 19,
     stretch: 0.7,
     spring: 190,
-    desc: '강철 윈치. 늘어지지 않고 힘차게 감아올립니다. 가속이 강하고 오래가며 벽을 빠르게 타지만 발은 느립니다.',
+    desc: '추진기와 기관포. 줄 대신 하늘을 날며 싸웁니다. 왼쪽 버튼은 기관포, 오른쪽 버튼은 유도탄 여섯 발입니다. 발은 느립니다.',
+    fly: true,
     skill: '낙하 강타',
     sd: '공중에서 내리꽂아 충격파, 직후 점프는 두 배',
     cd: 5,
     run: 9.5,
     jump: 10,
-    boost: 36,
-    drain: 28,
-    climb: 17,
+    drain: 17,
     scale: 1.1,
     w: 1.2,
-    col: [0x23272c, 0x5b646e, 0xa9b0b5, 0x1a1d21, 0x35e6c4],
+    col: [0x2b2d20, 0x6b3a1e, 0x8f978a, 0x1a1712, 0x35e6c4],
   },
   {
     ...BASE,
     name: '제피라',
     en: 'ZEPHYRA',
-    past: '암살자 가문의 마지막 칼이었다. 아이를 베라는 명령을 거부하고 달아나, 이제는 가문이 남긴 이름들을 쫓는다.',
+    past: '오페라 극장의 공중 곡예사였다. 붕괴의 증인들을 숨겨 준 밤, 극장은 객석째 불탔다. 금 간 가면을 쓰고 무대 막을 두른 채 마지막 공연을 이어 간다.',
     reel: 6,
     lift: 6.5,
-    desc: '바람 비단. 바람이 몸을 받쳐 스윙이 가볍고 오래갑니다. 공중에서 스페이스를 누르고 있으면 칼깃 날개로 활공합니다.',
+    desc: '무대 막과 밧줄. 바람이 몸을 받쳐 스윙이 가볍고 오래갑니다. 공중에서 스페이스를 누르고 있으면 무대 막을 펼쳐 활공합니다.',
     skill: '상승 기류',
     sd: '돌풍을 타고 높이 솟구침',
     cd: 7,
     glide: true,
     w: 0.92,
-    col: [0x1f2a2a, 0xd9d6ca, 0x8a9c8c, 0x142020, 0x4df2a4],
+    col: [0x17141a, 0xd8ccb4, 0xa8874a, 0x4a0f1c, 0xffcf6a],
   },
   {
     ...BASE,
     name: '카젠',
     en: 'KAZEN',
-    past: '거리에서 가장 빠른 배달꾼이었다. 불법 실험실에 끌려가 몸에 코일이 박힌 채 탈출했고, 그날 이후 멈춘 적이 없다.',
+    past: '대교를 폭파했다는 누명을 쓰고 전기의자에 앉았다. 벼락은 카젠을 죽이지 못했다. 끊어진 구속복 차림으로 진짜 이름들을 쫓는다.',
     reel: 11,
     desc: '전격 코일. 줄이 크게 늘어났다 튕기며, 가장 빨리 달리고 두 번 점프합니다.',
     skill: '오버드라이브',
@@ -113,15 +112,15 @@ export const CHARS = [
     spring: 42,
     scale: 0.97,
     w: 0.95,
-    col: [0x1b1d22, 0x33373f, 0xe6e8e4, 0x121316, 0xc9ff2e],
+    col: [0xb8ad99, 0x3f3f41, 0x624635, 0xc58c69, 0x7fc8ff],
   },
   {
     ...BASE,
     name: '셀레인',
     en: 'SELEINE',
-    past: '범죄를 예측하는 국가 시스템을 만든 천문학자였다. 그 예측이 조작되어 쓰이는 것을 보고, 스스로 별을 끌어내렸다.',
+    past: '대교의 희생자들을 부검한 검시관이었다. 기록을 고치라는 요구를 거절하자 이름이 지워졌다. 은빛 봉합사로 그날의 사건을 별자리처럼 꿰매 잇는다.',
     range: 84,
-    desc: '별자리 줄. 가장 먼 곳까지 닿습니다. 기술이 더 빠르고 곡예 경험치를 1.5배로 받습니다.',
+    desc: '은빛 봉합사. 가장 먼 곳까지 닿습니다. 기술이 더 빠르고 곡예 경험치를 1.5배로 받습니다.',
     skill: '위상 도약',
     sd: '보는 방향으로 순간 이동',
     cd: 5,
@@ -130,7 +129,7 @@ export const CHARS = [
     scale: 1.01,
     w: 0.9,
     ribbon: 'head',
-    col: [0x25223c, 0x4a4672, 0xc9cde0, 0x19172b, 0x9a8cff],
+    col: [0x1c1d23, 0x3a3c45, 0xc9cde0, 0x101014, 0x9a8cff],
   },
 ];
 /* 곡면 장갑판: 몸 표면 함수 위에 가장자리가 꺾인 판을 얹는다. bot, top 은 숫자나 u(0~1) 함수 */
@@ -508,7 +507,35 @@ export const flat = (g, x, y, z) => g.scale(x, y, z),
           .rotateY((i / n) * 2 * PI),
       ),
     );
-// path(o,u,len,t,r,A,B): 직선에서 벗어나는 모양. orb: 고리가 심지를 도는 반지름. slide: 고리가 손 쪽으로 감기는 속도
+// 애셔의 사슬: 모난 쇠판을 따내고 미늘을 세운 고리. 바깥은 식은 쇠, 안쪽 모서리만 달아올라 있다
+export const barb = () => {
+    const P = (a) => a.map(([x, y]) => new THREE.Vector2(x, y)),
+      half = [[0.03, 0.158], [0.068, 0.112], [0.056, 0.01], [0.104, -0.062], [0.064, -0.086], [0.062, -0.122], [0.028, -0.158]],
+      hole = [[0.012, 0.112], [0.031, 0.086], [0.028, -0.092], [0.012, -0.112]],
+      s = new THREE.Shape(P([...half, ...half.map(([x, y]) => [-x, y]).reverse()]));
+    s.holes.push(new THREE.Path(P([...hole, ...hole.map(([x, y]) => [-x, y]).reverse()])));
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelThickness: 0.011, bevelSize: 0.009, bevelOffset: -0.009, bevelSegments: 1 }).translate(0, 0, -0.01),
+      p = g.attributes.position,
+      c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const x = Math.abs(p.getX(i)),
+        y = Math.abs(p.getY(i)),
+        hot = x < 0.045 && y < 0.126 ? 1 : 0;
+      c.set([hot, hot, hot], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g.scale(1.15, 1.1, 1.3);
+  },
+  // 고리 재질. 꼭짓점 색이 있으면 색으로 쓰고, hot 이면 색이 밝은 곳만 달아오른다
+  linkMat = (d, m) => {
+    if (d.hot)
+      m.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color;varying float vHot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHot=color.r;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHot;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=.012+vHot*vHot*2.2;');
+      };
+    return m;
+  };
+// path(o,u,len,t,r,A,B): 직선에서 벗어나는 모양. slide: 고리가 손 쪽으로 감기는 속도
 export const bow = (o, u, k) => {
     o.y -= sin(u * PI) * k;
   },
@@ -517,15 +544,29 @@ export const bow = (o, u, k) => {
 export const ROPES = [
   {
     core: 0,
-    gap: 0.21,
-    color: 0x4a3038,
+    gap: 0.235,
+    color: 0x77706f,
     glow: 0xff5a14,
-    gi: 0.6,
+    gi: 1,
+    metal: 0.8,
+    hot: 1,
     wind: 0.14,
     fly: 0.16,
-    link: () => flat(new THREE.TorusGeometry(0.075, 0.023, 6, 12), 1, 1.75, 1),
-    turn: (i) => ((i % 2) * PI) / 2,
-    tip: () => claw(3).scale(1.2, 1.2, 1.2),
+    link: barb,
+    turn: (i) => ((i % 2) * PI) / 2 + PI / 4,
+    // 창날 하나에 뒤로 꺾인 미늘 넷
+    tip: () =>
+      mergeGeometries([
+        new THREE.OctahedronGeometry(0.1).scale(1, 3.4, 0.42).translate(0, 0.2, 0),
+        ...[0, 1, 2, 3].map((i) =>
+          new THREE.OctahedronGeometry(0.05)
+            .scale(0.8, 4.2, 0.5)
+            .translate(0, -0.16, 0)
+            .rotateX(-0.75)
+            .translate(0, 0.2, 0)
+            .rotateY(((i + 0.5) * PI) / 2),
+        ),
+      ]),
     fx: [0xff6a18, 0xffb22e, 0xe8401a],
     path(o, u, L, t, r, A, B) {
       const w = 1.5 * Math.exp(-5 * r.t) * u,
@@ -572,12 +613,12 @@ export const ROPES = [
     core: 0,
     gap: 0.13,
     color: 0xffffff,
-    glow: 0x2fae74,
-    gi: 0.1,
+    glow: 0x4a0a18,
+    gi: 0.5,
     wind: 0.15,
     fly: 0.18,
     taper: 1,
-    // 주름진 비단 띠: 가장자리는 금실, 가운데는 비취색
+    // 주름진 무대 막: 가장자리는 금술, 가운데는 자줏빛 벨벳
     link: () => {
       const g = new THREE.PlaneGeometry(0.3, 0.15, 12, 1),
         p = g.attributes.position,
@@ -586,7 +627,7 @@ export const ROPES = [
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i) / 0.15;
         p.setZ(i, sin(x * 8.5) * 0.017 * (1.15 - x * x * 0.5));
-        q.set(Math.abs(x) > 0.8 ? 0xd9b45c : 0x9fdcc2).multiplyScalar(Math.abs(x) > 0.8 ? 1 : 0.6 + 0.4 * cos(x * 8.5) ** 2);
+        q.set(Math.abs(x) > 0.8 ? 0xd9b45c : 0xa81f3c).multiplyScalar(Math.abs(x) > 0.8 ? 1 : 0.6 + 0.4 * cos(x * 8.5) ** 2);
         q.toArray(c, i * 3);
       }
       g.computeVertexNormals();
@@ -595,17 +636,17 @@ export const ROPES = [
     },
     turn: (i, t) => 0.7 * sin(i * 0.07 - t * 3) + i * 0.02,
     tip: () => new THREE.OctahedronGeometry(0.2).scale(1, 1.7, 0.25),
-    fx: [0xc8ffe0, 0x4df2a4],
+    fx: [0xffe6b0, 0xffcf6a],
     path(o, u, L, t, r, A, B) {
       const e = sin(u * PI) * (0.42 + 0.9 * Math.exp(-3 * r.t));
       o.addScaledVector(A, e * sin(u * 7 - t * 4)).addScaledVector(B, e * 0.7 * sin(u * 4.3 - t * 2.7));
     },
-  }, // 느긋하게 물결치는 비단
+  }, // 느긋하게 물결치는 막
   {
     core: 0.017,
     gap: 0.6,
-    color: 0xe8ff9a,
-    glow: 0xb4ff1e,
+    color: 0xc8e8ff,
+    glow: 0x4aa8ff,
     gi: 1.4,
     wind: 0.1,
     fly: 0.08,
@@ -613,7 +654,7 @@ export const ROPES = [
     link: () => new THREE.TorusGeometry(0.1, 0.011, 5, 10).rotateX(PI / 2 - 0.4),
     turn: (i, t) => i * 2.4 + t * 14,
     tip: () => new THREE.IcosahedronGeometry(0.2, 0),
-    fx: [0xd8ff5a, 0xffffff],
+    fx: [0x8fd0ff, 0xffffff],
     path(o, u, L, t, r, A, B) {
       const i = Math.round(u * 20),
         e = u < 0.02 || u > 0.98 ? 0 : 0.5 + 0.7 * Math.exp(-4 * r.t);
@@ -622,33 +663,40 @@ export const ROPES = [
   }, // 매 순간 꺾임이 바뀌는 번개
   {
     core: 0.009,
-    gap: 0.62,
-    color: 0xf0f2ff,
+    gap: 0.5,
+    color: 0xe6e8f4,
     glow: 0x9a8cff,
-    gi: 1.2,
+    gi: 0.7,
     wind: 0.14,
     fly: 0.14,
-    orb: 0.17,
-    link: () => new THREE.OctahedronGeometry(0.075).scale(1, 1.9, 1),
-    turn: (i, t) => i + t * 4,
-    tip: () =>
-      mergeGeometries(
-        [new THREE.TorusGeometry(0.24, 0.035, 6, 20, PI * 1.3).rotateZ(-PI * 0.15), new THREE.OctahedronGeometry(0.11).scale(1, 1.8, 1)].map((g) =>
-          g.index ? g.toNonIndexed() : g,
-        ),
-      ),
+    // 실을 가로질러 엇갈린 바늘땀
+    link: () => mergeGeometries([1, -1].map((s) => new THREE.OctahedronGeometry(0.017).scale(1, 8.5, 1).rotateZ(s * 0.85))),
+    turn: (i, t) => i * 0.7 + t * 1.5,
+    // 반달로 휜 봉합 바늘: 끝으로 갈수록 가늘다
+    tip: () => {
+      const g = new THREE.TorusGeometry(0.24, 0.032, 6, 22, PI * 1.1),
+        p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const a = Math.atan2(p.getY(i), p.getX(i)),
+          k = clamp(((a < -PI / 2 ? a + 2 * PI : a) / (PI * 1.1)) * 3, 0.06, 1),
+          x = cos(a) * 0.24,
+          y = sin(a) * 0.24;
+        p.setXYZ(i, x + (p.getX(i) - x) * k, y + (p.getY(i) - y) * k, p.getZ(i) * k);
+      }
+      g.computeVertexNormals();
+      return g;
+    },
     fx: [0xcfc6ff, 0xffffff],
     path() {},
   },
-]; // 곧은 빛줄기를 별들이 나선으로 돈다
-// 곧은 빛줄기를 별들이 나선으로 돈다
+]; // 팽팽한 은빛 봉합사에 바늘땀이 이어진다
 export const RSEG = 20,
   RMAX = 320;
 export function makeRope(k) {
   const d = ROPES[k],
     m = mat(d.color, { emissive: d.glow, emissiveIntensity: d.gi, roughness: d.metal ? 0.32 : 0.4, metalness: d.metal ?? 0, side: THREE.DoubleSide }),
     geo = d.link(),
-    lm = geo.attributes.color ? Object.assign(m.clone(), { vertexColors: true, roughness: 0.5 }) : m;
+    lm = linkMat(d, d.hot ? m.clone() : geo.attributes.color ? Object.assign(m.clone(), { vertexColors: true, roughness: 0.5 }) : m);
   const core = new THREE.InstancedMesh(new THREE.CylinderGeometry(d.core || 0.01, d.core || 0.01, 1, 7).translate(0, 0.5, 0), d.wire ? mat(0x0b1a18, { emissive: d.wire, emissiveIntensity: 1.1 }) : m, RSEG),
     links = new THREE.InstancedMesh(geo, lm, RMAX),
     tip = new THREE.Mesh(d.tip(), m);
@@ -699,7 +747,7 @@ if (dmg > 0.01) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += dmgC * dmgK * 2.2;
 // 어두운 거리에서도 윤곽이 읽히도록 가장자리에 달빛과 제 색을 얹는다
-totalEmissiveRadiance += (vec3(0.34, 0.46, 0.62) + dmgC * 0.35) * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * (0.55 + 0.45 * normal.y) * mix(0.62, 0.12, uDay);`);
+totalEmissiveRadiance += (vec3(0.34, 0.42, 0.54) + dmgC * 0.16) * mix(vec3(1.0), diffuseColor.rgb / max(0.03, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))), 0.65) * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * (0.55 + 0.45 * normal.y) * mix(0.62, 0.12, uDay);`);
   };
   m.customProgramCacheKey = () => 'dmg';
 };
@@ -1404,7 +1452,7 @@ export function makeRig(ci, state) {
       }
     scG.setIndex(ix);
   }
-  const scarf = new THREE.Mesh(scG, mat(ch.ribbon === 'head' ? 0x2b2546 : body.drive ? 0x7a2a1c : 0x8a2a10, { side: THREE.DoubleSide, roughness: 0.92, normalMap: CLOTH }));
+  const scarf = new THREE.Mesh(scG, mat(ch.ribbon === 'head' ? 0x15151b : body.drive ? 0x7a2a1c : 0x8a2a10, { side: THREE.DoubleSide, roughness: 0.92, normalMap: CLOTH }));
   scarf.frustumCulled = false;
   scarf.castShadow = true;
   scarf.visible = !!ch.ribbon;
@@ -1464,7 +1512,9 @@ export function makeRig(ci, state) {
         scene.remove(o);
         o.traverse((m) => {
           if (!m.isMesh) return;
-          if (!m.isSkinnedMesh) m.geometry.dispose(); // 스킨 메시의 모양과 그림은 여러 명이 함께 쓴다
+          if (m.isSkinnedMesh) m.skeleton.dispose(); // 스킨 메시의 모양과 그림은 여러 명이 함께 쓴다
+          else m.geometry.dispose();
+          if (m.isInstancedMesh) m.dispose();
           (m.userData.mat || m.material).dispose();
         });
       }
