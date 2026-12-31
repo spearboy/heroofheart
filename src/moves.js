@@ -500,7 +500,7 @@ export function step(dt) {
     } else S.jc = Math.min(1, S.jc + dt / 0.95);
   }
   const weak = S.hpMax ? clamp((0.42 - S.hp / S.hpMax) / 0.42, 0, 1) : 0, // 다치면 느려진다
-    top = ch.run * (S.over > 0 ? 1.8 : 1) * (S.buff?.haste ? 1.3 : 1) * (S.jcOn && S.jc > 0.1 ? 0.27 : 1) * (1 - weak * 0.3);
+    top = ch.run * (S.over > 0 ? 1.8 : 1) * (S.buff?.haste ? 1.3 : 1) * (S.jcOn && S.jc > 0.1 ? 0.6 : 1) * (1 - weak * 0.3);
   if (r.on) S.slam = false;
   S.glide = !!(ch.glide && keys.Space && !S.ground && !r.on && !S.trick && !S.wall && S.air > 0.25 && v.y < 2 && S.mode === 'play' && !S.bound);
   S.fly = !!(ch.fly && S.swing && !S.ground && S.air > 0.2 && !S.slam && !S.wall && !(S.kick > 0) && S.mode === 'play' && !still);

@@ -27,72 +27,69 @@ function leg(X, k, x, z, h, toe, pel) {
   mix('an' + X, k, -(pel + hip + kn) + toe);
   mix('to' + X, k, -toe * 0.9);
 }
-/* 차지: h 골반 높이, w 발 너비, st 앞뒤 벌림, lift 발 들기, toe 까치발, 몸통 [허리 가슴 고개],
-   L R 팔 [어깨x y z 팔꿈치], sw 걸을 때 팔 흔들기, tw 몸통 비틀기, bob 걸음 출렁임, len 보폭 배율, grip 손 */
+/* 차지: h 골반 높이, w 발 너비, st 앞뒤 벌림, toe 까치발, 몸통 [허리 가슴 고개],
+   L R 팔 [어깨x y z 팔꿈치], tw 몸통 비틀기, grip 손 */
 const CH = [
-  { h: 0.5, w: 0.17, st: 0.24, lift: 0.13, toe: 0.12, b: [0.5, 0.24, -0.55], L: [-0.75, -0.2, 0.3, -0.45], R: [1.05, 0, 0.45, -0.95], sw: 0.25, tw: -0.4, bob: 0.02, len: 1, grip: 1 },
-  { h: 0.52, w: 0.26, st: 0.26, lift: 0.2, toe: 0.08, b: [0.42, 0.22, -0.48], L: [-0.85, -0.1, 0.3, -0.75], R: [0.85, 0, 0.5, -1.35], sw: 0.2, tw: -0.3, bob: 0.05, len: 0.92, grip: 1 },
-  { h: 0.63, w: 0.07, st: 0.16, lift: 0.1, toe: 0.55, b: [0.22, 0.05, -0.2], L: [0.75, 0, 1.15, -0.2], R: [0.75, 0, 1.15, -0.2], sw: 0.1, tw: 0.12, bob: 0.03, len: 1.12, grip: 0.08 },
-  { h: 0.44, w: 0.15, st: 0.36, lift: 0.1, toe: 0.4, b: [0.85, 0.3, -0.95], L: [-1.25, 0, 0.12, -0.12], R: [1.25, 0, 0.12, -1.2], sw: 0.5, tw: 0.2, bob: 0.01, len: 0.8, grip: 0.7 },
-  { h: 0.56, w: 0.05, st: 0.3, lift: 0.16, toe: 0.3, b: [0.02, -0.06, -0.12], L: [-0.95, -0.7, 0.35, -1.6], R: [0.55, 0, 0.85, -0.25], sw: 0.08, tw: 0.35, bob: 0.02, len: 1.05, grip: 0.15 },
+  { h: 0.5, w: 0.17, st: 0.24, toe: 0.12, b: [0.5, 0.24, -0.55], L: [-0.75, -0.2, 0.3, -0.45], R: [1.05, 0, 0.45, -0.95], tw: -0.4, grip: 1 },
+  { h: 0.52, w: 0.26, st: 0.26, toe: 0.08, b: [0.42, 0.22, -0.48], L: [-0.85, -0.1, 0.3, -0.75], R: [0.85, 0, 0.5, -1.35], tw: -0.3, grip: 1 },
+  { h: 0.63, w: 0.07, st: 0.16, toe: 0.55, b: [0.22, 0.05, -0.2], L: [0.75, 0, 1.15, -0.2], R: [0.75, 0, 1.15, -0.2], tw: 0.12, grip: 0.08 },
+  { h: 0.44, w: 0.15, st: 0.36, toe: 0.4, b: [0.85, 0.3, -0.95], L: [-1.25, 0, 0.12, -0.12], R: [1.25, 0, 0.12, -1.2], tw: 0.2, grip: 0.7 },
+  { h: 0.56, w: 0.05, st: 0.3, toe: 0.3, b: [0.02, -0.06, -0.12], L: [-0.95, -0.7, 0.35, -1.6], R: [0.55, 0, 0.85, -0.25], tw: 0.35, grip: 0.15 },
 ];
-const WD = 0.62; // 한 걸음 주기에서 발이 땅에 붙어 있는 비율
+/* 모으며 달릴 때: 다리는 평소 걸음 그대로, 상체만 힘을 모은다. lean 숙임, tw 뒤로 뺀 어깨,
+   L R 팔 [어깨x y z 팔꿈치], k 그 팔이 자세를 지키는 정도(낮으면 달리는 팔짓이 산다) */
+const CHM = [
+  { lean: 0.16, tw: -0.42, L: [-0.55, -0.1, 0.25, -0.9], R: [1.15, 0, 0.35, -0.75], k: [0.45, 0.95] }, // 애셔: 사슬 쥔 팔을 뒤로 끌며
+  { lean: 0.1, tw: -0.12, L: [0.55, 0, 0.55, -0.6], R: [0.55, 0, 0.55, -0.6], k: [0.7, 0.7] }, // 카르돈: 두 손바닥 분사구를 뒤로
+  { lean: 0.08, tw: 0.16, L: [0.95, 0, 0.85, -0.12], R: [0.95, 0, 0.85, -0.12], k: [0.9, 0.9] }, // 제피라: 두 팔을 날개처럼 뒤로
+  { lean: 0.26, tw: 0.3, L: [1.2, 0, 0.3, -0.5], R: [-0.7, 0, 0.2, -1.5], k: [0.95, 0.5] }, // 카젠: 낮게 숙이고 전기 쥔 손을 끌며
+  { lean: 0.02, tw: 0.2, L: [-0.85, -0.5, 0.3, -1.7], R: [0.6, 0, 0.7, -0.3], k: [0.95, 0.75] }, // 셀레인: 가슴 앞에 별을 모으며
+];
 function charge(R, dt, K, hs) {
   const { S } = R,
     C = CH[R.ci],
+    M = CHM[R.ci],
     w = (R.chW = damp(R.chW || 0, S.ground && S.jc > 0.02 ? 1 : 0, S.ground ? 13 : 20, dt));
   if (w < 0.02 || !S.ground) return;
-  const m = clamp((hs - 0.25) / 1.1, 0, 1),
-    len = clamp(0.62 + hs * 0.22, 0.7, 1.6) * C.len, // 한 주기에 나아가는 거리
+  const m = clamp((hs - 0.4) / 1.6, 0, 1),
+    st = w * (1 - m), // 멈춰 서 있을 때만 깊이 앉는다
+    mv = w * m * Math.min(1, S.jc * 2.5),
     j = S.jc,
-    deep = lerp(1.12, 0.94, Math.min(1, j * 1.3)),
-    tr = sin(R.clock * 41) * 0.014 * j * j;
-  S.phase = R.lastPh + ((hs * dt) / len / R.ch.scale) * 2 * PI;
-  const fx = sin(S.yaw),
-    fz = cos(S.yaw),
-    lz = hs > 0.1 ? (S.v.x * fx + S.v.z * fz) / hs : 1,
-    lx = hs > 0.1 ? (S.v.x * fz - S.v.z * fx) / hs : 0,
-    ph = S.phase,
+    tr = sin(R.clock * 41) * 0.014 * j * j,
     pel = 0.16 + C.b[0] * 0.2,
-    h = C.h * deep + cos(ph * 2) * C.bob * m;
-  K.leg = lerp(16, 90, m * w);
+    h = C.h * lerp(1.12, 0.94, Math.min(1, j * 1.3));
   K.arm = 13;
   K.body = 13;
-  mix('pelvis', w, pel, sin(ph) * -0.12 * m, cos(ph) * (R.ci === 1 ? 0.13 : 0.03) * m);
-  mix('spine', w, C.b[0] + tr, C.tw * 0.5 + sin(ph) * 0.08 * m, -cos(ph) * (R.ci === 1 ? 0.12 : 0.02) * m);
-  mix('chest', w, C.b[1] + j * 0.08, C.tw * 0.5 + sin(ph) * 0.1 * m);
-  mix('neck', w, C.b[2] * 0.5, -C.tw * 0.5);
-  mix('head', w, C.b[2] * 0.5, -C.tw * 0.5);
-  for (const X of LR) {
-    const s = sg(X),
-      u = (((ph / (2 * PI) + (X === 'L' ? 0 : 0.5)) % 1) + 1) % 1;
-    let a, up;
-    if (u < WD) {
-      a = (0.5 - u / WD) * WD * len; // 디딤: 몸이 나아가는 만큼 정확히 뒤로
-      up = 0;
-    } else {
-      const q = (u - WD) / (1 - WD);
-      a = (-0.5 + q * q * (3 - 2 * q)) * WD * len;
-      up = sin(q * PI) * C.lift;
-    }
-    const rest = s * C.st * 0.5,
-      z = lerp(rest, a * lz, m),
-      x = s * C.w + a * lx * m,
-      push = u < WD ? Math.max(0, u / WD - 0.7) * 1.4 : 0.35 * sin(((u - WD) / (1 - WD)) * PI);
-    // 까치발이면 발목이 그만큼 높다
-    leg(X, w, x, z, h - up * m, C.toe * (1 - m * 0.5) + push * m, pel);
-    const A = C[X],
-      wob = sin(ph + (X === 'L' ? 0 : PI)) * C.sw * m;
-    mixP('sh', X, w, A[0] * (0.8 + j * 0.2) + wob, A[1], A[2] + tr);
-    mix('el' + X, w, A[3] - Math.abs(wob) * 0.3);
-    mixP('cl', X, w, 0, 0, R.ci === 1 ? 0.18 : 0.04);
-    mix('wr' + X, w, R.ci === 2 ? 0.5 : 0);
-    R.grip[X] = lerp(R.grip[X], C.grip, w);
+  if (mv > 0.01) {
+    const add = (n, x, y) => ((T[n] = [...T[n]]), (T[n][0] += x * mv), (T[n][1] += y * mv));
+    add('spine', M.lean * (0.6 + j * 0.6) + tr, M.tw * 0.45);
+    add('chest', M.lean * 0.5, M.tw * 0.55);
+    add('neck', -M.lean * 0.7, -M.tw * 0.5);
+    add('head', -M.lean * 0.7, -M.tw * 0.5);
+    LR.forEach((X, i) => {
+      const A = M[X],
+        k = mv * M.k[i];
+      mixP('sh', X, k, A[0] * (0.75 + j * 0.25), A[1], A[2] + tr);
+      mix('el' + X, k, A[3]);
+      R.grip[X] = lerp(R.grip[X], C.grip, k);
+    });
   }
-  K.roll *= 1 - w;
-  R.cyc = len * R.ch.scale;
-  R.hh = null;
-  R.pm = R.phi = WD * PI;
+  if (st < 0.01) return;
+  mix('pelvis', st, pel);
+  mix('spine', st, C.b[0] + tr, C.tw * 0.5);
+  mix('chest', st, C.b[1] + j * 0.08, C.tw * 0.5);
+  mix('neck', st, C.b[2] * 0.5, -C.tw * 0.5);
+  mix('head', st, C.b[2] * 0.5, -C.tw * 0.5);
+  for (const X of LR) {
+    const A = C[X];
+    leg(X, st, sg(X) * C.w, sg(X) * C.st * 0.5, h, C.toe, pel); // 까치발이면 발목이 그만큼 높다
+    mixP('sh', X, st, A[0] * (0.8 + j * 0.2), A[1], A[2] + tr);
+    mix('el' + X, st, A[3]);
+    mixP('cl', X, st, 0, 0, R.ci === 1 ? 0.18 : 0.04);
+    mix('wr' + X, st, R.ci === 2 ? 0.5 : 0);
+    R.grip[X] = lerp(R.grip[X], C.grip, st);
+  }
+  K.roll *= 1 - st;
 }
 /* 벽 달리기. lean 줄 있을 때, 없을 때 벽에서 몸을 세우는 각도 */
 const WALL = [
@@ -636,7 +633,7 @@ export function footLock(R, dt) {
         const run = clamp(hs / R.ch.run, 0, 1),
           k = (phi / (2 * PI)) * cyc,
           z = lerp(-k * 1.12, k * 0.88, ease(u)) - 0.16 * run * sin(u * PI) * (1 - u),
-          up = sin(PI * u ** 0.8) * (S.jcOn ? CH[R.ci].lift : 0.07 + run * run * 0.24 * RUN[R.ci].knee) * sc,
+          up = sin(PI * u ** 0.8) * (0.07 + run * run * 0.24 * RUN[R.ci].knee) * sc,
           sd = side * lerp(1, 0.7, run);
         _t2.set(rp.x + fz * sd + vx * z, 0, rp.z - fx * sd + vz * z);
         _t2.y = floorAt(_t2.x, _t2.z, base) + up;

@@ -45,6 +45,12 @@ for (let c = 0; c < 5; c++) { G.setChar(c); G.start(); G.setSwing(true); put(); 
 { G.setChar(0); G.start(); for (let i = 0; i < 60; i++) G.frame(F); let s = 0, d = 0; const L = G.crowd.filter((p) => p.st === 'walk' && p.p.distanceTo(S.p) < 50); const old = new Map();
   for (let i = 0; i < 90; i++) { G.frame(F); for (const p of L) { if (p.st !== 'walk' || p.v.length() < 0.6) { old.delete(p); continue; } const q = ['anL', 'anR'].map((n) => new THREE.Vector3().setFromMatrixPosition(p.J[n].matrixWorld)), k = q[0].y < q[1].y ? 0 : 1, o = old.get(p); if (o && o.k === k) { s += Math.hypot(q[k].x - o.q[k].x, q[k].z - o.q[k].z); d += p.v.length() * F; } old.set(p, { q, k }); } }
   ok(`시민 ${L.length}명 디딘 발 미끄러짐 ${((s / d) * 100).toFixed(0)}%`, s / d < 0.3); }
+// 점프를 모으며 움직이면 쪼그려 걷지 않는다: 골반 높이가 달릴 때와 비슷하고, 멈추면 앉는다
+for (let c = 0; c < 5; c++) {
+  G.setChar(c); G.start(); off(); G.setSwing(true); put(); key('Space', false); const hip = (n) => { let y = 0; for (let i = 0; i < n; i++) { G.frame(F); y += (G.me.J.pelvis.getWorldPosition(new THREE.Vector3()).y - S.p.y) / n; } return y; };
+  key('KeyW'); hip(60); const run = hip(60); S.jcOn = true; S.jc = 0; hip(50); const mv = hip(60), sp = Math.hypot(S.v.x, S.v.z); key('KeyW', false); hip(50); const st = hip(20); S.jcOn = false; S.jc = 0;
+  ok(`${G.CHARS[c].name} 모으며 이동 골반 ${mv.toFixed(2)} (달리기 ${run.toFixed(2)}, 멈춰 앉기 ${st.toFixed(2)}, 초속 ${sp.toFixed(1)}m)`, mv > run - 0.09 && st < run - 0.08 && sp > 4);
+}
 { const R = G.me, t = []; key('KeyW'); for (let i = 0; i < 400; i++) { G.frame(F); const a = performance.now(); G.pose(R, 0); t.push(performance.now() - a); } t.sort((a, b) => a - b); console.log('영웅 자세 계산 중앙값', t[200].toFixed(3), 'ms'); }
 if (process.env.IMG) save(sh, 'test/out/A/gait.png');
 process.exit();

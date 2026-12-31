@@ -32,13 +32,14 @@ for (let c = 0; c < 5; c++) {
   let slip = 0, n = 0, sw = 0, last = '', o = null, cy = [1e9, -1e9];
   for (let i = 0; i < 90; i++) {
     G.frame(F); nan += !fin();
-    const L = J('toL'), R = J('toR'), low = L.y < R.y ? 'L' : 'R', q = low === 'L' ? L : R;
-    if (i > 30) { if (last === low) { slip += Math.hypot(q.x - o.x, q.z - o.z); n++; } else sw++; }
+    // 달리면 두 발이 다 뜨는 때가 있으니 디딘 발만 잰다
+    const low = ['L', 'R'].find((X) => G.me.ft?.[X]?.s === 'plant' && G.me.ft[X].pit < 0.9) || '', q = low && J('to' + low);
+    if (i > 30 && low) { if (last === low) { slip += Math.hypot(q.x - o.x, q.z - o.z); n++; } else sw++; }
     last = low; o = q;
     if (i === 50) { sig('walk'); shot(c, 1, 1.57); } if (i === 57) shot(c, 2, 0.9);
   }
   const ratio = slip / n / F / Math.hypot(S.v.x, S.v.z);
-  ok(`${G.CHARS[c].name} 차지 걸음: 1초에 발 ${sw}번 교대, 디딘 발 미끄러짐 ${(ratio * 100).toFixed(0)}%, 속도 ${Math.hypot(S.v.x, S.v.z).toFixed(1)}`, sw >= 3 && ratio < 0.35);
+  ok(`${G.CHARS[c].name} 차지 걸음: 1초에 발 ${sw}번 교대, 디딘 발 미끄러짐 ${(ratio * 100).toFixed(0)}%, 속도 ${Math.hypot(S.v.x, S.v.z).toFixed(1)}`, sw >= 3 && n > 10 && ratio < 0.12);
   off(); S.jcOn = false; S.jc = 0;
   if (G.CHARS[c].fly) continue; // 나는 영웅의 줄 없는 움직임은 flyer.mjs 에서 본다
   // 벽: 줄을 잡고, 그다음 맨몸, 그다음 차기

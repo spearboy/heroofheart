@@ -1179,9 +1179,10 @@ function hands(R) {
     w = 1;
     k = 7;
   } else if (S.jc > 0.1 && S.ground) {
-    const j = sin(t * 38) * 0.008 * S.jc;
-    r = [0.24 + j, -0.27, 0.34];
-    l = [-0.24, -0.27 + j, 0.34];
+    const j = sin(t * 38) * 0.008 * S.jc,
+      b = sin(S.phase) * 0.05 * clamp(R.runW, 0, 1); // 움직이는 동안은 걸음에 맞춰 흔들린다
+    r = [0.24 + j, -0.27 + b, 0.34 + b];
+    l = [-0.24, -0.27 + j - b, 0.34 - b];
     w = 1;
   } else if (S.ground && R.runW > 0.25 && !S.slide) {
     // 달리기: 어깨 반동에 맞춰 번갈아 올라온다
