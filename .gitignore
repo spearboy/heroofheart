@@ -19,3 +19,4 @@ tools/char/.cache/
 # 유체 계산 중간 파일(1.6GB)
 tools/fx/cache/
 tools/props/.cache/
+tools/mat/.cache/

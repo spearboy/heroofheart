@@ -1,7 +1,7 @@
 import { lettering } from './letters.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { facades, paving, road } from './textures.js';
+import { baked, facades, paving, road } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { $, G, PI, Q, R, S, clamp, lerp, rnd } from './core.js';
 import { Q as GQ, hemi, onGfx, renderer, scene, sky, sun } from './view.js';
@@ -355,13 +355,10 @@ export const styleOf = (x, z) => (h01(Math.round(x), Math.round(z), 41) > 0.86 &
 export const snowU = U.uSnow;
 const wallMaps = (m, f) => {
   for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) m[k]?.dispose();
-  Object.assign(m, { map: f.map, normalMap: f.normalMap, roughnessMap: f.rm, metalnessMap: f.rm, emissiveMap: f.em });
+  Object.assign(m, { map: f.map, normalMap: f.normalMap, roughnessMap: f.rm, metalnessMap: f.em && f.rm, emissiveMap: f.em ?? null });
 };
-export const cityMats = facades().map((f) => {
-  const m = new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 0.95, vertexColors: true, roughness: 1, metalness: 1 });
-  wallMaps(m, f);
-  return surf(m, 'wall');
-});
+// 외벽: 벽돌, 석재, 콘크리트, 유리. 그림은 아래 dress 가 입힌다. half 는 창 가운데에서 유리 끝까지(칸의 비율)
+export const cityMats = [0.27, 0.235, 0.41, 0.48].map((half) => surf(new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 0.95, vertexColors: true, roughness: 1, metalness: 1, map: canvasTex(1, 1, () => {}), emissiveMap: canvasTex(1, 1, () => {}), userData: { half } }), 'wall'));
 const preM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 export const CH = 5,
   chunks = new Map(); // 구역 = 5x5 블록. 가까운 구역만 메시로 만든다
@@ -596,9 +593,8 @@ export function buildCity() {
 }
 export const M4 = new THREE.Matrix4();
 const walk = new THREE.Group();
-const flat = (m, make, n) => {
+const flat = (m, t, n) => {
   // 길과 보도의 그림을 (다시) 입힌다
-  const t = make();
   for (const k of ['map', 'normalMap', 'roughnessMap']) m[k]?.dispose();
   for (const q of [t.map, t.normalMap, t.rm]) q.repeat.set(n, n);
   return Object.assign(m, { map: t.map, normalMap: t.normalMap, roughnessMap: t.rm, roughness: 1 });
@@ -631,13 +627,13 @@ export const ground = new THREE.Mesh(
     g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
     return g;
   })(),
-  flat(new THREE.MeshStandardMaterial(), () => road(PITCH), 1),
+  new THREE.MeshStandardMaterial(),
 );
 // 가까운 보도는 연석이 있는 실제 두께로 (멀리서는 도로 그림의 보도 색이 대신한다)
 {
   const top = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(33.5, 33.5).rotateX(-PI / 2).translate(0, 0.125, 0),
-    flat(new THREE.MeshStandardMaterial(), paving, 8.4),
+    new THREE.MeshStandardMaterial(),
     81,
   );
   const L = [];
@@ -652,15 +648,43 @@ export const ground = new THREE.Mesh(
 }
 export const streetMats = [ground.material, ...walk.children.map((m) => m.material)];
 streetMats.forEach((m) => surf(m, 'street'));
-// 등급이 바뀌면 그림을 새 해상도로 다시 그린다
-let texAt = GQ.tex;
-onGfx(() => {
+// 벽과 길에 그림을 입힌다. 구운 그림이 모두 읽혔을 때만 쓰고, 하나라도 없으면 코드로 그린다. 등급이 바뀌면 새 크기로 다시 입힌다
+let texAt;
+async function dress() {
   if (texAt === GQ.tex) return;
-  texAt = GQ.tex;
-  facades().forEach((f, i) => wallMaps(cityMats[i], f));
-  flat(ground.material, () => road(PITCH), 1);
-  flat(walk.children[0].material, paving, 8.4);
-});
+  if (texAt === GQ.tex) return;
+  const at = (texAt = GQ.tex),
+    G = [ground.material, walk.children[0].material];
+  let L;
+  if (renderer.isWebGLRenderer)
+    try {
+      L = await Promise.all([...['brick', 'stone', 'conc', 'glass', 'road', 'pave'].map((n) => baked(n)), baked('cobble', 'cn'), baked('lay', 'cn')]);
+    } catch (e) {
+      console.warn('구운 재질을 읽지 못해 예전 그림으로 그립니다', e.message);
+    }
+  if (at !== texAt) return L?.flat().forEach((t) => t.dispose()); // 읽는 사이에 등급이 또 바뀌었다
+  const T = L?.map(([map, normalMap, rm]) => ({ map, normalMap, rm }));
+  (T?.slice(0, 4) ?? facades()).forEach((f, i) => wallMaps(cityMats[i], f));
+  flat(G[0], T?.[4] ?? road(PITCH), T ? 16 : 1);
+  flat(G[1], T?.[5] ?? paving(), 8.4);
+  if (T) {
+    for (const f of T.slice(0, 4)) for (const t of [f.map, f.normalMap, f.rm]) t.repeat.set(4, 4); // 타일 하나가 창 2×2 칸
+    [T[6].map, T[6].normalMap, T[7].map, T[7].normalMap].forEach((t, i) => {
+      const u = U[['uCob', 'uCobN', 'uLay', 'uLayN'][i]];
+      u.value?.dispose();
+      u.value = t;
+    });
+  }
+  cityMats.forEach((m, i) => (m.metalness = T ? (i === 3 ? 0.6 : 0) : 1)); // 구운 그림은 금속 자리에 때를 담는다
+  for (const m of [...cityMats, ...G]) {
+    for (const k of ['BAKED', 'LAY']) delete m.defines[k];
+    if (T) m.defines.BAKED = 1;
+    if (T && m === G[0]) m.defines.LAY = 1;
+    m.needsUpdate = true;
+  }
+}
+export const dressed = dress(); // 시작할 때 main.js 가 기다린다
+onGfx(dress);
 // 강과 바다
 export const sea = new THREE.Mesh(
   new THREE.PlaneGeometry(2400, 2400).rotateX(-PI / 2),

@@ -1,6 +1,6 @@
 // 시작 순서: 도시 → 지도 → 캐릭터 → 반복
 import './input.js';
-import { buildCity } from './city.js';
+import { buildCity, dressed } from './city.js';
 import { planCity } from './cityDetail.js';
 import { initLook } from './view.js';
 import { drawBase } from './map.js';
@@ -24,7 +24,7 @@ G.ready = (async () => {
   await load('하늘과 빛을 준비하는 중', 0.5);
   initLook();
   await load('영웅을 부르는 중', 0.65);
-  await Promise.all([initPhysics(), loadModel(firstHero()), loadPeople()]);
+  await Promise.all([initPhysics(), loadModel(firstHero()), loadPeople(), dressed]);
   await load('시민과 차를 내보내는 중', 0.85);
   initWorld();
   reset();

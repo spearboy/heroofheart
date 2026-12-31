@@ -15,6 +15,8 @@
 | city, cityDetail, pool | 도심·주거·구시가·항만 구역별 건물 배치, 건물 세부, 주변 블록 스트리밍 |
 | physics, impact, traffic | Rapier 강체 세계, 충격 전파·균열·파편, 신호 |
 | props, cars | 거리 물건, 자동차 |
+| ride, vehicle | 오토바이와 차 지붕 타기(자세, 통신 포함), 차와 오토바이 모델 불러오기 |
+| toys | 거리 놀거리: 차양, 물기둥, 종과 비둘기, 자판기, 전선 |
 | peopleParts, people, peopleSkin | 시민 100종 설정, 행동과 래그돌, 뼈가 있는 시민 모델 한꺼번에 그리기 |
 | rig, rigDetail, motion, heroFx, fx | 주인공 모델, 세부 장식, 동작, 이펙트 |
 | models | Blender 로 만든 캐릭터와 거리 물건(GLB) 불러오기, 보조 뼈와 표정, 거리별 모델 |
@@ -52,7 +54,18 @@
 - `… build.py pack`: 모두 모아 `assets/props.glb` 로 냅니다. 녹과 때만 고쳤으면 이것만 부릅니다.
 - 크기와 무게, 부딪히는 상자는 `src/props.js` 의 `TYPES` 가 정하고 모델은 겉모습만 바꿉니다. `props.glb` 가 없으면 예전 도형으로 그립니다.
 
+차 여섯 종과 오토바이는 `tools/vehicle` 의 블렌더 스크립트로 만들어 `assets/vehicle.glb` 하나에 담습니다. 그림 없이 꼭짓점마다 재질 번호와 그늘만 넣고, 24m 안에서는 자세한 모델과 구르는 바퀴, 그 밖에서는 한 덩어리로 그립니다.
+
+- `cars.py` 는 차, `bike.py` 는 오토바이의 모양, `shape.py` 는 도형 도구와 재질 표(`PAL`)입니다. 치수를 바꾸면 `src/cars.js` 의 `KINDS` 와 `src/ride.js` 앞쪽 상수도 같이 고칩니다.
+- `tools/.venv/Scripts/python.exe -I tools/vehicle/build.py pack`: 1분쯤 걸려 새로 냅니다. `view 그림.jpg sedan bike` 는 미리 보기, `check` 는 뒤집힌 면 찾기입니다.
+- `node test/ride.mjs [bike|off|net|roof|toys]`: 타고 내리기, 통신, 지붕, 놀거리를 봅니다.
+
 ## 소리
+
+건물 외벽과 바닥 재질은 `tools/mat` 의 블렌더 스크립트로 입체를 만들어 구운 그림입니다(`assets/mat`).
+
+- `tools/.venv/Scripts/python.exe -X utf8 -I tools/mat/bake.py brick`: 재질 하나를 굽습니다. 이름은 brick, stone, conc, glass, pave, cobble, road, lay 입니다.
+- `tools/.venv/Scripts/python.exe -X utf8 -I tools/mat/bake.py pack`: 구운 것을 `assets/mat` 으로 냅니다.
 
 효과음은 모두 CC0(저작권 표시 없이 자유롭게 쓸 수 있는) 녹음이고 합성음은 쓰지 않습니다. 출처와 쓴 파일 목록은 `tools/sound/README.md` 에 있습니다.
 
@@ -132,6 +145,8 @@
 | Z | 누르는 동안 급정지. 방향 키나 점프와 함께 놓으면 보는 쪽으로 튀어 나감 |
 | Q F C X | 스윙 모드 공중 곡예 |
 | G | 고유 스킬 |
+| 오토바이 | 곁에서 F 로 타고 내리기. W 가속, S 브레이크와 후진, A D 꺾기, Shift 전력(기력), 스페이스 앞바퀴 들기(떼면 뛰기). 마우스 버튼을 누르면 속도를 이어 뛰어내리며 줄을 검 |
+| 거리 놀거리 | 달리는 차 지붕에 내려서면 실려 감. 차양과 물기둥은 띄워 주고, 전선은 미끄러져 가고, 자판기는 치면 음료, 종탑은 들이받으면 종이 울림 |
 | F | 기지 이용: 임무, 기술 강화, 레이드 (A D 로 탭, W S 로 쪽, 숫자로 고르기) |
 | J | 함께 하기 방에서 레이드 참가, 모집한 사람은 바로 시작 |
 | Tab | 상태창(숫자 키로 스탯 분배) |

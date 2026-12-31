@@ -8,7 +8,7 @@ const grid = new THREE.Data3DTexture(new Uint8Array(64 ** 3), 64, 64, 64);
 for (let i = 0, q = 7; i < 64 ** 3; i++) grid.image.data[i] = (q = (q * 16807) % 2147483647) >> 8;
 Object.assign(grid, { format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping, unpackAlignment: 1, needsUpdate: true });
 
-export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uShop: { value: 0.3 }, uDay: { value: 1 } };
+export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uShop: { value: 0.3 }, uDay: { value: 1 }, uCob: { value: null }, uCobN: { value: null }, uLay: { value: null }, uLayN: { value: null } };
 export const NOISE = `
 uniform highp sampler3D uN;
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -39,10 +39,31 @@ const ROOM = `
 #ifdef ROOMS
 {float gl=(1.-smoothstep(.07,.2,rough0))*(1.-smoothstep(70.,130.,vDist));
 if(bare<.5&&gl>.01&&abs(vWN.y)<.5){vec3 nn=normalize(vWN),t=normalize(cross(vec3(0.,1.,0.),nn)),V=normalize(vW-cameraPosition);
-vec2 q=vMapUv*8.;vec4 c=room(fract(q),vec3(dot(V,t),V.y,max(.02,-dot(V,nn))),hc(floor(q)+floor(vW.xz/44.)),0.);
+
+#ifdef BAKED
+vec2 q=cu;float rr=fract(r1*91.7);gl*=1.-cov;
+#else
+vec2 q=vMapUv*8.;float rr=hc(floor(q)+floor(vW.xz/44.));
+#endif
+vec4 c=room(fract(q),vec3(dot(V,t),V.y,max(.02,-dot(V,nn))),rr,0.);
 float lit=smoothstep(.02,.2,dot(totalEmissiveRadiance,vec3(.33)));
 diffuseColor.rgb=mix(diffuseColor.rgb,c.rgb*.16,gl*.85);
 totalEmissiveRadiance=mix(totalEmissiveRadiance,totalEmissiveRadiance*c.rgb*c.a*2.2+c.rgb*.012,gl*(.25+.75*lit));}}
+#endif`;
+// 구운 외벽(tools/mat): 창마다 불빛과 블라인드와 커튼을 난수로 정한다. 벽마다 달라 같은 무늬가 되풀이되지 않는다. 뒤에 얼룩 변수 a, st 를 받아 때가 끼는 자리(dirt)를 고르지 않게 드러낸다
+const WALL = `
+#ifdef BAKED
+float bAO=mix(texelRoughness.r,1.,bare),dirt=texelRoughness.b*(1.-bare),pane=(1.-smoothstep(.07,.2,rough0))*(1.-bare),cov=0.,r1=0.;vec2 cu=vMapUv*2.;
+if(bare<.5){vec2 ci=floor(cu),cf=cu-ci,wn=floor(vWN.xz*3.+.5);r1=hc(ci+mod(floor(dot(vW.xz,vWN.xz)+.37),97.)*vec2(3.,1.)+wn.x*11.+wn.y*vec2(5.,17.));
+float r2=fract(r1*57.31),r3=fract(r1*913.7),r4=fract(r1*331.9),r5=fract(r1*1741.3),far=smoothstep(.02,.06,fwidth(cu.y)),slat=1.;
+vec3 bc=mix(vec3(.62,.56,.48),vec3(.30,.285,.33),step(.6,r5));
+if(r4<.3){cov=step(.76-.46*r5,cf.y);slat=mix(.55+.45*smoothstep(.1,.4,abs(fract(cf.y*44.)-.5)),.85,far);}
+else if(r4<.5){float cx=abs(cf.x-.5);cov=step(uHalf*(.45+.4*r5),cx);slat=mix(.75+.25*sin(cx*150.+2.*sin(cx*37.)),.75,far);bc=r5<.3?vec3(.25,.13,.11):r5<.6?vec3(.19,.21,.25):bc;}
+cov*=pane;diffuseColor.rgb=mix(diffuseColor.rgb,bc*slat*vec3(.34),cov);
+vec3 lc=r2<.2?vec3(1.,.407,.084):r2<.4?vec3(.807,.296,.068):r2<.6?vec3(1.,.565,.188):r2<.8?vec3(.694,.423,.202):vec3(.275,.485,.584);
+totalEmissiveRadiance*=lc*step(r1,.23)*pow(.22+.78*r3*r3,2.2)*pane*mix(1.,.5*slat,cov);
+metalnessFactor=mix(metalnessFactor,.22,pane);diffuseColor.rgb*=mix(1.45,1.45*bAO,.35);
+float nr=1.-smoothstep(3.,16.,vDist);if(nr>0.)diffuseColor.rgb*=1.+(n3(vW*83.)*.6+n3(vW*31.)*.4-.5)*.45*nr*(1.-pane);}
 #endif`;
 // 1층 진열창: 상가 유리색(#27324a)인 면을 찾아 안쪽 매장을 보여 준다
 const SHOP = `
@@ -68,7 +89,11 @@ N=normalize(N+(viewMatrix*vec4(a-.5,0.,b-.5,0.)).xyz*.55*fine);
 vec2 c=floor(w.xz*5.),e=fract(w.xz*5.)-.5;float h=hc(c);if(h>.985)g=mix(g,h>.993?vec3(.75,.72,.68):vec3(.8,.55,.06),(1.-smoothstep(.1,.22,length(e)))*fine);}
 vec2 t=r<9.4?vec2(r/.82,atan(q.y,q.x)*(floor(r/.82)*.82+.4)/1.1):q/vec2(.9);
 if(r>=9.4)t.y+=.5*mod(floor(t.x),2.);vec2 f=abs(fract(t)-.5);float gap=smoothstep(.44,.485,max(f.x,f.y))*fine,h2=hc(floor(t));
-vec3 s=vec3(.235,.215,.19)*(.82+.3*h2+.25*(mid-.5))*(1.-.5*gap);s=mix(s,vec3(.33,.31,.285),kerb);
+vec3 s=vec3(.235,.215,.19)*(.82+.3*h2+.25*(mid-.5))*(1.-.5*gap);
+#ifdef BAKED
+vec2 cq=w.xz*.25,cx=dFdx(cq),cy=dFdy(cq);s=textureGrad(uCob,cq,cx,cy).rgb*(.95+.8*mid);vec3 cn=textureGrad(uCobN,cq,cx,cy).xyz*2.-1.;N=normalize(mix(N,normalize((viewMatrix*vec4(cn.x,cn.z,cn.y,0.)).xyz),path*(1.-kerb)));
+#endif
+s=mix(s,vec3(.33,.31,.285),kerb);
 if(fine>0.)s*=1.+(n3(w*39.)-.5)*.25*fine;
 col=mix(g,s,path);rough=mix(.96,.8,path);}`;
 // 차 유리 너머: 물체 좌표에서 시선을 따라가 좌석, 계기판, 반대쪽 창을 찾는다. b 창턱 높이, up 천장까지
@@ -99,7 +124,7 @@ export function surf(m, kind) {
   const old = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     old?.call(m, s, r);
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U, { uHalf: { value: m.userData.half } });
     s.vertexShader =
       (kind === 'car' ? 'varying vec3 vCam;' : /sign|neon/.test(kind) ? 'flat varying vec2 vSeat;' : '') +
       'varying vec3 vW,vWN,vO;varying float vDist;uniform float uT;\n' +
@@ -142,15 +167,45 @@ else if(up<.5){float hiC=max(vColor.r,max(vColor.g,vColor.b)),loC=min(vColor.r,m
 if(slope>.5){float ry=vW.y*3.4,sx=al*2.6+floor(ry)*.5;diffuseColor.rgb*=mix(1.,(.72+.5*hc(vec2(floor(sx),floor(ry))))*mix(.55,1.,smoothstep(.0,.22,fract(ry)))*mix(.7,1.,smoothstep(0.,.1,fract(sx))),1.-smoothstep(25.,90.,vDist));}
 else if(hiC>.05){if((hiC-loC)/hiC<.34){float ry=vW.y*1.6,sx=al*.8+floor(ry)*.5;diffuseColor.rgb*=mix(1.,(.84+.3*hc(vec2(floor(sx),floor(ry))))*mix(.55,1.,smoothstep(0.,.07,fract(ry))*smoothstep(0.,.045,fract(sx))),1.-smoothstep(40.,130.,vDist));}
 else diffuseColor.rgb*=mix(1.,.62+.5*smoothstep(.1,.45,abs(fract(al*2.9)-.5)),fine);}}}
+${WALL}
 if(DETAIL>0){float a=fb(vW*vec3(.09,.07,.09)),st=fb(vec3(vW.x*1.3,vW.y*.09,vW.z*1.3));
 float ws=smoothstep(.12,.4,rough0);
 diffuseColor.rgb*=.78+.42*a;diffuseColor.rgb*=1.-.26*smoothstep(.5,.78,st)*step(abs(vWN.y),.5)*ws;
 diffuseColor.rgb*=mix(.62,1.,smoothstep(0.,3.2,vW.y+a*1.4));
-diffuseColor.rgb*=.93+.14*n3(vW*7.)*ws;}`,
-      street: `if(DETAIL>0){float a=fb(vec3(vW.xz*.11,1.)),b=fb(vec3(vW.xz*.9,5.));
+diffuseColor.rgb*=.93+.14*n3(vW*7.)*ws;
+#ifdef BAKED
+dirt=smoothstep(.2,.95,dirt*(.2+1.5*a)+.4*(st-.5)*step(.02,dirt));
+#endif
+}
+#ifdef BAKED
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.2+vec3(.004,.0035,.003),dirt*.85);roughnessFactor=mix(roughnessFactor,.93,dirt*.6*(1.-pane));
+#endif`,
+      street: `
+#ifdef BAKED
+float bAO=texelRoughness.r;diffuseColor.rgb*=mix(1.,bAO,.5);
+#ifndef LAY
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.019,.011)*diffuse,texelRoughness.b*smoothstep(.35,.7,fb(vec3(vW.xz*.5,21.)))*.85);
+#endif
+#endif
+#ifdef LAY
+{vec2 b=fract(vMapUv/16.)*44.,x=dFdx(vMapUv)*2.75,y=dFdy(vMapUv)*2.75;b-=44.*step(22.,b);float side=step(5.,abs(b.x))*step(5.,abs(b.y));
+if(abs(b.y)>5.5){b=vec2(b.y,-b.x);x=vec2(x.y,-x.x);y=vec2(y.y,-y.x);}
+bool turn=abs(fract(vMapUv.y/16.)*44.-44.*step(22.,fract(vMapUv.y/16.)*44.))>5.5;
+const vec2 k=1./vec2(44.,11.);vec4 c=textureGrad(uLay,b*k+.5,x*k,y*k);vec3 n=textureGrad(uLayN,b*k+.5,x*k,y*k).xyz;n.xy=n.xy*2.-1.;if(turn)n.xy=vec2(-n.y,n.x);
+diffuseColor.rgb*=1.-.75*texelRoughness.b*smoothstep(.5,.68,fb(vec3(vW.xz*.13,31.)));
+float pt=smoothstep(.1,.25,c.r),al=mix(c.a,smoothstep(.15,.6,c.a-.7*(1.-bAO)),pt);
+diffuseColor.rgb=mix(diffuseColor.rgb,c.rgb*diffuse,al);roughnessFactor=mix(roughnessFactor,n.z*roughness,al);
+vec3 up=(viewMatrix*vec4(n.x,1.,-n.y,0.)).xyz;normal=normalize(mix(normal,normalize(up),max(al*.6,min(1.,length(n.xy)*2.))));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.136,.124,.113)*diffuse,side);roughnessFactor=mix(roughnessFactor,.84*roughness,side);}
+#endif
+if(DETAIL>0){float a=fb(vec3(vW.xz*.11,1.)),b=fb(vec3(vW.xz*.9,5.));
 diffuseColor.rgb*=.74+.34*a+.2*b;
 float pud=uWet>.01?uWet*smoothstep(.62-uWet*.12,.72-uWet*.1,fb(vec3(vW.xz*.17,9.))+.08*b)*step(.5,vWN.y):0.;
-float nr=1.-smoothstep(5.,26.,vDist);if(nr>0.){float gr=n3(vec3(vW.xz*52.,3.))*.6+n3(vec3(vW.xz*23.,8.))*.4;diffuseColor.rgb*=1.+(gr-.5)*.5*nr;roughnessFactor*=1.-(gr-.5)*.25*nr;}
+float nr=1.-smoothstep(5.,26.,vDist);
+#ifdef BAKED
+nr*=.35;
+#endif
+if(nr>0.){float gr=n3(vec3(vW.xz*52.,3.))*.6+n3(vec3(vW.xz*23.,8.))*.4;diffuseColor.rgb*=1.+(gr-.5)*.5*nr;roughnessFactor*=1.-(gr-.5)*.25*nr;}
 roughnessFactor=mix(roughnessFactor*(.88+.2*b),.035,pud);diffuseColor.rgb*=1.-pud*.55;
 if(pud>.02){vec3 fl=normalize((viewMatrix*vec4(vWN,0.)).xyz);vec2 rq=vW.xz*2.6,ri=floor(rq);float rt=fract(uT*1.3+hc(ri));vec2 rd=fract(rq)-.5;float rl=length(rd);
 float wv=sin((rl-rt*.5)*46.)*smoothstep(.1,0.,abs(rl-rt*.5))*(1.-rt)*step(.75,uWet);
@@ -168,7 +223,7 @@ if(mk>=3.){vec3 cb=cabin(vO,normalize(vO-vCam),fract(ma)+.5,mk==3.?.46:mk==4.?.6
       leaf: `if(vMapUv.y>.975&&vMapUv.x<.025)diffuseColor.rgb*=vColor.r>vColor.b*1.6?.4+.75*n3(vO*vec3(24.,2.5,24.)):.85+.3*fb(vO*7.);else diffuseColor.rgb*=1.15+.5*h3(floor(vO*3.));totalEmissiveRadiance+=diffuseColor.rgb*uDay*.2;`,
     }[/shop|car|sign|neon/.test(kind) ? 'paint' : kind];
     s.fragmentShader =
-      'varying vec3 vW,vWN,vO;varying float vDist;uniform float uSnow,uWet,uT,uShop,uDay;\n' +
+      'varying vec3 vW,vWN,vO;varying float vDist;uniform float uSnow,uWet,uT,uShop,uDay,uHalf;uniform sampler2D uCob,uCobN,uLay,uLayN;\n' +
       NOISE +
       ROOM_FN +
       (kind === 'wall' ? '\n#define GARDEN' + GARDEN_FN : kind === 'car' ? CAB_FN : /sign|neon/.test(kind) ? 'flat varying vec2 vSeat;' : '') +
@@ -182,6 +237,7 @@ ${kind === 'wall' ? ROOM : kind === 'shop' ? SHOP : kind === 'sign' ? SIGN : kin
 if(uSnow>.01){float sn=uSnow*smoothstep(.45,.85,vWN.y+(n3(vW*1.7)-.5)*.35);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.88,.95),sn*.92);roughnessFactor=mix(roughnessFactor,.85,sn);}
 {vec3 dx=dFdx(normal),dy=dFdy(normal);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(.3,.6*(dot(dx,dx)+dot(dy,dy)))));}`,
       );
+    if (/wall|street/.test(kind)) s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#ifdef BAKED\nreflectedLight.indirectDiffuse*=.15+.85*bAO;reflectedLight.indirectSpecular*=bAO;\n#endif');
     if (kind === 'sea') s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=.12;'); // 보조광이 물 위에 둥근 얼룩으로 뜨지 않게
   };
   m.customProgramCacheKey = () => kind + (old ? old.toString().length : '');

@@ -1,4 +1,4 @@
-// 코드로 그리는 재질. 색, 요철(노멀), 거칠기를 한 번에 만든다. 외부 이미지 파일이 필요 없다
+// 벽과 길의 재질. 블렌더로 구운 그림(assets/mat, tools/mat 에서 만든다)을 쓰고, 읽지 못하면 코드로 그린 그림을 쓴다
 import * as THREE from 'three';
 import { sin } from './core.js';
 import { Q } from './view.js';
@@ -102,6 +102,23 @@ function crack(gs, x, y, a, len, w, fork = 2) {
     a += (rnd() - 0.5) * 0.75;
   }
 }
+/* 구운 재질: c 색, n 요철, m 그늘(R)과 거칠기(G)와 때(B). 그림의 첫 줄이 아래쪽이라 뒤집지 않는다. 낮은 등급은 절반 크기로 줄여 올린다 */
+export const baked = (name, keys = 'cnm') =>
+  Promise.all(
+    [...keys].map(async (k) => {
+      const n = `mat/${name}_${k}`,
+        e = globalThis.__ASSETS?.[n],
+        b = e ? Uint8Array.from(atob(e), (q) => q.charCodeAt(0)) : await fetch(`assets/${n}.webp?v=${__VER}`).then((q) => (q.ok ? q.arrayBuffer() : Promise.reject(new Error(n + ' ' + q.status)))),
+        o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+      let im = await createImageBitmap(new Blob([b], { type: 'image/webp' }), o);
+      if (Q.tex < 2) {
+        const big = im;
+        im = await createImageBitmap(big, { ...o, resizeWidth: big.width >> 1, resizeHeight: big.height >> 1, resizeQuality: 'high' });
+        big.close();
+      }
+      return Object.assign(wrapTex(im, k === 'c'), { flipY: false });
+    }),
+  );
 /* 외벽 4종: 벽돌, 석재, 콘크리트, 유리. 창 한 칸 = 4m = 128px */
 const LIT = ['#ffab52', '#e8944a', '#ffc678', '#d9ae7c', '#8fb9c9'];
 function facade(kind) {
