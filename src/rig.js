@@ -755,6 +755,26 @@ totalEmissiveRadiance += (vec3(0.34, 0.42, 0.54) + dmgC * 0.16) * mix(vec3(1.0),
 };
 const CLOTH = cloth(),
   METAL = metal();
+// 애셔의 목도리 자락: 굵은 올, 끝으로 갈수록 숯이 되고 해진 끝에 옅은 불씨만 남는다
+let burntTex;
+function burnt() {
+  if (burntTex) return burntTex;
+  const W = 128, H = 512, C = new Uint8Array(W * H * 4), E = new Uint8Array(W * H * 4), st = THREE.MathUtils.smoothstep;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const k = (y * W + x) * 4, t = y / (H - 1), i = x >> 2, j = y >> 2, up = (i + j) & 1, // 올 하나가 네 칸
+        n = 0.5 + 0.27 * sin(x * 0.075 + 2 * sin(y * 0.031)) + 0.23 * sin(y * 0.11 + x * 0.05 + 2 * sin(x * 0.045)),
+        yarn = (0.5 + 0.5 * sin((((up ? x : y) & 3) + 0.5) * (PI / 4))) * (0.86 + 0.14 * h01(up ? i : 900, up ? 900 : j, 7)),
+        burn = st(t + (n - 0.5) * 0.13, 0.74, 0.92), seam = st(1 - Math.abs(sin(y * 0.1 + 1.9 * sin(x * 0.085 + 1) + 1.1 * sin(x * 0.21 + y * 0.05))), 0.72, 1) * st(sin(x * 0.19 + y * 0.07) + 0.8 * sin(x * 0.07 - y * 0.12), -0.1, 0.9);
+      C[k] = C[k + 1] = C[k + 2] = 255 * lerp(0.66 + 0.34 * yarn, 0.12, burn);
+      C[k + 3] = t > 0.995 - 0.07 * h01(i, 0, 9) ** 2 ? 0 : 255;
+      const e = 0.7 * burn * seam * st(t, 0.84, 0.94);
+      E[k] = 255 * e;
+      E[k + 1] = 96 * e;
+      E[k + 2] = 16 * e;
+    }
+  return (burntTex = [C, E].map((d) => Object.assign(new THREE.DataTexture(d, W, H), { colorSpace: THREE.SRGBColorSpace, channel: 1, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4, needsUpdate: true })));
+}
 // 합친 모양에 상자 투영으로 무늬 좌표를 만든다
 // 손발 끝 잔상 리본: 최근 8개 위치를 부드럽게 이어 두 줄까지 그린다
 export const TN = 8,
@@ -1455,6 +1475,11 @@ export function makeRig(ci, state) {
     scG.setIndex(ix);
   }
   const scarf = new THREE.Mesh(scG, mat(ch.ribbon === 'head' ? 0x15151b : body.drive ? 0x7a2a1c : 0x8a2a10, { side: THREE.DoubleSide, roughness: 0.92, normalMap: CLOTH }));
+  if (ch.ribbon === 'neck') {
+    const [map, emissiveMap] = burnt();
+    scG.setAttribute('uv1', new THREE.Float32BufferAttribute(Array.from({ length: SR * SW }, (_, i) => [(i % SW) / (SW - 1), ((i / SW) | 0) / (SR - 1)]).flat(), 2));
+    scarf.material.setValues({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.9, alphaTest: 0.5 });
+  }
   scarf.frustumCulled = false;
   scarf.castShadow = true;
   scarf.visible = !!ch.ribbon;

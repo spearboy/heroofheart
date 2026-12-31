@@ -955,7 +955,7 @@ function ribbon(R, dt) {
     g.scale.set(lerp(0.16, 1, R.wing), lerp(0.75, 1, R.wing), 1);
   }
   if (!ch.ribbon) return;
-  ch.ribbon === 'head' ? head.localToWorld(_a.set(0, 0.21, -0.13)) : neck.localToWorld(R.drive ? _a.set(0.055, -0.03, -0.12) : _a.set(0.02, 0.01, -0.075));
+  ch.ribbon === 'head' ? head.localToWorld(_a.set(0, 0.21, -0.13)) : neck.localToWorld(R.drive ? _a.set(0.092, -0.03, -0.115) : _a.set(0.02, 0.01, -0.075));
   const w = R.clock;
   if (sc[0].p.distanceTo(_a) > 4)
     sc.forEach((q) => {
@@ -963,7 +963,7 @@ function ribbon(R, dt) {
       q.o.copy(_a);
     });
   const h = Math.min(dt, 0.033);
-  root.getWorldDirection(_c); // 등 뒤쪽 판정용 정면
+  (ch.ribbon === 'neck' ? R.J.chest : root).getWorldDirection(_c); // 등 뒤쪽 판정용 정면
   sc.forEach((q, i) => {
     if (!i) {
       q.p.copy(_a);
@@ -1007,7 +1007,7 @@ function ribbon(R, dt) {
     _d.normalize();
     _f.copy(_x).addScaledVector(_d, -_x.dot(_d)).normalize();
     _g.crossVectors(_f, _d);
-    const wd = (0.034 + 0.062 * Math.sqrt(t)) * (ch.ribbon === 'head' ? 0.4 : 1),
+    const wd = (0.034 + 0.062 * Math.sqrt(t)) * (ch.ribbon === 'head' ? 0.4 : 0.82),
       deep = 0.016 * (1 - 0.45 * t); // 매듭 쪽은 좁고 깊게, 끝은 넓게 펴진다
     for (let j = 0; j < SW; j++) {
       const u = (j / (SW - 1)) * 2 - 1,

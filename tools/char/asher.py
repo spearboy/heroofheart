@@ -1,9 +1,27 @@
-"""애셔(ASHER): 불씨 사슬을 쓰는 방랑 기사. 그을린 강철, 기름 먹인 두꺼운 천, 가죽, 녹슨 붉은 목도리"""
+"""애셔(ASHER): 마피아 조직 '헬'의 넘버 2 였다. 등을 베여 불 속에 던져졌지만 불은 애셔를 태우지 못했다.
+그을린 강철 겹판, 재가 앉은 두꺼운 천, 닳은 가죽, 끝이 타들어 간 붉은 목도리. 등에는 비껴 벤 자국, 왼가슴에는 뜯어낸 문장 자리"""
 import numpy as np
 import hero0
 from kit import *
 import mh
-spec = hero0.spec; W = 1.0
+W = 1.0
+def spec():
+    """얼굴과 체형은 hero0 그대로. 허리를 조이고 눈매만 가늘게"""
+    s = hero0.spec(); s.update({'torso/measure-waist-circ-decr': .38}); s.update(hero0.lr('eyes/*-eye-height2-decr', .42)); return s
+CUT = np.array([[.094, .394], [-.150, .146]])      # 등의 베인 자국: 뒤에서 본 (x, y) 두 끝. 왼 어깨에서 오른 허리로
+def slash(P):
+    """베인 선까지의 거리(m)와 선을 따라 잰 0~1"""
+    t = CUT[1] - CUT[0]; L = np.linalg.norm(t); t = t / L; q = P[..., :2] - CUT[0]; return q[..., 0] * t[1] - q[..., 1] * t[0], (q @ t) / L
+def pull(P):
+    """두건의 당김 주름: 여민 자리에서 본 각도와 거리"""
+    y, z = P[..., 1] - .455, P[..., 2] - .125; return np.arctan2(y, -z), np.hypot(y, z)
+def lined(name, fn, us, vs, *a, step=2, inner=None, **k):
+    """sheet 와 같지만 안감은 성긴 눈금으로 짠다. 주름이 깊은 천은 안감이 뚫고 나오지 않게 inner 로 주름 없는 곡면을 준다"""
+    ix = lambda x: x[np.unique(np.r_[np.arange(0, len(x), step), len(x) - 1])]; us, vs = np.asarray(us, float), np.asarray(vs, float); q = sheet(name, fn, us, vs, *a, **k); q[1] = sheet(name, inner or fn, ix(us), ix(vs), *a, **k)[1]; return q
+def solo(q):
+    """그림을 함께 쓰지 않는 반대쪽 사본"""
+    x = flip_x(q); x.mirror = None; return x
+S_ = {}      # build 가 finish 에 넘기는 자리 값
 TAILS = []   # 옷자락 뼈: (이름, 부모, 시작점, 끝점)
 
 flat = lambda w, h: [(-w / 2, 0), (w / 2, 0), (w * .44, h), (-w * .44, h)]      # 얇은 끈 단면. 밑면은 안 보인다
@@ -11,26 +29,38 @@ def build(b):
     M, B = b.M, b.B; P = []; add = lambda *q: [P.extend(x if isinstance(x, list) else [x]) for x in q] and None
     def pair(q):
         for x in (q if isinstance(q, list) else [q]): P.extend([x, flip_x(x)])
-    T, T2 = M['torso'], M['torso2']; val = lambda f, u: f(u) if callable(f) else np.full_like(u, f, float)
+    S_.clear(); T, T2 = M['torso'], M['torso2']; val = lambda f, u: f(u) if callable(f) else np.full_like(u, f, float)
     # ───── 몸통: 두꺼운 천 조끼(외투 윗부분). 앞은 열려 있다
     def vest(u, v):
         a = lerp(.30, 2 * pi - .30, u); side = np.exp(-((np.minimum(abs(a - pi / 2), abs(a - 3 * pi / 2))) / .42) ** 2); top = .375 - .15 * side; bot = .035
-        y = lerp(bot, top, v); fold = .0016 * sin(a * 9 + y * 22) * (1 - ss(.05, .2, y)) + .002 * sin(y * 60 + 4 * sin(a * 2)) * side; return T(a, y, .0125 + fold + .003 * (1 - v))
-    add(sheet('vest', vest, np.linspace(0, 1, 49), np.linspace(0, 1, 13), 'coat', 'body', 'outfit', .004, back=False))
-    # ───── 가슴 갑옷: 좌우 가슴판, 배 비늘판 셋, 등판과 척추
-    ribs = lambda u, v, x, y: .0022 * ss(.0, .004, y - .012) * (1 - ss(.0, .004, y - .019))
-    def pec(u, v, x, y): return .010 * sin(pi * clamp(v * 1.05)) * ss(0, .3, u) * (1 - .4 * u) - .0022 * np.exp(-((v - .30 - .22 * u) / .035) ** 2) - .0015 * np.exp(-((x - .012) / .003) ** 2)
-    pair(panel('breast', lambda a, y, o: T2(a, y, o), .035, 1.12, lambda u: .205 + .035 * u ** 1.5, lambda u: .392 - .02 * u - .10 * u ** 3, .020, .008, .006, 16, 12, 'steel', {'chest': 1}, relief=pec))
-    for i in range(3):
-        add(panel(f'lame{i}', lambda a, y, o, i=i: T2(a, y, o), -.80 + i * .06, .80 - i * .06, lambda u, i=i: .148 - i * .052 - .016 * (1 - abs(2 * u - 1) ** 1.6), lambda u, i=i: .222 - i * .052 - .010 * (1 - abs(2 * u - 1) ** 1.6), .0205 - i * .0022, .005, .004, 22, 4, 'steel', {'spine': .55 + .2 * i if i < 2 else 1, 'chest': .45 - .2 * i if i < 2 else 0}, relief=lambda u, v, x, y: .004 * np.exp(-((u - .5) / .05) ** 2)))
-    pair(panel('backplate', lambda a, y, o: T2(a, y, o), pi - .07, pi - 1.05, lambda u: .15 + .10 * u, lambda u: .385 - .03 * u - .08 * u ** 3, .0165, .007, .005, 12, 12, 'steel', {'chest': 1}, relief=lambda u, v, x, y: .006 * sin(pi * v) * sin(pi * clamp(u * 1.1)) - .0022 * np.exp(-((v - .35 - .3 * u) / .03) ** 2)))
-    for i in range(7):
-        y = .085 + i * .045; k_ = 1 + .16 * sin(pi * i / 6); add(panel(f'vert{i}', lambda a, y, o: T2(a, y, o), pi - .150 * k_, pi + .150 * k_, lambda u, y=y: y - .002 - .020 * (1 - abs(2 * u - 1)) ** 1.3, lambda u, y=y: y + .040 - .016 * abs(2 * u - 1) ** 1.2, .0195 + .0006 * i, .0055, .0035, 8, 3, 'steel2', {'chest': 1} if y > .2 else {'spine': 1}, warp=lambda a, y, u, v: (pi + (a - pi) * (1.06 - .42 * v), y), relief=lambda u, v, x, z: .0125 * np.exp(-((u - .5) / .10) ** 2) * (1 - .75 * v) + .0030 * (1 - v)))
+        y = lerp(bot, top, v); fold = .0016 * sin(a * 9 + y * 22) * (1 - ss(.05, .2, y)) + .002 * sin(y * 60 + 4 * sin(a * 2)) * side; return T(a, y, .0088 + fold + .003 * (1 - v))
+    add(sheet('vest', vest, np.linspace(0, 1, 49), np.linspace(0, 1, 13), 'vest', 'body', 'outfit', .004, back=False))
+    # ───── 가슴 갑옷: 얇은 판을 겹친다. 가슴판, 그 위를 덮는 날개판, 배 겹판 넷
+    def pec(u, v, x, y): return .0062 * sin(pi * clamp(v * 1.05)) * ss(0, .3, u) * (1 - .4 * u) - .0012 * np.exp(-((x - .012) / .003) ** 2)
+    pair(panel('breast', T2, .040, 1.10, lambda u: .200 + .040 * u ** 1.5, lambda u: .392 - .02 * u - .10 * u ** 3, .0150, .0050, .004, 15, 10, 'steel', {'chest': 1}, relief=pec))
+    wing = panel('wing', T2, .052, .86, lambda u: .296 + .046 * u ** 1.4 - .010 * sin(pi * u), lambda u: .399 - .015 * u - .036 * u ** 3, .0215, .0036, .003, 13, 7, 'steel', {'chest': 1}, relief=lambda u, v, x, y: pec(u * .75, .5 + v * .5, x, y) + .0030 * np.exp(-((v - .06) / .07) ** 2), dens=2.6); add(wing, solo(wing)); S_['emb'] = (.43, .339)
+    for i in range(4):
+        w = .70 - .055 * i; top = .216 - i * .0415; k_ = {0: .2, 1: .6, 2: .85, 3: 1.}[i]
+        add(panel(f'lame{i}', T2, -w, w, lambda u, t=top: t - .057 - .015 * (1 - abs(2 * u - 1)) ** 1.2, lambda u, t=top: t - .010 * (1 - abs(2 * u - 1)) ** 1.2, .0165 - i * .0015, .0036, .003, 18, 3, 'steel', {'spine': k_, 'chest': 1 - k_}, relief=lambda u, v, x, y: .0036 * np.exp(-((u - .5) / .045) ** 2) + .0024 * (1 - v)))
+    # 등판: 베인 선에서 위아래로 갈라졌다. 틈 밑에는 아직 식지 않은 숯불
+    def yc(a):
+        y = .25 + 0 * a
+        for _ in range(6): y = CUT[0, 1] + (T2(a, clamp(y, .05, .42), .02)[..., 0] - CUT[0, 0]) * (CUT[1, 1] - CUT[0, 1]) / (CUT[1, 0] - CUT[0, 0])
+        return y
+    pT = lambda a: .388 - .03 * abs(a - pi) / 1.05 - .08 * (abs(a - pi) / 1.05) ** 3; pB = lambda a: .128 + .092 * (abs(a - pi) / 1.05) ** 1.1; wd = lambda a: .0078 * np.sqrt(clamp(1 - ((a - pi) / 1.0) ** 2)) + .0012
+    jag = lambda a: .0016 * sin(a * 41 + 1) + .0011 * sin(a * 87); A = np.linspace(pi - 1.05, pi + 1.05, 400); hi = A[pT(A) - yc(A) > .020]; lo = A[yc(A) - pB(A) > .020]
+    bulge = lambda a, y: .0050 * sin(pi * clamp((y - .13) / .26)) * sin(pi * clamp(abs(a - pi) / 1.05 * 1.1))
+    curl = lambda t: .0058 * (1 - ss(0, .020, t)) * (.55 + .45 * sin(t * 0 + 1))                                           # 칼이 지나며 말려 올라온 입술
+    aa, ab = hi.min(), hi.max(); add(panel('bkU', T2, aa, ab, lambda u: yc(lerp(aa, ab, u)) + wd(lerp(aa, ab, u)) + jag(lerp(aa, ab, u)), lambda u: pT(lerp(aa, ab, u)), .0165, .0050, .0035, 20, 9, 'steel', {'chest': 1}, relief=lambda u, v, x, y: bulge(lerp(aa, ab, u), lerp(yc(lerp(aa, ab, u)), pT(lerp(aa, ab, u)), v)) + curl(y) * (.5 + .5 * sin(u * 17)) * ss(1, .85, u)))
+    ba, bb = lo.min(), lo.max(); add(panel('bkL', T2, ba, bb, lambda u: pB(lerp(ba, bb, u)), lambda u: yc(lerp(ba, bb, u)) - wd(lerp(ba, bb, u)) + jag(lerp(ba, bb, u)), .0165, .0050, .0035, 20, 9, 'steel', {'chest': 1}, relief=lambda u, v, x, y: bulge(lerp(ba, bb, u), lerp(pB(lerp(ba, bb, u)), yc(lerp(ba, bb, u)), v)) + .7 * curl(y.max() - y) * (.5 + .5 * sin(u * 23 + 2))))
+    add(panel('rift', T2, max(aa, ba) + .03, min(ab, bb) - .03, lambda u: yc(lerp(max(aa, ba) + .03, min(ab, bb) - .03, u)) - .019, lambda u: yc(lerp(max(aa, ba) + .03, min(ab, bb) - .03, u)) + .019, .0128, .0022, .002, 14, 3, 'ember', {'chest': 1}))
+    for i in (0, 1, 2, 4, 5, 6):                                                                                          # 셋째 마디는 칼에 떨어져 나갔다
+        y = .085 + i * .045; k_ = 1 + .16 * sin(pi * i / 6); add(panel(f'vert{i}', T2, pi - .128 * k_, pi + .128 * k_, lambda u, y=y: y - .002 - .020 * (1 - abs(2 * u - 1)) ** 1.3, lambda u, y=y: y + .040 - .016 * abs(2 * u - 1) ** 1.2, .0205 + .0006 * i, .0045, .003, 8, 3, 'steel2', {'chest': 1} if y > .2 else {'spine': 1}, warp=lambda a, y, u, v: (pi + (a - pi) * (1.06 - .42 * v), y), relief=lambda u, v, x, z: .0100 * np.exp(-((u - .5) / .10) ** 2) * (1 - .75 * v) + .0030 * (1 - v)))
     # ───── 허리띠 둘
     def belt(name, y0, tilt, off, w, h, bone='pelvis', n=42, a0=0):
         a = np.linspace(0, 2 * pi, n, endpoint=False); y = y0 + tilt * sin(a + a0); p = T2(a, y, off); up = T2(a, y, off + .02) - p; add(sweep(name, p, flat(h, w), 'strap', {bone: 1}, 'outfit', up=up, closed=True))
-    belt('belt', .052, 0, .0145, .006, .046); belt('belt2', -.012, .022, .0185, .005, .030, a0=.4)
-    add(panel('buckle', T2, -.21, .21, .024, .084, .024, .006, .004, 8, 5, 'bronze', {'pelvis': 1}, relief=lambda u, v, x, y: -.005 * ss(.0, .003, np.minimum(np.minimum(x, x.max() - x), np.minimum(y, y.max() - y)) - .009) + .006 * np.exp(-(((x - x.max() / 2) / .010) ** 4 + ((y - y.max() / 2) / .010) ** 4))))
+    belt('belt', .050, 0, .0125, .0055, .038); belt('belt2', -.008, .022, .0165, .0045, .026, a0=.4)
+    add(panel('buckle', T2, -.19, .19, .026, .078, .021, .006, .004, 8, 5, 'bronze', {'pelvis': 1}, relief=lambda u, v, x, y: -.005 * ss(.0, .003, np.minimum(np.minimum(x, x.max() - x), np.minimum(y, y.max() - y)) - .009) + .006 * np.exp(-(((x - x.max() / 2) / .010) ** 4 + ((y - y.max() / 2) / .010) ** 4))))
     # 주머니
     def pouch(name, a, y, w, h, dp, flap=.45):
         def f(u, v): return None
@@ -38,7 +68,7 @@ def build(b):
         fat = lambda u, v, x, z: dp * (sin(pi * clamp(u * .92 + .04)) ** .45) * (sin(pi * clamp(v * .9 + .05)) ** .5) * (.8 + .35 * (1 - v))
         add(panel(name, q, a - da, a + da, y - h, y, .019, .004, .004, 9, 9, 'leather', {'pelvis': .75, 'hipU' + ('L' if sin(a) > 0 else 'R'): .25}, 'outfit', relief=fat, rnd=1))
         add(panel(name + '_f', q, a - da * 1.06, a + da * 1.06, lambda u: y - h * flap - .010 * sin(pi * u), y + .006, .0235, .003, .003, 9, 5, 'leather', {'pelvis': .75, 'hipU' + ('L' if sin(a) > 0 else 'R'): .25}, 'outfit', relief=lambda u, v, x, z: dp * 1.06 * (sin(pi * clamp(u * .92 + .04)) ** .45) * (1 - .92 * ss(.55, 1, v))))
-    pouch('pouch1', 1.02, .03, .062, .075, .026); pouch('pouch2', 1.56, .028, .055, .066, .024); pouch('pouch3', 2 * pi - .92, .03, .050, .062, .020)
+    pouch('pouch1', 1.10, .03, .054, .070, .019); pouch('pouch2', 1.62, .028, .050, .062, .018); pouch('pouch3', 2 * pi - 1.00, .03, .046, .060, .016)
     # ───── 외투 자락: 옆 둘, 뒤 둘. 골반 둘레에서 퍼지며 주름진다
     def skirt(name, a0, a1, y1, flare, seed, k):
         ac = (a0 + a1) / 2; L = -.0 - y1
@@ -48,16 +78,16 @@ def build(b):
             r = r0 + .021 + hip + fl + fd * .55; aa = a + (u - .5) * .10 * d + .03 * sin(d * 7 + seed); rag = np.random.default_rng(int(seed * 10)).uniform(0, 1, 29) * np.tile([1, .25, .8, .1], 8)[:29]; hem = (-.02 * sin(u * 9 + seed) + .105 * np.interp(u, np.linspace(0, 1, 29), rag) - .03) * v ** 7
             p = np.stack([sin(aa) * r, y + hem, cos(aa) * r * (1 - .1 * d)], -1); return p
         t = f(np.array([.5, .5]), np.array([0, 1.])); TAILS.append((name, 'pelvis', t[0], t[1]))
-        add(sheet('skirt_' + name, f, np.linspace(0, 1, 29), np.r_[0, .03, np.linspace(.08, .94, 12), .975, 1], 'coat', 'tail:' + name, 'outfit', .0045, back=True, hem=(1, 1, 0, 0), two=False))
-    skirt('t0', pi - .02, pi - 1.02, -.62, .30, .3, 2.2); skirt('t1', pi + 1.02, pi + .02, -.60, .30, 1.7, 2.2); skirt('t2', 2.02, .98, -.50, .24, 2.9, 1.8); skirt('t3', 2 * pi - .98, 2 * pi - 2.02, -.52, .24, 4.1, 1.8)
-    pair(panel('tasset', T2, .10, .78, lambda u: -.165 + .055 * abs(2 * u - 1) ** 1.6 + .02 * u, .020, .024, .005, .004, 9, 12, 'leather', {'pelvis': .55, 'hipUL': .45}, 'outfit', relief=lambda u, v, x, y: .018 * (1 - v) + .003 * np.exp(-((u - .5) / .08) ** 2)))
-    pair(panel('tassetp', T2, .17, .71, lambda u: -.138 + .045 * abs(2 * u - 1) ** 1.6 + .02 * u, -.035, .0295, .005, .004, 9, 8, 'steel', {'pelvis': .55, 'hipUL': .45}, 'armor', relief=lambda u, v, x, y: .018 * (1 - v * .72) + .004 * np.exp(-((u - .5) / .08) ** 2)))
+        add(lined('skirt_' + name, f, np.linspace(0, 1, 29), np.r_[0, .03, np.linspace(.08, .94, 12), .975, 1], 'coat', 'tail:' + name, 'outfit', .0045, back=True, hem=(1, 1, 0, 0), two=False))
+    skirt('t0', pi - .02, pi - 1.02, -.62, .25, .3, 2.2); skirt('t1', pi + 1.02, pi + .02, -.60, .25, 1.7, 2.2); skirt('t2', 2.02, .98, -.50, .19, 2.9, 1.8); skirt('t3', 2 * pi - .98, 2 * pi - 2.02, -.52, .19, 4.1, 1.8)
+    pair(panel('tasset', T2, .13, .80, lambda u: -.198 + .110 * abs(2 * u - 1) ** 1.25 + .018 * u, .018, .0215, .0040, .003, 9, 9, 'leather', {'pelvis': .55, 'hipUL': .45}, 'outfit', relief=lambda u, v, x, y: .019 * (1 - v)))
+    for i in range(3): pair(panel(f'tl{i}', T2, .165 + .042 * i, .765 - .058 * i, lambda u, i=i: -.050 - .043 * i - .034 * (1 - abs(2 * u - 1)) ** 1.15 + .012 * u, lambda u, i=i: .014 - .043 * i - .014 * (1 - abs(2 * u - 1)) ** 1.15 + .012 * u, .0268 - .0022 * i, .0034, .0028, 8, 2, 'steel', {'pelvis': .55, 'hipUL': .45}, 'armor', relief=lambda u, v, x, y, i=i: .0062 * (i + 1 - v) + .0034 * np.exp(-((u - .5) / .06) ** 2)))
     # 가슴 화로: 두 가슴판 사이로 새는 불씨
-    add(panel('core', T2, -.075, .075, .195, .400, .0165, .003, .003, 4, 10, 'ember', {'chest': 1}, 'armor'))
+    add(panel('core', T2, -.085, .085, .190, .400, .0118, .003, .003, 4, 10, 'ember', {'chest': 1}, 'armor'))
     # 어깨에서 허리로 비껴 멘 가죽띠와 사슬
-    a = np.linspace(0, 2 * pi, 48, endpoint=False); y = .205 - .150 * sin(a + .25); lift = np.where(y > .19, .034, .030); p = T2(a, clamp(y, .045, .352), lift); up = T2(a, clamp(y, .045, .352), lift + .02) - p; add(sweep('bandolier', p, flat(.034, .0045), 'strap', 'spine3', 'outfit', up=up, closed=True))
+    a = np.linspace(0, 2 * pi, 48, endpoint=False); y = .205 - .150 * sin(a + .25); lift = np.where(y > .19, .0305, .0260); p = T2(a, clamp(y, .045, .352), lift); up = T2(a, clamp(y, .045, .352), lift + .02) - p; add(sweep('bandolier', p, flat(.034, .0045), 'strap', 'spine3', 'outfit', up=up, closed=True))
     for nm, j in (('bkA', 27), ('bkB', 5)): add(strapbuckle(nm, p[j] + unit(up[j]) * .0045, p[j + 1] - p[j - 1], up[j], .034, 'spine3', 'outfit'))
-    add(chain('bchain', lambda t: T2(lerp(-1.02, .98, t), lerp(.318, .062, t) - .016 * sin(pi * t), .048 - .006 * t), lambda t: T2(lerp(-1.02, .98, t), lerp(.318, .062, t), .09) - T2(lerp(-1.02, .98, t), lerp(.318, .062, t), .04), .0215, 'spine3', 'outfit', 1.32))
+    add(chain('bchain', lambda t: T2(lerp(-1.02, .98, t), lerp(.318, .062, t) - .016 * sin(pi * t), .044 - .006 * t), lambda t: T2(lerp(-1.02, .98, t), lerp(.318, .062, t), .09) - T2(lerp(-1.02, .98, t), lerp(.318, .062, t), .04), .0215, 'spine3', 'outfit', 1.32))
     # 허리 등불
     o = T2(np.array(-1.52), np.array(-.075), np.array(.055)); I = np.eye(3); LW = {'lamp': 1}
     add(revolve('lampb', [(.0005, -.044), (.017, -.044), (.0205, -.041), (.0205, -.036), (.0175, -.033)], o, I, 'bronze', LW, 'outfit', 12), revolve('lampg', [(.0165, -.034), (.0180, -.020), (.0180, .000), (.0155, .014)], o, I, 'ember', LW, 'outfit', 12), revolve('lampt', [(.0165, .012), (.0215, .013), (.0205, .018), (.012, .028), (.006, .031), (.006, .036), (.0004, .037)], o, I, 'bronze', LW, 'outfit', 12))
@@ -67,79 +97,88 @@ def build(b):
     D = M['mantle']
     def mantle(u, v):
         a = lerp(.16, 2 * pi - .16, u); sd = abs(sin(a)); t0 = .30 + .04 * cos(a); t1 = lerp(.98, 1.20, sd ** 1.5) - .20 * np.exp(-((a - pi) / .9) ** 2) * 0 + .05 * cos(a) ; t = lerp(t0, t1, v)
-        f = (.0045 * sin(a * 11 + 3 * sin(a * 3)) + .003 * sin(a * 23 + v * 5)) * ss(.15, .9, v) + .006 * v * sin(a * 5 + 1); drape = .020 + .010 * sin(pi * v) + .008 * v
+        f = (.0045 * sin(a * 11 + 3 * sin(a * 3)) + .003 * sin(a * 23 + v * 5)) * ss(.15, .9, v) + .006 * v * sin(a * 5 + 1); drape = .017 + .008 * sin(pi * v) + .006 * v; t = t + (.050 * np.interp(u, np.linspace(0, 1, 41), np.random.default_rng(5).uniform(-.6, 1, 41)) * v ** 6)
         p = D(a, t, drape + f); return p
-    add(sheet('mantle', mantle, np.linspace(0, 1, 51), np.r_[0, .06, np.linspace(.15, .96, 9), 1], 'coat', 'body7', 'outfit', .005, back=True, hem=(1, 1, 0, 1)))
-    prof = np.array([[.722, .176], [.772, .136], [.803, .064], [.818, -.022], [.806, -.112], [.738, -.146], [.645, -.128], [.565, -.104], [.490, -.100], [.420, -.110]])   # 정수리선 (y, z)
-    base = np.array([[.050, .420, .070], [.078, .424, .060], [.098, .430, .034], [.106, .434, -.004], [.100, .432, -.044], [.082, .428, -.074], [.060, .424, -.092], [.036, .422, -.103], [.016, .420, -.108], [.003, .420, -.110]])
-    wid = np.array([.079, .097, .109, .110, .103, .088, .074, .064, .040, .008])
+    add(lined('mantle', mantle, np.linspace(0, 1, 51), np.r_[0, .06, np.linspace(.15, .96, 9), 1], 'coat', 'body7', 'outfit', .005, back=True, hem=(1, 1, 0, 1)))
+    prof = np.array([[.714, .184], [.764, .146], [.792, .074], [.796, -.010], [.768, -.094], [.706, -.138], [.644, -.154], [.572, -.142], [.492, -.110], [.420, -.112]])   # 정수리선 (y, z)
+    base = np.array([[.050, .420, .070], [.078, .424, .060], [.098, .430, .034], [.106, .434, -.004], [.096, .428, -.038], [.074, .424, -.064], [.054, .422, -.084], [.036, .422, -.103], [.016, .420, -.108], [.003, .420, -.110]])
+    wid = np.array([.080, .099, .111, .114, .109, .097, .085, .073, .047, .009])
     hf = b.T[(b.V[b.T][:, :, 1] > .52).all(1)]; skull = bvh(b.V, hf); c0 = np.array([0, .62, .02])
     def clear(p):
         """머리 표면에서 떨어진 거리(가운데에서 바깥으로 잰다). 머리가 없는 방향은 9"""
         q = p.reshape(-1, 3); r = np.linalg.norm(q - c0, axis=1); n = (q - c0) / r[:, None]; h = [skull.ray_cast((c0 + d * .5).tolist(), (-d).tolist(), .5)[3] for d in n]; return np.array([9. if x is None else k - (.5 - x) for k, x in zip(r, h)]).reshape(p.shape[:-1])
-    def hood(u, v, o=0):
+    def hood(u, v, o=1.):
         t = v; top = spline(prof, t); bs = spline(base, t); w = spline(wid[:, None], t)[..., 0]; s = np.sign(u - .5) + (u == .5); q = 1 - abs(2 * u - 1)          # q 0=밑단 1=정수리
         T0 = np.stack([0 * w, top[..., 0], top[..., 1]], -1); k = lambda x, y: np.stack([w * x, lerp(bs[..., 1], top[..., 0], y), lerp(bs[..., 2], top[..., 1], y)], -1)
         dz = lambda y: np.stack([0 * w, 0 * w, -.034 * y * (1 - ss(0, .30, t))], -1)
-        ctl = np.stack([bs, k(1.03, .28) + dz(1.), k(1.02, .58) + dz(.8), k(.70, .87), T0 + [0, -.004, 0] * 1, ], 0); n = 4; x = q * n; i = np.minimum(np.floor(x).astype(int), n - 1); f = (x - i)[..., None]
+        ctl = np.stack([bs, k(1.05, .28) + dz(1.), k(1.05, .60) + dz(.8), k(.80, .895), T0 + [0, -.004, 0] * 1, ], 0); n = 4; x = q * n; i = np.minimum(np.floor(x).astype(int), n - 1); f = (x - i)[..., None]
         g = lambda j: np.take_along_axis(ctl, clamp(j, 0, n).astype(int)[None, ..., None].repeat(3, -1), 0)[0]
         a_, b_, c_, d_ = g(i - 1), g(i), g(i + 1), g(i + 2); d_ = np.where((i == n - 1)[..., None], np.stack([-g(i)[..., 0], g(i)[..., 1], g(i)[..., 2]], -1) * .75 + c_ * .25, d_)
         p = .5 * (2 * b_ + (c_ - a_) * f + (2 * a_ - 5 * b_ + 4 * c_ - d_) * f ** 2 + (3 * b_ - a_ - 3 * c_ + d_) * f ** 3); p[..., 0] = np.maximum(p[..., 0], 0) * s
         n_ = unit(p - c0); lo = 1 - q
-        fold = .0085 * sin(t * 19 + lo * 4 * (1 + t)) * ss(.40, .95, lo) * ss(.04, .2, t) * (1 - ss(.9, 1, t)) + .0060 * sin(t * 13 - q * 8 + 1) * ss(.12, .35, t) * (1 - ss(.80, 1, q)) + .003 * sin(t * 37 + q * 4) * ss(.6, 1, lo) + .009 * sin(top[..., 0] * 62 + 2.2 * q) * ss(.52, .72, t) * (1 - ss(.93, 1, t)) * ss(.25, .8, q)
-        fold += .0045 * np.exp(-((t - .012) / .014) ** 2)                                                                                                    # 말아 접은 앞단
-        p = p + n_ * fold[..., None]; gap = .016 - clear(p); return p + n_ * (np.where(gap > -.02, .004 * np.log1p(np.exp(np.minimum(gap / .004, 30))), 0) * ss(.10, .3, t))[..., None]     # 뒤통수가 두건을 뚫지 않게 부드럽게 밀어낸다
-    add(sheet('hood', hood, np.linspace(0, 1, 41), np.r_[0, .016, .036, np.linspace(.09, .97, 15), .995], 'coat', 'hood', 'hood', .006, back=True, hem=(0, 0, 1, 0)))
+        rg = lambda x: (.5 + .5 * sin(x)) ** 1.7 - .38; nz = noise(np.stack([t * 4.2, q * 3.1, s * lo * 1.9 + 3], -1)); fi, rr = pull(p); side = ss(.16, .46, lo) * ss(.08, .24, t); y_ = p[..., 1]        # 좁은 등성이와 넓은 골
+        fold = .0290 * (.35 + 1.2 * noise(np.stack([fi * 2.6, s * 1.7 + 5, 0 * fi], -1))) * rg(fi * 13.5 + s * .9 + 1.6 * nz) * side * ss(-.125, -.050, p[..., 2]) * ss(1.50, 1.12, fi) * ss(.07, .17, rr) * ss(.80, .72, y_)                                                                              # 여민 턱 밑에서 뒤통수로 뻗는 당김 주름
+        fold += .0225 * rg(y_ * 62 - 260. * p[..., 0] ** 2 + 5 * p[..., 0] + 2.3) * ss(.745, .670, y_) * ss(.44, .60, t) * ss(.115, .070, abs(p[..., 0]))                                                       # 뒤통수에서 처져 목덜미에 겹겹이 쌓인 천
+        fold += -.0060 * np.exp(-((q - .80) / .10) ** 2) * ss(.14, .34, t) * (1 - ss(.60, .8, t)) * (.4 + 1.2 * nz) + .0040 * np.exp(-((q - 1) / .05) ** 2) * ss(.05, .2, t) * ss(.60, .45, t)      # 정수리 솔기 양옆이 꺼진다
+        fold += .0060 * np.exp(-((t - .014) / .016) ** 2) + .0022 * sin(q * 17 + 2 * s * lo) * ss(.10, .02, t); fold = fold * o * lerp(1, ss(-.03, .16, q), ss(.05, .2, t)) - (.0030 + .0110 * ss(.05, .2, t)) * (1 - o)                                 # 말아 접은 앞단
+        p = p + n_ * fold[..., None]; gap = .0125 - clear(p); return p + n_ * (np.where(gap > -.02, .004 * np.log1p(np.exp(np.minimum(gap / .004, 30))), 0) * ss(.10, .3, t))[..., None]     # 뒤통수가 두건을 뚫지 않게 부드럽게 밀어낸다
+    add(lined('hood', hood, np.linspace(0, 1, 49), np.r_[0, .014, .032, np.linspace(.072, .97, 24), .995], 'coat', 'hood', 'hood', .006, back=True, hem=(0, 0, 1, 0), inner=lambda u, v: hood(u, v, 0.)))
     hp = next(x for x in P if x.name == 'hood_in'); m_ = clear(hp.V)[hp.V[:, 2] < .02].min(); assert m_ > .003, f'머리가 두건을 뚫는다 {m_:.4f}'
     # ───── 목도리: 두 겹으로 감은 천
-    def scarf(ph, r0, y0, amp, seed):
-        def f(u, v):
-            a = u * 2 * pi; c = v * 2 * pi; rr = np.interp(cos(a), [-1, 0, 1], [.140, .124, .104]) + r0; w = .025 * (1 + .18 * sin(a * 3 + seed)); h = .034 * (1 + .22 * sin(a * 2 + seed * 2)); yy = y0 + .012 * sin(a + ph) - .022 * ss(-.2, 1, cos(a)) * amp
-            fd = 1 + .10 * sin(c * 5 + a * 3 + seed) + .07 * sin(c * 9 - a * 4) + .05 * sin(a * 13 + c * 2); x = rr + w * cos(c) * fd; return np.stack([sin(a) * x, yy + h * sin(c) * fd, cos(a) * x + .010], -1)
+    rg = lambda x, p=2.: (.5 + .5 * sin(x)) ** p - .36
+    def scarf(r0, y0, h, dip, seed, lo_):
+        def f(u, v, k=1.):
+            a = u * 2 * pi; nz = noise(np.stack([sin(a) * 1.6, cos(a) * 1.6, 0 * a + seed], -1)); p0 = lo_ + .75 * (nz - .5); ph = lerp(p0, 2.25, v)                               # 단면: 아랫단은 밖으로 들리고 윗단은 목 안으로 말려 든다
+            rr = np.interp(cos(a), [-1, 0, 1], [.138, .121, .106]) + r0; yy = y0 + .010 * sin(a + seed) - .024 * ss(-.2, 1, cos(a)) * dip; w = .026 * (1 + .16 * sin(a * 2 + seed))
+            fd = .0085 * rg(ph * 4.6 + 1.5 * sin(a + seed) + .9 * sin(a * 3 + seed * 2)) + .0045 * rg(ph * 9.5 - a * 2 + seed, 2.6) + .0040 * rg(a * 7 + ph * 2 + 3 * nz, 3) * ss(.3, 1, v) + .0050 * ss(.16, 0, v)
+            fd = fd * k - .0045 * (1 - k); x = rr + w * cos(ph) + fd * cos(ph * .8); y = yy + h * sin(ph) + fd * sin(ph) * .8; return np.stack([sin(a) * x, y, cos(a) * x + .010], -1)
         return f
-    for i, (ph, r0, y0, am, sd) in enumerate(((.4, .000, .486, .9, .5), (2.6, .014, .452, 1.3, 3.1))):
-        f = scarf(ph, r0, y0, am, sd); us = np.linspace(0, 1, 37); vs = np.linspace(0, 1, 13)
-        s = sheet(f'scarf{i}', f, us, vs, 'scarf', 'body7' if i else {'neck': .5, 'chest': .5}, 'hood', .003, back=False, hem=(0, 0, 0, 0)); s[0].W = {'neck': .45, 'chest': .55} if i == 0 else {'neck': .2, 'chest': .8}
-        if np.sum((s[0].V - s[0].V.mean(0))[:, [0, 2]] * s[0].N[:, [0, 2]]) < 0: s[0].N *= -1; s[0].F = s[0].F[:, ::-1]
-        add(s)
+    for i, (r0, y0, h, dp, sd, lo_, w_) in enumerate(((.016, .450, .040, 1.25, 3.1, -1.15, {'neck': .2, 'chest': .8}), (.002, .490, .034, .9, .5, -.95, {'neck': .45, 'chest': .55}))): f_ = scarf(r0, y0, h, dp, sd, lo_); add(lined(f'scarf{i}', f_, np.linspace(0, 1, 39), np.linspace(0, 1, 13), 'scarf', w_, 'hood', .0035, dens=1.5, hem=(0, 0, 1, 0), inner=lambda u, v, f_=f_: f_(u, v, 0.)))
+    rag = np.random.default_rng(9).uniform(0, 1, 15)
+    def fend(u, v):
+        a = lerp(-.60, -.20, u) + .05 * (1 - v) * sin(3 * v + 1); y = lerp(.262 + .040 * np.interp(u, np.linspace(0, 1, 15), rag) * 1.0, .447, v); fd = .0075 * rg(u * 13 + 2.5 * v) * ss(1.1, .5, v) + .004 * rg(u * 24 - 3 * v); return T2(a, y, .037 + .016 * ss(.55, 1, v) + fd + .004 * (1 - v))
+    add(lined('scarfend', fend, np.linspace(0, 1, 15), np.r_[0, .05, np.linspace(.14, 1, 8)], 'scarf', {'chest': 1}, 'hood', .0032, dens=1.5, hem=(1, 1, 1, 0)))
     # ───── 가면: 콧등부터 턱까지 덮는 강철
     H2 = M['head2']
-    face = lambda u, v, x, y: .0070 * np.exp(-((u - .5) / .032) ** 2) * ss(.10, .5, v) * (1 - .3 * v) + .0045 * np.exp(-((abs(u - .5) - .105 - .05 * v) / .028) ** 2) * sin(pi * v) + .0018 * ss(.30, .27, abs(u - .5)) * ss(.13, .17, abs(u - .5)) * ss(.1, .2, v) * (1 - ss(.62, .72, v))
-    add(panel('mask', M['mask'], -1.42, 1.42, lambda u: .503 + .078 * abs(2 * u - 1) ** 1.6, lambda u: .641 - .024 * np.sin(pi * clamp(abs(2 * u - 1) / .62)) ** 1.2, .0065, .0035, .003, 40, 18, 'steel', {'head': 1}, 'mask', relief=face, dens=1.9))
+    keel = lambda x, w: clamp(1 - abs(x) / w); mt_ = lambda u: .641 - .024 * np.sin(pi * clamp(abs(2 * u - 1) / .62)) ** 1.2; mb_ = lambda u: .503 + .078 * abs(2 * u - 1) ** 1.6
+    face = lambda u, v, x, y: .0052 * keel(u - .5, .085) * ss(.10, .5, v) + .0058 * keel(abs(u - .5) - .150 - .045 * v, .055) ** .8 * sin(pi * v) ** .7 - .0022 * ss(.27, .31, abs(u - .5)) * sin(pi * v)      # 콧날, 광대의 꺾인 모서리, 그 뒤로 꺼진 볼
+    add(panel('mask', M['mask'], -1.42, 1.42, mb_, mt_, .0065, .0032, .0026, 34, 13, 'steel', {'head': 1}, 'mask', relief=face, dens=2.))
+    uj = lambda u: .5 + (u - .5) * .66
+    add(panel('jaw', M['mask'], -.94, .94, lambda u: mb_(uj(u)) - .0035, lambda u: .556 + .030 * abs(2 * u - 1) ** 1.3 - .012 * (1 - abs(2 * u - 1)) ** 2, .0104, .0030, .0024, 20, 5, 'steel2', {'head': 1}, 'mask', relief=lambda u, v, x, y: face(uj(u), v * .42, x, y) + .0030 * keel(u - .5, .16) * (1 - .5 * v), dens=2.))
+    add(panel('bridge', M['mask'], -.30, .30, lambda u: .592 + .026 * abs(2 * u - 1), lambda u: mt_(.5 + (u - .5) * .21) + .0022, .0106, .0026, .0022, 8, 4, 'steel2', {'head': 1}, 'mask', relief=lambda u, v, x, y: face(.5 + (u - .5) * .21, .60 + .4 * v, x, y) + .0014 * keel(u - .5, .2), dens=2.))
     # ───── 어깨 갑옷: 왼쪽은 크고 겹겹, 오른쪽은 가죽
     S = M['shoulder']
     boss = lambda n, off, m, w: revolve(n, [(.0265, -.004), (.0265, .004), (.024, .0065), (.019, .0065), (.0175, .0045), (.0150, .0045), (.0130, .0065), (.007, .0095), (.0004, .0100)], S(np.array(0.), np.array(0.), off), S.B, m, w, 'armor', 18)
-    def lame(name, t0, t1, a0, a1, off, th, bone, mat='steel', crown=0, nu=18, nv=5, rel=None, bow=0.): return panel(name, lambda a, t, o: S(a, t, o), a0, a1, lambda u: t1 + bow * sin(pi * u), lambda u: t0 + bow * .6 * sin(pi * u), off, th, .005, nu, nv, mat, bone, relief=rel, crown=crown)
-    edge = lambda u, v, x, y: .0028 * np.exp(-(((y - .010) / .0035) ** 2)) + .010 * np.exp(-((u - .5) / .045) ** 2) * (1 - v)
+    def lame(name, t0, t1, a0, a1, off, th, bone, mat='steel', crown=0, nu=18, nv=5, rel=None, bow=0.): return panel(name, lambda a, t, o: S(a, t, o), a0, a1, lambda u: t1 + bow * (1 - abs(2 * u - 1)) ** 1.2, lambda u: t0 + bow * .45 * (1 - abs(2 * u - 1)) ** 1.2, off, th, .0032, nu, nv, mat, bone, relief=rel, crown=crown)
+    edge = lambda u, v, x, y: .0016 * np.exp(-(((y - .0065) / .003) ** 2)) + .0095 * clamp(1 - abs(u - .5) / .15) * (1 - .45 * v) + .0022 * (1 - v)
     sh = {'shUL': .62, 'clL': .38}
-    add(lame('paul0', .02, .62, -pi, pi, .040, .008, {'clL': .7, 'shUL': .3}, 'steel', nu=30, nv=8, rel=edge), lame('paul1', .50, .92, -2.45, 2.45, .033, .007, sh, 'steel', nu=26, nv=5, rel=edge, bow=.05), lame('paul2', .82, 1.20, -2.2, 2.2, .026, .006, {'shUL': .85, 'clL': .15}, 'steel', nu=24, nv=5, rel=edge, bow=.07), lame('paul3', 1.10, 1.46, -1.95, 1.95, .020, .006, {'shUL': 1}, 'steel', nu=22, nv=5, rel=edge, bow=.09))
-    r0 = lame('rp0', .02, .74, -pi, pi, .034, .006, {'clL': .65, 'shUL': .35}, 'leather', nu=26, nv=8, rel=lambda u, v, x, y: .002 * np.exp(-(((y - .010) / .003) ** 2))); r1 = lame('rp1', .64, 1.22, -2.1, 2.1, .026, .006, {'shUL': .85, 'clL': .15}, 'leather', nu=22, nv=6, bow=.08, rel=lambda u, v, x, y: .002 * np.exp(-(((y - .010) / .003) ** 2)))
-    for q in (r0, r1): x = flip_x(q); x.mirror = None; x.name = q.name; P.append(x)
-    add(*[padding(q) for q in P if q.name in ('paul0', 'paul1', 'paul2', 'paul3', 'rp0', 'rp1')])
-    add(boss('boss', .0465, 'bronze', {'clL': .7, 'shUL': .3})); x = flip_x(boss('bossR', .0375, 'bronze', {'clL': .65, 'shUL': .35})); x.mirror = None; P.append(x)
+    for nm, t0, t1, w, off, th, bow, bn, nu, nv in (('paul0', .02, .47, pi, .0235, .0042, .15, {'clL': .7, 'shUL': .3}, 28, 5), ('paul1', .40, .70, 2.10, .0212, .0038, .25, sh, 20, 3), ('paul2', .63, .92, 1.85, .0182, .0038, .27, sh, 18, 3), ('paul3', .85, 1.13, 1.62, .0150, .0036, .28, {'shUL': .85, 'clL': .15}, 16, 3), ('paul4', 1.05, 1.31, 1.38, .0120, .0036, .20, {'shUL': 1}, 14, 3)): add(lame(nm, t0, t1, -w, w, off, th, bn, 'steel', nu=nu, nv=nv, rel=edge, bow=bow))
+    lr_ = lambda u, v, x, y: .0016 * np.exp(-(((y - .009) / .003) ** 2)) + .0020 * (1 - v)
+    r0 = lame('rp0', .02, .56, -pi, pi, .0195, .0045, {'clL': .65, 'shUL': .35}, 'leather', nu=24, nv=6, rel=lr_); r1 = lame('rp1', .47, .88, -2.1, 2.1, .0160, .0045, sh, 'leather', nu=19, nv=4, bow=.10, rel=lr_); r2 = lame('rp2', .78, 1.18, -1.8, 1.8, .0125, .0042, {'shUL': .85, 'clL': .15}, 'leather', nu=17, nv=4, bow=.13, rel=lr_)
+    for q in (r0, r1, r2): x = flip_x(q); x.mirror = None; x.name = q.name; P.append(x)
+    add(*[padding(q) for q in P if q.name in ('paul0', 'paul1', 'paul2', 'paul3', 'paul4', 'rp0', 'rp1', 'rp2')])
+    add(boss('boss', .0285, 'bronze', {'clL': .7, 'shUL': .3})); x = flip_x(boss('bossR', .0245, 'bronze', {'clL': .65, 'shUL': .35})); x.mirror = None; P.append(x)
     add(lame('under', .25, 1.40, -pi, pi, .012, .004, {'shUL': .8, 'clL': .2}, 'leather', nu=24, nv=6))
-    # 왼 어깨의 목가리개와 뿔날
-    def guard(u, v):
-        a = lerp(-1.15, 1.15, u); r = .098 + .016 * v; h = .085 * v * (1 - .55 * abs(2 * u - 1) ** 2.2); p = np.stack([-.045 * cos(a) - .012 * v, .052 + h, sin(a) * r], -1); c = B['shL'].p + [-.005, -.012, 0]; return p + c
-    add(sheet('guard', guard, np.linspace(0, 1, 19), np.r_[0, .08, .3, .55, .8, .95, 1], 'steel', {'clL': 1}, 'armor', .005))
+    # 왼 어깨의 부러진 뿔날: 납작하고 뒤로 휜다. 끝은 그을려 떨어져 나갔다
     def horn(u, v):
-        a = u * 2 * pi; r = .031 * (1 - v) ** .85 + .0006; rr = r * (1 - .30 * abs(sin(a * 2)) ** .8) * (1 + .22 * np.exp(-(v / .06) ** 2)); c = B['shL'].p + np.stack([.030 + .070 * v + .020 * v ** 2, .040 + .150 * v - .012 * v ** 2, -.012 - .030 * v ** 2], -1); ax = unit(np.array([.42, .90, -.12])); s = unit(np.cross(ax, [0, 0, 1.])); t = np.cross(s, ax)
-        return c + (cos(a) * rr)[..., None] * s + (sin(a) * rr * 1.25)[..., None] * t
-    add(sheet('horn', horn, np.linspace(0, 1, 13), np.r_[0, .04, .09, np.linspace(.2, .9, 6), .97, 1], 'steel2', {'clL': .7, 'shUL': .3}, 'armor', .004, back=False, hem=(0, 0, 1, 0))); q = P[-1]; q.N = -q.N; q.F = q.F[:, ::-1]      # 뿔이 안팎이 뒤집혀 게임에서 속이 보이던 것을 바로잡는다
+        a = u * 2 * pi; r = .0250 * (1 - .66 * v) * (1 + .30 * np.exp(-(v / .07) ** 2)); rr = r * (1 - .28 * abs(sin(a * 2)) ** .8); c = B['shL'].p + np.stack([.034 + .034 * v + .020 * v ** 2, .026 + .080 * v - .012 * v ** 2, -.010 - .010 * v - .040 * v ** 2], -1); ax = unit(np.stack([.034 + .040 * v, .080 - .024 * v, -.010 - .080 * v], -1)); sd = unit(np.cross(ax, [0, 0, 1.])); t = np.cross(sd, ax)
+        return c + (cos(a) * rr * .62)[..., None] * sd + (sin(a) * rr * 1.20)[..., None] * t + (.010 * v ** 8 * sin(a * 2 + 1) + .006 * v ** 8 * sin(a * 3))[..., None] * ax
+    add(sheet('horn', horn, np.linspace(0, 1, 13), np.r_[0, .05, .10, np.linspace(.22, .9, 6), .97, 1], 'steel2', {'clL': .7, 'shUL': .3}, 'armor', .004, back=False, hem=(0, 0, 0, 0))); q = P[-1]; q.N = -q.N; q.F = q.F[:, ::-1]
+    tip = q.V[-13:-1]; o = tip.mean(0) - q.N[-13:-1].mean(0) * 0 - [0, .004, .004]; F_ = np.stack([np.arange(12), (np.arange(12) + 1) % 12, np.full(12, 12)], 1); n_ = np.cross(tip[1] - tip[0], o - tip[0]); F_ = F_ if n_ @ [.4, .5, -.7] > 0 else F_[:, ::-1]; add(Part('hornc', np.r_[tip, [o]], F_, np.r_[np.stack([cos(np.arange(12) * pi / 6), sin(np.arange(12) * pi / 6)], -1) * .006, [[0, 0]]], 'steel2', {'clL': .7, 'shUL': .3}, 'armor', 1., None, dict(d=np.full(13, .001))))      # 부러진 단면
     # ───── 팔: 가죽 토시 위 강철 팔뚝 갑옷, 팔꿈치 덮개, 감긴 사슬
     F, U = M['farm'], M['uarm']; o_ = pi / 2
     pair(sheet('bracer', lambda u, v: F(u * 2 * pi + o_ + pi, lerp(-.245, -.045, v), .0085 + .0015 * sin(v * 40)), np.linspace(0, 1, 25), np.linspace(0, 1, 9), 'leather', {'elL': 1}, 'arms', .004, back=False))
     pair(panel('vamb', F, o_ - 1.28, o_ + 1.28, -.232, lambda u: -.062 + .022 * sin(pi * u), .0135, .006, .005, 16, 12, 'steel', {'elL': 1}, 'arms', relief=lambda u, v, x, y: .006 * np.exp(-((u - .5) / .07) ** 2) + .0022 * (np.exp(-((v - .12) / .022) ** 2) + np.exp(-((v - .86) / .022) ** 2))))
     pair(panel('couter', lambda a, y, o: F(a, y, o), o_ + .55, o_ + 2.6, lambda u: -.055 + .03 * abs(2 * u - 1), lambda u: .045 - .035 * abs(2 * u - 1) ** 2, .013, .007, .005, 14, 9, 'steel', {'elHL': 1}, 'arms', crown=.012, relief=lambda u, v, x, y: .006 * np.exp(-((v - .5) / .10) ** 2)))
     for k, y in enumerate((-.175, -.235)): a = np.linspace(0, 2 * pi, 18, endpoint=False); p = U(a, 0 * a + y, .0055); up = U(a, 0 * a + y, .03) - p; pair(sweep(f'armstrap{k}', p, flat(.016, .0035), 'strap', {'shL': 1}, 'arms', up=up, closed=True, dens=.8)); pair(strapbuckle(f'bkarm{k}', p[1] + unit(up[1]) * .0035, p[2] - p[0], up[1], .016, {'shL': 1}, 'arms', th=.0024))
-    pair(panel('hardplate', U, o_ - .95, o_ + .95, lambda u: -.222 + .02 * abs(2 * u - 1), lambda u: -.135 + .012 * abs(2 * u - 1), .0085, .005, .004, 12, 5, 'steel2', {'shL': 1}, 'arms', crown=.004))
+    for i in (1, 0): w = .84 - .13 * i; pair(panel(f'hardplate{i}', U, o_ - w, o_ + w, lambda u, i=i: -.176 - .040 * i - .026 * (1 - abs(2 * u - 1)) ** 1.15, lambda u, i=i: -.132 - .044 * i - .012 * (1 - abs(2 * u - 1)) ** 1.15, .0100 - .0024 * i, .0036, .003, 10, 3, 'steel', {'shL': 1}, 'arms', warp=lambda a, y, u, v: (o_ + (a - o_) * (.80 + .20 * v), y), relief=lambda u, v, x, y: .0058 * clamp(1 - abs(u - .5) / .16) + .0022 * (1 - v)))
     pair(chain('fchain', lambda t: F(o_ + t * 2 * pi * 2.3, lerp(-.215, -.090, t),   .0140 + .0098 * ss(-.35, .35, cos(t * 2 * pi * 2.3))), lambda t: F(o_ + t * 2 * pi * 2.3, lerp(-.222, -.085, t), .06) - F(o_ + t * 2 * pi * 2.3, lerp(-.222, -.085, t), .02), .0195, {'elL': 1}, 'arms', 1.12))
     HD = M['hand']; pair(panel('handplate', HD, o_ - .95, o_ + .85, lambda u: -.088 - .006 * sin(pi * u), -.012, .0045, .0045, .0035, 14, 9, 'steel', {'wrL': 1}, 'arms', relief=lambda u, v, x, y: .0035 * (abs(sin(u * 4 * pi)) ** .6) * (1 - ss(.08, .30, v)) + .002 * np.exp(-((v - .42) / .05) ** 2)))
     for i in range(4): fs, L = fingermap(b, i, 'a'); pair(panel(f'knuckle{i}', fs, o_ - 1.0, o_ + 1.0, -L * .95, lambda u: -L * .04 - .004 * abs(2 * u - 1), .0026, .0034, .0026, 3, 1, 'steel', {f'f{i}aL': 1}, 'arms', relief=lambda u, v, x, y: .0022 * np.exp(-((u - .5) / .16) ** 2), gap=.003, dens=1.3))
     pair(sheet('cuff', lambda u, v: F(u * 2 * pi + o_ + pi, lerp(-.272, -.226, v), lerp(.0050, .0100, v)), np.linspace(0, 1, 23), np.linspace(0, 1, 4), 'leather', {'elL': .6, 'wrL': .4}, 'arms', .004, back=False))
     # ───── 다리: 허벅지 판, 무릎, 정강이
     G, K = M['thigh'], M['shin']; f_ = .42
-    pair(panel('cuisse', G, f_ - .95, f_ + .95, lambda u: -.325 + .035 * abs(2 * u - 1) ** 1.5, lambda u: -.135 + .035 * abs(2 * u - 1), .0125, .006, .005, 14, 10, 'steel', {'hipL': 1}, 'legs', crown=.004, relief=lambda u, v, x, y: .005 * np.exp(-((u - .5) / .06) ** 2) + .002 * np.exp(-((v - .10) / .02) ** 2)))
+    for i in range(4): w = .86 - .105 * i; c_ = .74 - .055 * i; pair(panel(f'cu{i}', G, c_ - w, c_ + w, lambda u, i=i: -.168 - .053 * i - .034 * (1 - abs(2 * u - 1)) ** 1.15, lambda u, i=i: -.092 - .053 * i - .014 * (1 - abs(2 * u - 1)) ** 1.15, .0128 - .0014 * i, .0036, .003, 11, 3, 'steel', {'hipL': 1}, 'legs', relief=lambda u, v, x, y: .0040 * np.exp(-((u - .5) / .05) ** 2) + .0024 * (1 - v)))
     for k, y in enumerate((-.165, -.275)): a = np.linspace(0, 2 * pi, 22, endpoint=False); p = G(a, 0 * a + y, .008); up = G(a, 0 * a + y, .03) - p; pair(sweep(f'legstrap{k}', p, flat(.022, .004), 'strap', {'hipL': 1}, 'legs', up=up, closed=True, dens=.8)); pair(strapbuckle(f'bkleg{k}', p[7] + unit(up[7]) * .004, p[8] - p[6], up[7], .022, {'hipL': 1}, 'legs'))
     pair(panel('polU', K, -.85, .85, .052, lambda u: .088 - .012 * abs(2 * u - 1), .016, .005, .004, 12, 3, 'steel2', {'hipL': 1}, 'legs'))
     pair(panel('poleyn', K, -1.12, 1.12, lambda u: -.058 + .045 * abs(2 * u - 1) ** 1.4, lambda u: .066 - .030 * abs(2 * u - 1) ** 1.6, .0165, .008, .006, 16, 11, 'steel', {'knHL': 1}, 'legs', crown=.010, relief=lambda u, v, x, y: .011 * np.exp(-((u - .5) / .09) ** 2) * sin(pi * clamp(v)) + .003 * np.exp(-((v - .5) / .06) ** 2)))
@@ -155,7 +194,7 @@ def build(b):
 
 def under(b):
     import skin
-    by = {p.name: p for p in b.worn}; q = by['vest']; return skin.lean(b, [pick(q, q.F[(q.A['v'][q.F] < .70).all(1)]), by['boot']])      # 조끼 윗단으로 들여다보이는 속옷은 남긴다
+    by = {p.name: p for p in b.worn}; q = by['vest']; return skin.lean(b, [pick(q, q.F[(q.A['v'][q.F] < .70).all(1)]), by['boot']], sleeve=[by['bracer']])      # 조끼 윗단으로 들여다보이는 속옷은 남긴다
 
 def chain(name, path, up, pitch, W, mod, k=1.):
     """고리를 길을 따라 하나씩 세우고 눕혀 꿴다"""
@@ -197,73 +236,131 @@ def foot(b):
         if np.sum(g * q.N[q.F[:, 0]]) < 0: q.F = q.F[:, ::-1]
     return parts + s + bt
 
-HAIR = (.018, .013, .012); IRIS = (.95, .34, .045)
-STEEL = (.135, .56, (1, .955, .90))                       # 불에 그을려 검게 뜬 강철, 모서리만 닳아 밝다
+HAIR = (.018, .013, .012); IRIS = (.80, .27, .035)
 EXTRA = [('lamp', 'pelvis', (-.17, .010, .02))]
-
-def material(mt, c, m):
-    if mt == 'coat':                                     # 기름 먹인 두꺼운 천. 안감은 더 어둡고 붉다
-        q = m.cloth(c, (.021, .019, .023), .0078, .86, .00022); inn = c['inn'][..., None]; q['col'] = q['col'] * (1 - inn) + q['col'] * rgb3(1.25, .62, .55) * .75 * inn; return q
-    if mt == 'boot': return m.leather(c, (.026, .022, .021), .46)
-    if mt == 'scarf': q = m.cloth(c, (.255, .040, .020), .0085, .92, .00045, dust=.3); return q
-    raise ValueError(mt)
+SUIT = (.015, .015, .020); GLOVE = (.034, .025, .021)      # 속옷은 가장 어둡게 두어 겉옷과 갑옷이 떠오르게 한다
+EMIT = {'outfit': 2.4, 'skin': 2.3}
+MATS = ('steel', 'steel2', 'leather', 'ember', 'coat', 'vest', 'boot', 'scarf', 'skin')
 rgb3 = lambda *a: np.array(a, float)
 
+def ash(q, c, m, amt=.5, tint=(.17, .160, .150)):
+    """위를 보는 면에 내려앉은 재"""
+    P = c['P']; k = ss(.25, .95, c['N'][..., 1]) * ss(.35, .70, m.fbm(P, 26, 4, 51)) * amt; q['col'] = m.mix(q['col'], rgb3(*tint) * (.7 + .6 * m.fbm(P, 150, 2, 5))[..., None], clamp(k)); q['rough'] = clamp(q['rough'] + .25 * k, .05, 1); q['metal'] = q['metal'] * (1 - .8 * k); return q
+def material(mt, c, m):
+    P, z = c['P'], 0 * c['d']
+    if mt in ('steel', 'steel2'):                        # 불에 그을린 강철: 검은 산화막이 얼룩지고 모서리는 닳아 밝다
+        q = m.steel(c, *((.215, .64, (.95, .97, 1.)) if mt == 'steel' else (.250, .70, (1, .97, .92))), border=False, soot=1.15); n = m.fbm(P, 9, 4, 31); k = ss(.47, .60, n + .10 * (m.fbm(P, 60, 3, 7) - .5)); w = m.g(n, .465, .022) * .55
+        q['col'] = m.mix(q['col'], q['col'] * rgb3(.30, .28, .29), k * .85); q['col'] = m.mix(q['col'], rgb3(.20, .115, .055), w * .5); q['rough'] = clamp(q['rough'] + .20 * k, .05, 1); q['h'] += .00025 * k * (m.fbm(P, 180, 2, 3) - .5); return ash(q, c, m, .28)
+    if mt == 'leather': return ash(m.leather(c, (.092, .047, .027), .50), c, m, .30)
+    if mt == 'boot': return m.leather(c, (.050, .032, .024), .48)
+    if mt == 'vest': return m.cloth(c, (.040, .029, .023), .0052, .88, .00024, dust=.4)
+    if mt == 'coat':                                     # 재가 앉은 두꺼운 외투천. 안감은 검붉다
+        q = m.cloth(c, (.034, .032, .034), .0058, .94, .00032); inn = c['inn'][..., None]; n = m.fbm(P, 7, 4, 13); q['col'] = q['col'] * (.70 + .62 * n)[..., None]; q['col'] = q['col'] * (1 - inn) + rgb3(.050, .010, .009) * (.5 + n)[..., None] * inn; return ash(q, c, m, .20)
+    if mt == 'scarf':                                    # 굵은 실로 성기게 짠 천: 날실과 씨실이 번갈아 떠오른다
+        a, b, d = c['su'], c['sv'], c['d']; p = .0046; w = m.fbm(P, 40, 2, 3) * .0022; i_, j_ = np.floor((a + w) / p), np.floor((b + w) / p); x, y = np.mod((a + w) / p, 1) - .5, np.mod((b + w) / p, 1) - .5; o = np.mod(i_ + j_, 2); wa, we = np.sqrt(clamp(1 - (x / .47) ** 2)), np.sqrt(clamp(1 - (y / .47) ** 2)); hi = np.where(o > .5, wa * (.55 + .45 * cos(y * pi)), we * (.55 + .45 * cos(x * pi)))
+        tw = .5 + .5 * sin(np.where(o > .5, (b + a * .5), (a + b * .5)) / .0013 * pi); yarn = _h1(np.where(o > .5, i_, j_ + 977)); n = m.fbm(P, 14, 4, 2); fuzz = m.fbm(P, 500, 2, 9)
+        col = rgb3(.180, .021, .011) * (.42 + .62 * hi + .30 * (yarn - .5) + .35 * (n - .5) + .16 * (tw - .5) + .25 * (fuzz - .5))[..., None]; col = m.mix(col, rgb3(.235, .070, .042), clamp(ss(.55, .80, m.fbm(P, 22, 4, 8)) * .45 * hi)); col = m.mix(col, rgb3(.030, .010, .008), clamp((.70 - c['ao']) * 1.1, 0, .62)); q = dict(col=np.maximum(col, 0), rough=z + .96, metal=z, h=.00075 * hi + .0001 * tw + .0012 * (m.fbm(P * [1, .6, 1], 24, 3, 3) - .5)); return ash(q, c, m, .22)
+    if mt == 'ember': q = m.leather(c, (.012, .010, .010), .9, st=False); q['emi'] = np.zeros(P.shape); return q      # 빛은 finish 의 coal 이 넣는다
+    if mt == 'skin':                                     # 그을음이 눈가와 입가리개 둘레에 앉은 살빛
+        b = finish.b; X = P * [1, 1, 1]; r = np.linalg.norm(P - np.where(P[:, :1] > 0, b.eye, b.eye * [-1, 1, 1]), axis=1); c = {**c, 'lid': ss(.0182, .0164, r)}; a = np.arctan2(abs(P[:, 0]), P[:, 2] - .03); hl = np.interp(a, [0, .55, .95, 1.35, 1.6, 2.1, pi], [.708, .712, .690, .640, .640, .605, .570]); c['scalp'] = ss(-.004, .010, P[:, 1] - hl + (noise(P, 320) - .5) * .012)
+        q = m.skin(c, b, HAIR, tone=(.395, .225, .160), beard=1., brow=1.12, strands=1., ring=1.7); n = m.fbm(P, 34, 4, 5); n2 = m.fbm(P * [1, .35, 1], 60, 3, 9); ey = np.exp(-(((abs(P[:, 0]) - .034) / .034) ** 2 + ((P[:, 1] - .640) / .016) ** 2)) * (P[:, 2] > .06); k = clamp((.85 * ey + .8 * ss(.632, .606, P[:, 1]) * ss(.02, .06, P[:, 2]) + .35 * ss(.675, .70, P[:, 1])) * ss(.30, .62, .5 * n + .5 * n2)) * (1 - c['lid'])
+        q['col'] = m.mix(q['col'], rgb3(.030, .024, .022), k * .72); q['rough'] = clamp(q['rough'] + .18 * k - .10 * ss(.60, .75, m.fbm(P, 90, 3, 2)) * (1 - k), .05, 1); return q
+    raise ValueError(mt)
+_h1 = lambda i: np.mod(sin(np.asarray(i, float) * 127.1 + 11.7) * 43758.5453, 1)
+
 def finish(out, c, pid, parts, m):
-    """부품 고유의 그림: 불씨 자수, 가면 숨구멍, 등판의 달아오른 틈"""
+    """부품 고유의 그림: 숯불이 새는 균열, 베인 자국, 뜯어낸 문장 자리, 봉제선"""
     name = np.array([p.name for p in parts]); g = m.g; c = {k: np.nan_to_num(z) for k, z in c.items()}
     def of(*pre): return np.isin(pid, [i for i, n in enumerate(name) if n.startswith(pre) and not n.endswith(('_in', '_hem'))]).astype(float)
-    def sel(pre): return np.isin(pid, [i for i, n in enumerate(name) if n.startswith(pre) and not n.endswith(('_in', '_hem'))])
-    d, P = c['d'], c['P']; n = m.fbm(P, 45, 3, 2); u, v, L, H, su, sv = (c[k] for k in ('u', 'v', 'L', 'H', 'su', 'sv')); X = (u - .5) * L
-    # ── 강철: 두 단 테, 망치 자국, 판마다 다른 새김
-    big = of('breast', 'backplate', 'cuisse', 'greave', 'vamb', 'poleyn', 'paul', 'lame', 'couter', 'hardplate', 'tassetp', 'guard'); m.trimmed(out, c, big); m.dents(out, c, of('breast', 'backplate', 'cuisse', 'greave', 'poleyn', 'paul', 'lame', 'tassetp'))
+    def own(*q): return np.isin(pid, [i for i, n in enumerate(name) if n in q]).astype(float)
+    d, P = c['d'], c['P']; n = m.fbm(P, 45, 3, 2); nf = m.fbm(P, 150, 3, 17); u, v, L, H, su, sv = (c[k] for k in ('u', 'v', 'L', 'H', 'su', 'sv')); X = (u - .5) * L; Y = (v - .5) * H
+    def tint(k, col, a=1.): out['col'] = m.mix(out['col'], rgb3(*col), clamp(k * a))
+    seams = ss(.76, .97, 1 - abs(m.fbm(P, 52, 3, 71) * 2 - 1))                                                                # 숯덩이 사이의 갈라진 틈
+    def coal(k, heat):
+        """숯불 네 단계: 검은 숯 → 검붉음 → 주황 → 몇 점의 흰 불씨. k 자리, heat 0~1"""
+        q = clamp(heat * (.22 + .75 * nf + .85 * seams)) * (k > .02); fl = ss(.60, .72, m.fbm(P, 210, 2, 23)); tint(k, (.009, .008, .008)); tint(k * fl * ss(.40, .15, q), (.10, .094, .088), .7); out['metal'] *= 1 - clamp(k); out['rough'] = lerp(out['rough'], .92, clamp(k))
+        out['emi'] += (rgb3(.22, .012, .001) * ss(.12, .30, q)[..., None] + rgb3(.52, .098, .004) * ss(.44, .62, q)[..., None] + rgb3(.22, .30, .07) * ss(.80, .98, q)[..., None]) * (k * (1 - .75 * fl))[..., None]
+    def temper(k, x, w):
+        """달궈진 쇠의 빛깔: 틈에서 멀어지며 짚빛 → 자줏빛 → 푸른빛"""
+        for a, col in ((1.7, (.30, .185, .070)), (2.7, (.145, .062, .085)), (3.8, (.060, .085, .135))): tint(g(abs(x), w * a, w * .55) * k, col, .50 * (.5 + n))
+    def crack(k, x, y, w, heat, seed=0, wob=.012):
+        """들쭉날쭉 갈라진 틈. x 선까지의 거리, y 선을 따라 잰 길이"""
+        x = x + (m.fbm(P, 58, 3, 5 + seed) - .5) * wob; wv = w * (.30 + 1.25 * noise(P, 42, 9 + seed)); e = ss(1.12, .82, abs(x) / wv) * k; core = clamp(1 - abs(x) / wv); br = ss(.955, .990, 1 - abs(m.fbm(P, 40, 3, 61 + seed) * 2 - 1)) * g(x, 0, w * 5) * k * (1 - e)      # 곁가지 실금
+        temper(k * (1 - e) * clamp(heat * 2), x, w); lip = g(abs(x), wv * 1.35, w * .30) * k; out['h'] += .0009 * lip - .0030 * e - .0011 * br; tint(lip, (.42, .37, .31), .40); tint(br, (.010, .009, .009), .9); coal(e, heat * (.35 + .80 * core ** .8)); out['emi'] += rgb3(.20, .014, .001) * (br * ss(.35, .7, heat))[..., None]
+    def rivet(k, inset, step, r=.0030):
+        k = k * (np.minimum(L, H) > inset * 2.4); q = m.rivets(c, inset, step, 0); e = ss(r * 1.05, r * .84, q) * k; out['h'] += .0015 * e * np.sqrt(clamp(1 - (q / r) ** 2 * .8)); tint(e, (.40, .33, .25), .7 * ss(.3, .6, n) + .15); tint(g(q, r * 1.35, r * .3) * k, (.012, .010, .009), .85)
+
+    # ── 강철: 큰 판에만 테를 두르고, 겹판은 아랫단에 골 하나. 못은 실제로 물리는 자리에만
+    m.dents(out, c, of('breast', 'wing', 'bk', 'cu', 'greave', 'poleyn', 'paul', 'lame', 'tl', 'mask', 'hardplate')); m.trimmed(out, c, of('breast', 'greave', 'vamb'), .0075, .0008, line=.0045, lit=.35); m.trimmed(out, c, of('polU', 'polL', 'vert', 'handplate', 'poleyn', 'couter'), .0055, .0007, line=0, lit=.35)
+    k = of('paul', 'lame', 'cu', 'tl', 'wing', 'bkU', 'bkL', 'hardplate') - of('cuff'); m.groove(out, c, k, sv - .0068, .0011, .0009); tint(k * ss(.016, .0, H - sv), (.018, .016, .016), .55)      # 위판 밑으로 들어가는 자리는 그늘지고 때가 낀다
+    rivet(of('breast', 'greave'), .0085, .085); rivet(of('vamb'), .0085, .060); k = of('paul1', 'paul2', 'paul3', 'paul4', 'lame', 'cu', 'tl', 'hardplate')
+    pin = np.hypot(np.minimum(su, L - su) - .0095, sv - H * .55); e = ss(.0040, .0032, pin) * k; out['h'] += .0016 * e; tint(e, (.36, .29, .21), .75); tint(g(pin, .0050, .0010) * k, (.010, .009, .008), .85)                                  # 겹판을 꿰는 축못
     k = of('breast')
-    for i in range(3): m.groove(out, c, k * ss(.10, .16, u) * ss(.80 - .10 * i, .72 - .10 * i, u), (v - (.50 + .13 * i) - .16 * u + .10 * u * u) * H, .0016, .0013)          # 가슴판의 부챗살 골
-    k = of('cuisse'); ln = (v - .36 + .16 * abs(2 * u - 1) ** 1.5) * H; m.groove(out, c, k, ln, .0019, .0020); out['h'] += .0012 * ss(0, .003, ln) * k * ss(.0125, .016, d)                                  # 허벅지: 위판이 아래판을 덮는다
-    for i in (-1, 1): m.groove(out, c, k * ss(.44, .50, v) * ss(.90, .82, v), X - i * (.024 + .010 * (v - .5)), .0014, .0011)
+    for i in range(3): m.groove(out, c, k * ss(.10, .16, u) * ss(.80 - .10 * i, .72 - .10 * i, u), (v - (.16 + .12 * i) - .16 * u + .10 * u * u) * H, .0015, .0011)
     k = of('greave')
-    for i in (-1, 1): m.groove(out, c, k * ss(.10, .16, v) * ss(.88, .82, v), X - i * .0165, .0014, .0012); m.groove(out, c, k * ss(.013, .017, d), (v - .30 - i * 0 - abs(X) * 3.2) * H, .0015, .0012) if i > 0 else None
-    k = of('vamb')
-    for i in (-1, 1): m.groove(out, c, k * ss(.20, .26, v) * ss(.80, .74, v), X - i * .0150, .0013, .0011)
-    k = of('paul'); m.groove(out, c, k * (H > .035), sv - .0165, .0012, .0009)
-    m.trimmed(out, c, of('polU', 'polL', 'vert', 'handplate'), .0065, .0008, line=0); m.gloved(out, c, of('glove'), finish.b.B)
-    k = of('knuckle', 'toe'); m.dents(out, c, k, 120, .0004); m.trimmed(out, c, of('toe'), .008, .0009, line=.006)
-    k = of('toe'); m.groove(out, c, k * ss(.10, .2, v), abs(X) - .020, .0013, .0010)
-    # ── 천: 조끼의 재단선과 옆구리 누빔, 두건 이음선, 자락의 덧댄 헝겊
-    k = of('vest'); a = lerp(.30, 2 * pi - .30, u); r_ = L / (2 * pi - .60); sd = np.minimum(abs(a - pi / 2), abs(a - 3 * pi / 2)); m.seam(out, c, k * (a > 1.2) * (a < 5.1), (a - pi) * r_, sv)
-    cut = (sd - .50 - .22 * (v - .4)) * r_; m.quilt(out, c, k * ss(.001, -.003, cut), (a - pi / 2) * r_, sv, .036, .0026); m.seam(out, c, k, cut, sv, .0048)
-    k = of('hood'); m.seam(out, c, k * ss(.04, .06, v), X, sv); m.seam(out, c, k * ss(.10, .13, v), abs(X) - (.125 - .030 * v), sv, .0046); m.seam(out, c, k * ss(.052, .06, abs(X) * 0 + sv), sv - .062, su, .0046)
-    k = of('mantle'); m.seam(out, c, k * ss(.02, .03, d), H - sv - .034, su, 0); m.seam(out, c, k * ss(.10, .15, v) * ss(.0130, .02, H - sv), np.abs(np.mod(u * 6 + .5, 1) - .5) / 6 * L, sv, 0, w=.0018)
-    k = of('skirt_'); m.seam(out, c, k * ss(.0, .1, v), X + .012 * sin(v * 5), sv, .0046); m.seam(out, c, k, sv - .100, su, .0046)
-    m.patch(out, c, of('skirt_t1'), X + .062, sv - .33, .072, .088); m.patch(out, c, of('skirt_t2'), X - .040, sv - .27, .060, .070, (.030, .034, .040)); m.patch(out, c, of('mantle'), X - .235, sv - .110, .052, .044)
-    # ── 장화: 목 테, 옆 이음선, 밑창 박음질과 홈
-    k = of('boot') - of('bootstrap'); m.seam(out, c, k, H - sv - .024, su, .0045, (.21, .15, .10)); m.seam(out, c, k * ss(.0, .02, H - sv - .024), np.minimum(abs(u - .27), abs(u - .73)) * L, sv, .0040, (.21, .15, .10)); out['h'] += .0014 * ss(.0225, .0245, H - sv) * 0
-    k = of('vamp'); e_ = np.minimum(su, L - su); m.seam(out, c, k, e_ - .0085, sv, 0); m.seam(out, c, k * ss(.02, .03, e_), sv - .115, su, .0042, (.21, .15, .10)); out['col'] = m.mix(out['col'], out['col'] * .55, clamp(k * ss(.016, .003, e_)))
-    k = of('sole'); s_ = u * L; lug = ss(.30, .42, abs(np.mod(s_ / .0165, 1) - .5)); out['h'] -= .0030 * lug * k * ss(.62, .48, v); out['col'] = m.mix(out['col'], out['col'] * .35, clamp(lug * k * ss(.62, .48, v) * .8)); st = m.stitch(s_, (v - .80) * H, 0, .0085, .0013) * k; out['h'] += .0008 * st - .0012 * g((v - .60) * H, 0, .0013) * k; out['col'] = m.mix(out['col'], rgb3(.24, .185, .12), clamp(st * .9))
-    s = sel('skirt_')
-    e = np.zeros(d.shape); side = np.minimum(c['su'], c['L'] - c['su']); e[s] = (g(side, .026, .0017) * ss(.05, .12, c['sv']))[s] * ss(.28, .5, n[s])
-    ed = sel('hood'); e[ed] = (g(c['sv'], .021, .0014))[ed] * ss(.25, .45, n[ed])
-    out['col'] = m.mix(out['col'], rgb3(.62, .20, .045), clamp(e * .9)); out['emi'] += rgb3(1., .26, .03) * (e * 1.0)[..., None]; out['h'] += .0008 * e
-    k = sel('mask'); sl = np.zeros(d.shape)
+    for i in (-1, 1): m.groove(out, c, k * ss(.10, .16, v) * ss(.88, .82, v), X - i * .0185, .0014, .0012)
+    m.gloved(out, c, of('glove'), finish.b.B); k = of('knuckle', 'toe'); m.dents(out, c, k, 120, .0004); m.trimmed(out, c, of('toe'), .008, .0009, line=.006); m.groove(out, c, of('toe') * ss(.10, .2, v), abs(X) - .020, .0013, .0010)
+
+    # ── 왼가슴: 헬의 문장을 뜯어낸 자리. 심장 모양으로 패어 어둡고, 가장자리에 뜯기다 남은 쇳조각이 조금 붙어 있다
+    tint(of('wing'), (.075, .073, .076), .25); k = own('wing'); a0, a1 = .052, .86; R_ = .0205; n2, n3 = m.fbm(P, 75, 3, 27), m.fbm(P, 160, 3, 12); hx, hy = ((u - (S_['emb'][0] - a0) / (a1 - a0)) * L + (n2 - .5) * .0050) / R_, (P[..., 1] - S_['emb'][1] + (n3 - .5) * .0030) / R_
+    r2 = hx ** 2 + hy ** 2 - 1; f = r2 ** 3 - hx ** 2 * hy ** 3; gx, gy = 6 * hx * r2 ** 2 - 2 * hx * hy ** 3, 6 * hy * r2 ** 2 - 3 * hx ** 2 * hy ** 2; e_ = f / (np.hypot(gx, gy) + .12) * R_; i = ss(.0006, -.0008, e_) * k                                          # 심장 윤곽까지의 거리
+    out['h'] -= .0021 * i; out['col'] = m.mix(out['col'], rgb3(.026, .022, .021) * (.45 + 1.1 * n3)[..., None], i * .94); out['rough'] = lerp(out['rough'], .90, i); out['metal'] = out['metal'] * (1 - .65 * i); tint(i * ss(.56, .66, n2), (.115, .080, .058), .55)              # 숨이 죽은 바닥과 녹
+    an = np.arctan2(hy, hx); pc = (g(an, 2.55, .42) + g(an, -1.05, .30)) * i * ss(-.0052, -.0040, e_ + .0050 * (n3 - .5)); q = ss(.35, .55, pc); out['h'] += .0034 * q; tint(q, (.215, .205, .195), .9); out['metal'] = lerp(out['metal'], .85, q); out['rough'] = lerp(out['rough'], .50, q); tint(ss(.10, .30, pc) * (1 - q), (.004, .004, .004), .9)      # 남은 조각 둘
+    lp = g(e_, .0011, .0007) * ss(.47, .60, n2) * k; out['h'] += .0014 * lp; tint(lp, (.36, .33, .30), .75); tint(g(e_, .0030, .0026) * (1 - lp) * k, (.022, .019, .018), .45)                                                                                             # 뜯기며 말려 올라온 가장자리
+    for px, py, st_ in ((-.40, .38, 1.), (.55, .55, 1.9), (.22, -.42, 1.3)): q = np.hypot((hx - px) / st_, hy - py + .3 * (hx - px)) * R_; hl = ss(.0022, .0015, q + (n3 - .5) * .0014) * k; out['h'] -= .0032 * hl; tint(hl, (.002, .002, .002)); lp = g(q, .0028, .0006) * k * ss(.42, .55, n3); out['h'] += .0010 * lp; tint(lp, (.26, .235, .21), .7)      # 못이 뽑히며 찢긴 구멍
+    for t0, off_, z0, z1 in ((.62, .0030, .010, .034), (.50, .0074, .013, .028), (.76, -.0010, .017, .030)): a, b = (hx * cos(t0) + hy * sin(t0)) * R_, (-hx * sin(t0) + hy * cos(t0)) * R_; z_ = g(b, off_ - .004, .0006) * ss(z0, z0 + .003, a) * ss(z1, z1 - .008, a) * k; out['h'] -= .0010 * z_; tint(z_, (.40, .375, .345), .8)      # 지렛대가 미끄러진 자국
+
+    # ── 등: 비껴 벤 자국. 쇠는 말려 올라가 반짝이고 천은 갈라져 굵은 실로 꿰맸다
+    sd, st = slash(P); bk = (P[..., 2] < -.02) * 1.; k = of('bk'); e = g(abs(sd), .0100, .0030) * k; tint(e, (.74, .70, .65), .85); out['rough'] = lerp(out['rough'], .30, e * .7); temper(k * ss(.02, .15, st) * ss(1., .85, st), abs(sd) - .004, .0062); tint(g(sd, 0, .0085) * k, (.030, .020, .016), .45)
+    k = of('rift', 'core'); xr = np.where(of('rift') > 0, sd, X); coal(k, (.95 - .45 * ss(.001, .010, abs(xr))) * (.10 + 1.15 * ss(.22, .72, noise(P, 30, 6))) * np.where(of('rift') > 0, ss(-.02, .16, st) * ss(1.02, .80, st), ss(0, .22, v) * ss(1.05, .75, v) + .15)); out['h'] += k * (.0032 * (m.fbm(P, 120, 3, 4) - .5) - .0030 * seams)
+    k = (of('vest') + of('mantle')) * bk * ss(-.16, -.13, st) * ss(1.16, 1.12, st); xs = sd + (n - .5) * .005; e = ss(.0042, .0028, abs(xs)) * k; coal(e * ss(1.2, 1.0, st), .55 + .5 * n); out['h'] -= .0024 * e - .0010 * g(abs(xs), .0055, .0020) * k; tint(g(abs(xs), .0048, .0014) * k, (.12, .10, .085), .6)
+    ln = st * np.linalg.norm(CUT[1] - CUT[0]); w_ = (np.mod(ln / .0135, 1) - .5) * .0135 + sd * .28; th = g(w_, 0, .0011) * ss(.0125, .0110, abs(sd)) * k; out['h'] += .0014 * th; tint(th, (.36, .30, .22), .9); tint(g(abs(w_), .0024, .0010) * ss(.0125, .0110, abs(sd)) * k, (.010, .009, .009), .5)
+
+    # ── 숯불이 새는 균열: 팔뚝, 정강이, 가슴판의 실금, 콧등을 비껴 간 금
+    k = of('vamb'); crack(k * ss(.10, .20, v) * ss(.92, .82, v), X - .004, sv, .0052, (.18 + .85 * noise(P, 15, 3)) * ss(.08, .30, v) * ss(.95, .70, v))
+    k = of('greave'); crack(k * ss(.08, .16, v) * ss(.90, .80, v), X + .003, sv, .0056, (.15 + .85 * noise(P, 13, 5)) * ss(.05, .30, v) * ss(.94, .66, v), 3)
+    tint(of('mask', 'jaw', 'bridge'), (.030, .030, .032), .50); out['rough'] = clamp(out['rough'] + .10 * of('mask', 'jaw', 'bridge'), .05, 1)      # 얼굴의 쇠도 가슴판만큼 그을었다
+    k = of('mask'); sl = np.zeros(d.shape); co = sl.copy()                                                              # 입가리개의 세 줄 숨구멍: 깊은 틈 속에서만 빛난다
     for i in range(3):
-        for sg in (-1, 1): cu = .5 + sg * (.165 + .040 * i); cv = .42 + .03 * i; sl = np.maximum(sl, np.where(k, ss(1.25, .8, (abs(u - cu - sg * (v - cv) * .12) / .0085) ** 2 + (abs(v - cv) / (.17 - .02 * i)) ** 4), 0))
-    rim = np.where(k, 0, 0) + ss(.02, .4, sl) * (1 - ss(.5, .95, sl)); out['h'] += .0012 * rim - .0026 * ss(.4, .9, sl); out['col'] = m.mix(out['col'], rgb3(.012, .008, .007), ss(.45, .8, sl)); out['metal'] *= 1 - ss(.45, .8, sl); out['emi'] += rgb3(1., .22, .02) * (ss(.6, 1, sl) * (.25 + .9 * n) * .75)[..., None]
-    for pre, w_, v0, v1 in (('vamb', .0040, .16, .86), ('greave', .0046, .14, .84)):                                        # 팔뚝과 정강이 갑옷의 달아오른 홈
-        k = sel(pre); x = X; gl = np.where(k, ss(1.25, .85, (x / w_) ** 2) * ss(v0 - .02, v0 + .01, v) * ss(v1 + .02, v1 - .01, v), 0); lip_ = np.where(k, g(abs(x), w_ * 1.6, .0014) * ss(v0 - .03, v0, v) * ss(v1 + .03, v1, v), 0)
-        out['h'] += .0014 * lip_ - .0032 * gl; out['col'] = m.mix(out['col'], rgb3(.42, .30, .20), clamp(lip_ * .35)); m.coals(out, gl, clamp(1 - abs(x) / w_), n)
-    k = sel('buckle'); rr = np.hypot((u - .5) * c['L'], (v - .5) * c['H']); gl = np.where(k, g(rr, .0125, .0032), 0); out['h'] -= .0014 * gl; out['col'] = m.mix(out['col'], rgb3(.05, .015, .008), gl); out['metal'] *= 1 - gl; out['emi'] += rgb3(1., .27, .035) * (gl * (.7 + .5 * n))[..., None]
-    k = np.isin(pid, [i for i, q in enumerate(name) if q.startswith('skirt_')]); t_ = c['H'] - c['sv'] + (m.fbm(P, 70, 3, 9) - .5) * .030; ch = np.where(k, ss(.050, .004, t_), 0); hot = np.where(k, g(t_, .002, .0030) * ss(.50, .68, m.fbm(P, 32, 3, 21)), 0)
-    out['col'] = m.mix(out['col'], rgb3(.006, .005, .005), ch * .92); out['rough'] = lerp(out['rough'], .95, ch); out['emi'] += rgb3(1., .22, .02) * (hot * .6)[..., None]
-    k = sel('backplate'); bs = np.zeros(d.shape)
-    for i in range(3): vv = v - (.44 + .15 * i) - (u - .3) * .38; bs = np.maximum(bs, np.where(k, ss(1.2, .8, (vv / .026) ** 2 + ((u - .36) / .20) ** 6), 0))
-    out['h'] -= .0030 * bs; m.coals(out, bs, ss(.55, 1., bs), n)
+        for sg in (-1, 1): cu = .5 + sg * (.205 + .036 * i); cv = .47 + .035 * i; q = (abs(u - cu - sg * (v - cv) * .16) / .0092) ** 2 + (abs(v - cv) / (.165 - .022 * i)) ** 4; sl = np.maximum(sl, ss(1.25, .8, q) * k); co = np.maximum(co, ss(1., .1, q) * k)
+    lp = ss(.02, .4, sl) * (1 - ss(.5, .95, sl)); out['h'] += .0011 * lp - .0036 * ss(.4, .9, sl); tint(lp, (.45, .42, .38), .5); coal(ss(.45, .85, sl), co * (.42 + .62 * n) * ss(.10, .55, 1 - v + .15)); tint(g(sl, .12, .12) * k, (.012, .010, .010), .5)
+    crack(k * ss(.66, .74, v) * (u > .5), (u - .585) * L + .55 * (v - .86) * H, sv, .0017, .30 + 0 * d, 11, .009); m.groove(out, c, of('jaw', 'bridge'), d - .0048, .0009, .0007)
+    q = np.abs(np.mod(X / .0105 + .5, 1) - .5) * .0105; e = own('jaw') * ss(.0016, .0009, q) * ss(.030, .026, abs(X)) * ss(.0105, .013, sv) * ss(.0095, .012, H - sv); out['h'] -= .0022 * e; tint(e, (.005, .005, .005)); out['metal'] *= 1 - e                                             # 턱판의 숨틈
+    k = of('mask', 'jaw'); tint(k * ss(.50, .75, m.fbm(P * [1, .4, 1], 30, 4, 19)), (.016, .014, .014), .55)
+
+    # ── 천: 조끼의 누빔, 두건 이음선, 자락의 덧댄 헝겊
+    k = of('vest'); a = lerp(.30, 2 * pi - .30, u); r_ = L / (2 * pi - .60); sx = np.minimum(abs(a - pi / 2), abs(a - 3 * pi / 2)); m.seam(out, c, k * (a > 1.2) * (a < 5.1), (a - pi) * r_, sv)
+    cut = (sx - .62 - .22 * (v - .4)) * r_; m.quilt(out, c, k * ss(.001, -.003, cut), (a - pi / 2) * r_, sv, .030, .0028); m.seam(out, c, k, cut, sv, .0048)
+    k = of('hood'); fi, rr = pull(P); wv = 5. * m.fbm(P, 9, 3, 41); cr = lambda x, p: (.5 + .5 * sin(x)) ** p                                                                       # 두건의 잔주름: 골에는 때가, 등성이에는 닳은 빛
+    a = cr(fi * 34 + wv, 2.6) * ss(.05, .13, rr) * (P[..., 2] > -.13) * ss(.80, .70, P[..., 1]) + .7 * cr(P[..., 1] * 165 - 690. * P[..., 0] ** 2 + .25 * wv, 2.6) * ss(.72, .60, P[..., 1]) * ss(-.02, -.09, P[..., 2]) + .6 * cr(abs(P[..., 0]) * 125 - P[..., 2] * 30 + 1.2 * wv, 2.4) * ss(.735, .775, P[..., 1]) * ss(.008, .025, abs(P[..., 0])) * (P[..., 2] > -.10); b_ = m.fbm(P * [1, .5, 1], 22, 3, 44)
+    out['h'] += k * (.0024 * a + .0012 * b_) * ss(.03, .06, sv); out['col'] = out['col'] * (1 + k * ss(.03, .06, sv) * (.55 * clamp(a) + .5 * (b_ - .5) - .24))[..., None]
+    k = of('hood'); th = (.17, .145, .118); m.seam(out, c, k * ss(.05, .08, v), X, sv, 0, th); m.seam(out, c, k * ss(.10, .13, v), abs(X) - (.125 - .030 * v), sv, .0046, th); m.seam(out, c, k * ss(.036, .044, sv), sv - .046, su, .0040, th)
+    k = of('mantle'); m.seam(out, c, k * ss(.02, .03, d), H - sv - .034, su, 0)
+    k = of('skirt_'); m.seam(out, c, k * ss(.0, .1, v), X + .012 * sin(v * 5), sv, .0046); m.seam(out, c, k, sv - .100, su, .0046)
+    m.patch(out, c, of('skirt_t1'), X + .062, sv - .33, .072, .088); m.patch(out, c, of('skirt_t2'), X - .040, sv - .27, .060, .070, (.050, .052, .058)); m.patch(out, c, of('mantle'), X - .235, sv - .110, .052, .044)
+    # ── 장화: 목 테, 옆 이음선, 밑창 박음질과 홈
+    k = of('boot') - of('bootstrap'); m.seam(out, c, k, H - sv - .024, su, .0045, (.21, .15, .10)); m.seam(out, c, k * ss(.0, .02, H - sv - .024), np.minimum(abs(u - .27), abs(u - .73)) * L, sv, .0040, (.21, .15, .10))
+    k = of('vamp'); e_ = np.minimum(su, L - su); m.seam(out, c, k, e_ - .0085, sv, 0); m.seam(out, c, k * ss(.02, .03, e_), sv - .115, su, .0042, (.21, .15, .10)); out['col'] = m.mix(out['col'], out['col'] * .55, clamp(k * ss(.016, .003, e_)))
+    k = of('sole'); s_ = u * L; lug = ss(.30, .42, abs(np.mod(s_ / .0165, 1) - .5)); out['h'] -= .0030 * lug * k * ss(.62, .48, v); out['col'] = m.mix(out['col'], out['col'] * .35, clamp(lug * k * ss(.62, .48, v) * .8)); st_ = m.stitch(s_, (v - .80) * H, 0, .0085, .0013) * k; out['h'] += .0008 * st_ - .0012 * g((v - .60) * H, 0, .0013) * k; tint(st_, (.24, .185, .12), .9)
+
+    # ── 타들어 간 천: 가장자리에서 숯이 되고, 군데군데만 아직 붉다
+    def burn(k, t, reach, gate, seed, hot=1.):
+        """t 타는 가장자리까지의 거리, reach 그을린 너비, gate 0~1 클수록 불씨가 드물다"""
+        t = t + (m.fbm(P, 70, 3, 9 + seed) - .5) * reach * .7; ch = ss(reach, reach * .12, t) * k; tint(ch, (.007, .006, .006), .93); out['rough'] = lerp(out['rough'], .96, ch); tint(g(t, reach * 1.05, reach * .25) * k, (.075, .040, .022), .45)
+        a = ss(gate - .07, gate + .12, m.fbm(P, 24, 3, 21 + seed)); coal(g(t, reach * .10, reach * .11) * k * ss(.05, .4, a), a * hot)
+    allof = lambda pre: np.isin(pid, [i for i, q in enumerate(name) if q.startswith(pre) and not q.endswith('_in')]).astype(float)
+    k = allof('skirt_'); burn(k, H - sv, .070, .52, 0); burn(k * ss(.10, .30, v), np.minimum(su, L - su), .018, .62, 4)
+    for i, (a, top) in enumerate(((.22, .52), (.55, .66), (.83, .45))): crack(of('skirt_') * ss(top, top + .10, v), (u - a) * L + .010 * sin(sv * 23 + i * 2), sv, .0034, ss(top, 1., v) * (.12 + .85 * noise(P, 16, 30 + i)), 20 + i, .020)      # 자락을 타고 오르는 불
+    burn(allof('hood') * (sv < .10), sv, .024, .58, 7, .66); burn(allof('scarfend'), d, .030, .50, 11); burn(allof('mantle') * (v > .5), H - sv, .020, .60, 13, .8); k = of('scarf0', 'scarf1'); burn(allof('scarf0') * (v < .4), sv, .010, .62, 15, .8)
+    # ── 버클과 등불
+    k = of('buckle'); rr = np.hypot(X, Y); e = g(rr, .0118, .0034) * k; out['h'] -= .0016 * e; coal(clamp(e * 1.3), .50 + .45 * n); coal(of('lampg'), .42 + .62 * noise(P, 60, 8))
 
 def hair(b):
     """두건 밑으로 흘러내린 앞머리"""
     D = b.M['skull']; rng = np.random.default_rng(11); out = []
     for i in range(64):
         a = pi + rng.uniform(-.95, .95); t = rng.uniform(.42, .70); r = D(np.array(a), np.array(t), .003); s = np.sign(r[0] + .012); out_ = unit(r - D.c0); part = .55 * s + rng.normal(0, .22)
-        d0 = unit(out_ * .30 + np.array([part * .35, .02, .75])); d1 = unit(np.array([part * .75 + s * .2, -1.0, -.02 + .15 * rng.random()])); L = rng.uniform(.075, .125) * (1.15 if abs(r[0]) > .04 else .9)
+        d0 = unit(out_ * .30 + np.array([part * .35, .02, .75])); d1 = unit(np.array([part * .75 + s * .2, -1.0, -.02 + .15 * rng.random()])); L = rng.uniform(.095, .150) * (1.15 if abs(r[0]) > .04 else .85)
         if abs(r[0] + (d0[0] + d1[0]) * L * .5) > .080: continue
         out.append((r, d0, d1, L, rng.uniform(.013, .021), np.array([1., 0, 0]) * np.sign(1) + np.array([0, 0, -.5 * s]), int(rng.integers(4)), 6))
     return out
