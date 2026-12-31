@@ -136,8 +136,8 @@ function lod(m, geo, mat, tint = true) {
 }
 /* cullSlots 가 보이는 것을 채우고 m.count 를 적는 순간 가까운 것과 먼 것을 나눈다. far 는 먼 것을 그리고 모두의 그림자를 드리운다.
    가까운 것은 배열 뒤쪽으로 옮기고 near 에도 적는다. 남길 도형이 없으면 m 이 곧 far 다 */
-export function split(m, near, far = m) {
-  const dist = Math.min(20, 7 + near.geometry.boundingSphere.radius * 3.5); // 자세한 모델로 그리는 거리(m)
+// dist: 자세한 모델로 그리는 거리(m)
+export function split(m, near, far = m, dist = Math.min(20, 7 + near.geometry.boundingSphere.radius * 3.5)) {
   let all = 0,
     cut = 0,
     shade = false;

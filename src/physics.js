@@ -7,7 +7,7 @@ import { cells, SIDE, N } from './city.js';
 import { DECKS, LAND, land, landMesh } from './land.js';
 import { BlockPool } from './pool.js';
 import { hit } from './moves.js';
-import { roofCarry } from './ride.js';
+import { roofCarry, roofOn } from './ride.js';
 
 export { RAPIER };
 export let world = null;
@@ -117,6 +117,7 @@ export function physStep() {
       S.v.y = 0;
       S.ground = true;
       S.onBody = 0.05;
+      world.contactPairsWith(heroCol, (c) => owners.get(c.handle)?.half && roofOn(owners.get(c.handle)));
     }
     if (k > 4) G.shake = Math.max(G.shake, Math.min(0.9, k * 0.05));
     if (S.p.y < HH && S.p.y > 0 && land(S.p.x, S.p.z)) S.p.y = HH;

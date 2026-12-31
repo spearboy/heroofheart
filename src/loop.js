@@ -112,7 +112,7 @@ export function frame(dt) {
   const M = menu && menuView(dt),
     yaw = menu ? M.yaw : cam.yaw,
     pit = menu ? M.pit : cam.pitch,
-    far = cam.dist ?? (menu ? M.D : H.ride ? 4.4 + sp * 0.045 : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
+    far = cam.dist ?? (menu ? M.D : H.ride ? 3.5 + sp * 0.03 : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
   // 줄을 걸고 놓을 때마다 속도가 바뀌므로 거리는 천천히 따라가게 한다
   const D = (back = menu || cam.dist ? far : damp(back, far, 4, dt));
   _a.copy(eye);

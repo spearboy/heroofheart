@@ -1,19 +1,17 @@
 // 거리의 놀거리: 튀어 오르는 차양, 물기둥, 성당 종과 비둘기, 자판기, 미끄러지는 전선.
 // 자리는 모두 도시 표에서 정해지고, 다른 참가자가 한 것도 그 사람의 자리와 속도만 보고 이 화면에서 함께 일으킨다
 import * as THREE from 'three';
-import { DT, G, HH, PI, Q, S, UP, V, clamp, cos, damp, keys, sin, wrap } from './core.js';
+import { G, HH, PI, Q, S, UP, V, clamp, cos, damp, keys, sin, wrap } from './core.js';
 import { BASES, BELLS, N, PITCH, SIDE, cellOf, h01, near, parks, solid } from './city.js';
 import { detailPlans, detailTypes } from './cityDetail.js';
 import { cbox, finish, surf } from './surface.js';
 import { cyl, join } from './geo.js';
 import { cast } from './rays.js';
-import { collide } from './moves.js';
 import { crowd, react } from './people.js';
 import { jetList } from './props.js';
 import { bend, burst, emit, ring, rv, spark } from './fx.js';
 import { sfx } from './audio.js';
 import { msg } from './hud.js';
-import { keyName } from './input.js';
 import { scene } from './view.js';
 import { Slots } from './pool.js';
 
@@ -62,12 +60,12 @@ function awnings(h, y0) {
       if (Math.abs(A[n * 16 + 12] - x) < 0.01 && Math.abs(A[n * 16 + 14] - z) < 0.01 && !dents.some((q) => q.n === n)) dents.push({ n, t: 0, k: clamp(-h.v.y / 20, 0.25, 1), m: new THREE.Matrix4().fromArray(A, n * 16) });
     sfx('leap', h === S ? null : h.p, 0.6, 1.25);
     sfx('whoosh', h === S ? null : h.p, 0.6, 0.8);
-    if (h !== S) return;
+    if (h !== S || S.slam) return; // 강타는 차양을 찢듯 뚫고 땅까지 내려간다
     S.p.y = S.prev.y = top + HH + 0.02;
     S.v.y = clamp(-S.v.y * 0.8, 10, 24);
     S.v.x += sin(yaw) * 3.5; // 벽에서 떨어지게 길 쪽으로
     S.v.z += cos(yaw) * 3.5;
-    Object.assign(S, { ground: false, onBody: 0, air: 1, slam: false, jumped: false });
+    Object.assign(S, { ground: false, onBody: 0, air: 1, jumped: false });
     ring(_a.set(S.p.x, top + 0.1, S.p.z), UP, 1.6, 0.35, 0xffffff);
     return;
   }

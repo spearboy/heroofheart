@@ -79,4 +79,4 @@ if __name__ == '__main__':
     cmd, *a = sys.argv[1:] or ['bake']
     if cmd == 'bake': bake_all(a)
     elif cmd == 'view': view(a[0], a[1:])
-    elif cmd in ('pack', 'story'): out = os.path.join(ROOT, a[1] if a[:1] == ['--out'] else f"assets/{'props' if cmd == 'pack' else cmd}.glb"); pack_all(out, *([n for n in ALL if n not in tale.ALL],) if cmd == 'pack' else (tale.ALL, 1536, 1408, (82, 80, 74)))
+    elif cmd in ('pack', 'story'): out = os.path.join(ROOT, a[1] if a[:1] == ['--out'] else f"assets/{'props' if cmd == 'pack' else cmd}.glb"); pack_all(out, *([n for n in ALL if n not in tale.ALL],) if cmd == 'pack' else (tale.ALL, 1536, 1424, (82, 80, 74)))

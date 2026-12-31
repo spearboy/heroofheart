@@ -438,7 +438,7 @@ function body(R, dt, K, hs) {
   // 연석을 오르내릴 때 몸이 순간 이동하지 않게
   const dy = R.root.position.y - I.py;
   I.py = R.root.position.y;
-  if (S.ground && I.was && Math.abs(dy) > 0.02 && Math.abs(dy) < 0.5) I.hop.x -= dy;
+  if (S.ground && I.was && Math.abs(dy) > 0.02 && Math.abs(dy) < 0.5 && !(S.slide && Math.abs(S.v.y) > 1)) I.hop.x -= dy; // 비탈진 전선(toys.js)은 턱이 아니다
   if (!S.ground) I.hop.x *= Math.exp(-12 * dt);
   spring(I.hop, 0, 11, dt);
   I.was = S.ground;
@@ -641,17 +641,19 @@ export function footLock(R, dt) {
     act = S.atk || S.cast || (S.hook?.on && !S.hold),
     ty = S.yaw + R.turn.y, // 몸통째 도는 공격은 발도 함께 돈다
     on =
-      S.ground && !S.roof && R.lift == null && Math.abs(sin(R.turn.y / 2)) < 0.1 && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.hold?.spin && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5);
+      S.ground && !S.roof && R.lift == null && (Math.abs(sin(R.turn.y / 2)) < 0.1 || R.sp || S.tossT > 0) && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5);
   R.fw = damp(R.fw || 0, on ? 1 : 0, on ? 16 : 26, dt);
   if (!on) {
     F.L.s = F.R.s = '';
     R.sag = damp(R.sag || 0, 0, 14, dt);
     if (R.fw < 0.02 || !S.ground) {
-      R.fw = 0;
+      R.fw = F.L.pit = F.R.pit = 0; // 다시 디딜 때 예전에 들었던 뒤꿈치가 남아 발끝이 묻히지 않게
       return;
     }
   }
-  const mv = hs > 0.9 && !act,
+  // 회피나 착지가 끝나 거의 멈췄으면 걸음을 잇지 않고 선 자리에서 고쳐 딛는다. 걸음 위상에 맞추려고 두 발을 엇바꾸면 땅속으로 지나간다. 남의 영웅은 wish 를 보내지 않아 걷는 중인지 알 수 없다
+  R.halt = on && R === G.me && hs < 2.5 && !S.wish.lengthSq() && (R.halt || R.fw < 0.3);
+  const mv = hs > 0.9 && !act && !R.halt,
     base = S.p.y - HH,
     fx = sin(S.yaw),
     fz = cos(S.yaw),
@@ -679,7 +681,26 @@ export function footLock(R, dt) {
     let kind,
       pit = 0,
       lock = 0;
-    if (mv) {
+    if (R.sp) {
+      // 잡은 사람을 돌리는 동안: 반 바퀴마다 두 발을 번갈아 옮겨 딛는다. 디딘 발은 몸보다 45도 앞에 놓여 몸이 지나갈 때까지 땅에 붙어 있다
+      const c = (R.sp.n / PI + (X === 'L' ? 0 : 0.5)) % 1,
+        a = PI * (c < 0.5 ? 0.25 - c : ease(c * 2 - 1) / 2 - 0.25),
+        dx = ax - rp.x,
+        dz = az - rp.z,
+        b = ty + s * 1.35 + a, // 두 발은 축의 양옆에 있어 서로 엇갈리지 않는다
+        l = Math.max(0.13, Math.abs(dx * cos(ty) - dz * sin(ty)));
+      kind = c < 0.5 ? 'plant' : 'swing';
+      if (kind === 'swing' || o.s !== 'plant') {
+        _t2.set(rp.x + sin(b) * l, 0, rp.z + cos(b) * l);
+        _t2.y = floorAt(_t2.x, _t2.z, base);
+        o.p.copy(_t2);
+        o.yaw = ty + a;
+      }
+      _t2.copy(o.p);
+      if (c > 0.5) _t2.y += sin((c * 2 - 1) * PI) * 0.09;
+      pit = c < 0.5 ? 0.25 : 0.5;
+      lock = 1;
+    } else if (mv) {
       const q = wrap(S.phase + (X === 'L' ? 0 : PI) - R.pm),
         stance = Math.abs(q) < phi;
       kind = stance ? 'plant' : 'swing';
@@ -706,7 +727,8 @@ export function footLock(R, dt) {
           up = sin(PI * u ** 0.8) * (0.07 + run * run * 0.24 * RUN[R.ci].knee) * sc,
           sd = side * lerp(1, 0.7, run);
         _t2.set(rp.x + fz * sd + vx * z, 0, rp.z - fx * sd + vz * z);
-        _t2.y = floorAt(_t2.x, _t2.z, base) + up;
+        _t2.y = floorAt(_t2.x, _t2.z, base);
+        _t2.y += Math.min(up, Math.max(0, J['hip' + X].matrixWorld.elements[13] - _t2.y - 0.45 * sc)); // 몸이 낮은 채로 달려 나갈 때 발이 엉덩이 높이까지 올라가면 무릎이 옆으로 뒤집힌다
         pit = (1 - u) ** 1.3 * (0.55 + run * 0.7) - 0.22 * u * (1 - run * 0.7);
       }
       lock = 1;
@@ -729,7 +751,7 @@ export function footLock(R, dt) {
         const e = ease(o.u);
         _t2.set(lerp(o.from.x, ax, e), 0, lerp(o.from.z, az, e));
         const fl = floorAt(_t2.x, _t2.z, base);
-        _t2.y = Math.max(fl, lerp(o.from.y, fl, e)) + sin(Math.min(1, o.u) * PI) * 0.065;
+        _t2.y = Math.max(fl, lerp(o.from.y, fl, e)) + sin(Math.min(1, o.u) * PI) * clamp(0.065 + fl - o.from.y, 0, 0.065); // 이미 떠 있던 발은 더 들지 않고 내려온다
         o.yaw = o.fy + wrap(S.yaw - o.fy) * e;
         pit = sin(Math.min(1, o.u) * PI) * 0.3;
         if (o.u >= 1) {
@@ -740,8 +762,8 @@ export function footLock(R, dt) {
       lock = 1;
     }
     // 뒤꿈치를 들면 발볼을 축으로 돈다
-    const to = kind === 'plant' || kind === 'step' ? o.yaw : ty,
-      yaw = (o.y = o.s ? o.y + wrap(to - o.y) * (1 - Math.exp(-24 * dt)) : to),
+    const to = kind === 'plant' || kind === 'step' || R.sp ? o.yaw : ty,
+      yaw = (o.y = o.s ? o.y + wrap(to - o.y) * (1 - Math.exp(-(R.sp ? 60 : 24) * dt)) : to),
       sy = sin(yaw),
       cy = cos(yaw);
     o.pit = damp(o.pit, pit, 34, dt);
@@ -766,7 +788,7 @@ export function footLock(R, dt) {
       // 부딪혀 속도가 갑자기 바뀌어도 떠 있는 발은 순간 이동하지 않는다
       _d.copy(_t2).sub(o.out).sub(_c);
       const l = _d.length(),
-        cap = (9 + hs * 0.9) * dt;
+        cap = (R.sp ? 16 : 9 + hs * 0.9) * dt;
       if (l > cap && l < 1.5) {
         _d.multiplyScalar(cap / l - 1);
         _t2.add(_d);

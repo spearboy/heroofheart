@@ -13,6 +13,8 @@ import { begin, initUi, load } from './ui.js';
 import { selfTest } from './test.js';
 import { loadModel, loadRest } from './models.js';
 import { loadPeople } from './peopleSkin.js';
+import { loadStory } from './storyProps.js';
+import { loadVehicles } from './vehicle.js';
 
 G.ready = (async () => {
   initUi();
@@ -24,13 +26,13 @@ G.ready = (async () => {
   await load('하늘과 빛을 준비하는 중', 0.5);
   initLook();
   await load('영웅을 부르는 중', 0.65);
-  await Promise.all([initPhysics(), loadModel(firstHero()), loadPeople(), dressed]);
+  await Promise.all([initPhysics(), loadModel(firstHero()), loadPeople(), loadVehicles(), dressed]);
   await load('시민과 차를 내보내는 중', 0.85);
   initWorld();
   reset();
   streamStatics(true);
   boot();
-  G.models = loadRest();
+  (G.models = loadRest()).then(loadStory); // 이야기 소품은 영웅 다음에 미리 읽어 둔다
   requestAnimationFrame(loop);
   await load('', 1);
   begin();

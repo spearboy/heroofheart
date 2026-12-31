@@ -469,6 +469,41 @@ const SINK = [
   [5, -0.9, 0.5, 0.2, -0.75],
 ];
 const GRIP = [1, 1, 0.1, 0.9, 0.08];
+// 돌려 던지기의 성격. 도는 쪽은 y 양수라 골반이 앞서고 가슴은 사슬에 끌린다. two 두 손으로 쥠, lean 뒤로 눕기, a 도는 자세, b 놓은 뒤 팔이 흘러가 멈추는 자세
+const HURL = [
+  // 애셔: 사슬을 두 손으로 돌리다 깊이 내디디며 채찍처럼 휘두른다
+  {
+    two: 1,
+    lean: 0.2,
+    a: { p: [-0.06, 0.35], s: [-0.1, 0], c: [-0.12, -0.3], h: [0.22, 0], aL: [-1.45, -0.12, -0.2], aR: [-1.45, -0.12, -0.2], lL: [-0.66, 0.26, 0.95], lR: [-0.6, 0.26, 0.95] },
+    b: MOVE.whipR[1],
+  },
+  // 카르돈: 낮게 앉아 온몸으로 버티고, 두 팔을 어깨 너머까지 넘긴다
+  {
+    two: 1,
+    lean: 0.3,
+    a: { p: [0.05, 0.25], s: [0.05, 0], c: [-0.05, -0.2], h: [0.1, 0], aL: [-1.4, -0.1, -0.3], aR: [-1.4, -0.1, -0.3], lL: [-1.05, 0.6, 1.4], lR: [-1.0, 0.6, 1.4] },
+    b: { p: [0.05, 0.35], s: [-0.08, 0.4], c: [-0.12, 0.5], h: [0, -0.5], aR: [-1.95, -0.85, -0.25], aL: [-1.95, 0.6, -0.2], lL: [-0.95, 0.34, 1.2], lR: [0.3, 0.38, 0.7] },
+  },
+  // 제피라: 발끝으로 서서 한 손으로 가볍게 돌리고, 한 다리를 뒤로 들어 맺는다
+  {
+    lean: 0.1,
+    a: { p: [0, 0.3], s: [-0.1, 0], c: [-0.14, -0.2], h: [0.05, 0], aL: [-0.3, 1.5, -0.2], aR: [-1.45, 0, -0.1], lL: [-0.35, 0.08, 0.4], lR: [-0.3, 0.08, 0.4] },
+    b: { p: [0.35, 0.2], s: [-0.1, 0.25], c: [-0.2, 0.25], h: [-0.35, -0.3], aR: [-1.65, -0.1, -0.05], aL: [0.3, 1.5, -0.1], lL: [-0.4, 0.03, 0.15], lR: [0.7, 0.06, 0.3] },
+  },
+  // 카젠: 야구공처럼 어깨를 던져 넣어 팔이 반대쪽 무릎까지 떨어진다
+  {
+    lean: 0.16,
+    a: { p: [0.08, 0.45], s: [0.12, 0], c: [0.05, -0.4], h: [0, 0.1], aL: [0.35, 0.45, -1.7], aR: [-1.45, -0.1, -0.15], lL: [-0.95, 0.3, 1.3], lR: [-0.75, 0.3, 1.3] },
+    b: { p: [0.25, 0.4], s: [0.5, 0.4], c: [0.3, 0.45], h: [-0.7, -0.5], aR: [-0.95, -0.6, -0.3], aL: [0.8, 0.45, -1.5], lL: [-1.25, 0.15, 1.2], lR: [0.7, 0.2, 0.75] },
+  },
+  // 셀레인: 곧게 서서 돌다가 손끝으로 놓아 보낸다
+  {
+    lean: 0.08,
+    a: { p: [-0.02, 0.25], s: [-0.06, 0], c: [-0.08, -0.25], h: [0.04, 0], aL: [-0.5, 0.75, -0.9], aR: [-1.45, 0, -0.08], lL: [-0.4, 0.12, 0.5], lR: [-0.35, 0.12, 0.5] },
+    b: { p: [0, 0.2], s: [-0.06, 0.25], c: [-0.1, 0.35], h: [0, -0.4], aR: [-1.6, 0.35, -0.06], aL: [0.35, 0.55, -0.5], lL: [-0.6, 0.05, 0.6], lR: [0.35, 0.05, 0.12] },
+  },
+];
 export function fightPose(R, dt, K) {
   const S = R.S,
     ci = R.ci,
@@ -480,12 +515,17 @@ export function fightPose(R, dt, K) {
     grip = (g) => (R.grip.L = R.grip.R = g);
   R.lift = null;
   R.turn.set(0, 0, 0);
-  // 돌릴 때는 몸이 잡힌 사람을 마주 보고 함께 돈다. 놓은 뒤 남은 각도는 부드럽게 풀린다
+  // 돌릴 때는 몸이 잡힌 사람을 마주 보고 함께 돈다. 놓은 뒤에는 S.yaw 가 휙 돌아도 보이는 몸(R.vy)은 돌던 기세로 이어서 풀린다
   const hd = S.hold,
     fpv = cam.fp && R === (G.spy || G.me);
-  if (hd?.spin && !fpv) R.hy = (R.hy || 0) + wrap(Math.atan2(S.hook.a.x - S.p.x, S.hook.a.z - S.p.z) - S.yaw - (R.hy || 0)) * (1 - Math.exp(-28 * dt));
-  else if (R.hy) R.hy = Math.abs((R.hy = wrap(R.hy))) < 0.01 ? 0 : damp(R.hy, 0, 9, dt);
+  R.sp = hd?.spin && !fpv ? hd : null;
+  if ((R.sp || S.tossT > 0) && !fpv) {
+    R.hy = wrap((R.vy ?? S.yaw) - S.yaw);
+    const d = R.sp ? wrap(hd.a + hd.n + 0.5 * ease(hd.u * 3) - S.yaw - R.hy) : wrap((S.face ?? S.yaw) - S.yaw - R.hy); // 0.5 는 늦게 따라가는 만큼
+    R.hy += clamp(d * (1 - Math.exp(-(R.sp ? 28 : 9) * dt)), -24 * dt, 24 * dt);
+  } else if (R.hy) R.hy = Math.abs((R.hy = wrap(R.hy))) < 0.01 ? 0 : damp(R.hy, 0, 9, dt);
   R.turn.y = R.hy || 0;
+  R.vy = S.yaw + R.turn.y;
   R.dmg.value = damp(R.dmg.value, clamp((0.75 - hp) / 0.7, 0, 1), 3, dt);
   if (hp < 0.35 && !S.down && dt > 0 && R.root.visible) {
     // 심하게 다치면 연기와 불꽃이 샌다
@@ -574,11 +614,10 @@ export function fightPose(R, dt, K) {
     grip(1);
     const a = Math.atan2(S.hook.a.x - S.p.x, S.hook.a.z - S.p.z);
     if (hd.spin) {
-      // 해머던지기: 뒤로 누워 무게와 버티며 발을 바꿔 디딘다. 돌수록 더 눕는다
-      const q = S.ground ? sin((hd.a + hd.n) * 2.5) : 0,
-        w = ease(hd.u * 7);
-      mix({ p: [-0.06, 0], s: [-0.1, 0], c: [-0.12, 0], h: [0.22, 0], aL: [-1.45, -0.12, -0.2], aR: [-1.45, -0.12, -0.2], lL: [-0.62 + q * 0.3, 0.24, 0.85 - q * 0.45], lR: [-0.62 - q * 0.3, 0.24, 0.85 + q * 0.45] }, w);
-      K.pitch -= (0.2 + 0.16 * hd.spin) * w;
+      // 해머던지기: 뒤로 누워 무게와 버틴다. 돌수록 더 눕는다. 발은 footLock 이 바꿔 딛는다
+      const w = ease(hd.u * 5);
+      mix(HURL[ci].a, w);
+      K.pitch -= HURL[ci].lean * (1 + 0.8 * hd.spin) * w;
       K.leg = K.body = 26;
       K.arm = 34;
       if (dt > 0 && S.ground && Math.random() < dt * 26) dust(_p.set(S.p.x + rv() * 0.4, S.p.y - HH + 0.05, S.p.z + rv() * 0.4), 2, 1.6, 0.25);
@@ -600,9 +639,11 @@ export function fightPose(R, dt, K) {
   } else if (S.tossT > 0) {
     // 놓는 순간의 뻗음이 몸 앞을 가로질러 흘러나간다
     const u = 1 - S.tossT / 0.5;
-    mix(MOVE.whipR[1], (k) => 1 - ease((u - 0.35 - BACK[k]) / 0.5));
-    K.pitch += 0.16 * (1 - u);
+    mix(HURL[ci].b, (k) => (1 - ease((u - 0.6 - BACK[k]) / 0.4)) * (k === 'l' || k === 'p' ? still : 1));
+    K.pitch += 0.3 * (1 - u);
     K.arm = K.body = 26;
+    K.leg = 20;
+    grip(0.1);
   } else if (S.hook?.on && !S.hook.zip) {
     const m = ci === 1 ? MOVE.R : ci === 4 ? MOVE.point : MOVE.whipR,
       h = S.hook.t;
@@ -998,27 +1039,30 @@ export function fightIK(R, dt) {
   }
   const h = S.hook;
   R.hk = damp(R.hk || 0, h?.on && (S.tug || h.zip || (h.t > 0.05 && h.t < 0.18) || S.hold) ? 1 : 0, 24, dt);
+  // 짧은 줄을 놓거나 돌리던 사람을 던지면 팔이 이 모양에서 서서히 풀린다(motion.js 의 keep)
+  const keep = (X) => {
+    const k = R.keep[X];
+    k.f.copy(J['sh' + X].quaternion);
+    k.g = J['el' + X].rotation.x;
+    k.t = 0;
+  };
   if (h?.on && S.hold && !fp) {
-    // 팔이 잡힌 사람 쪽으로 당겨진다. 달리면 팔꿈치가 흔들리고, 돌릴 때는 두 팔을 다 편다
-    const z = S.hold.spin;
-    for (const X of z ? ['R', 'L'] : ['R']) {
+    // 팔이 잡힌 사람 쪽으로 당겨진다. 달리면 팔꿈치가 흔들리고, 돌리기 시작하면 팔을 다 편다
+    const z = S.hold.spin,
+      e = z ? ease(S.hold.u * 4) : 0;
+    for (const X of z && HURL[R.ci].two ? ['R', 'L'] : ['R']) {
       J['sh' + X].getWorldPosition(_p);
       _q.copy(h.a).sub(_p);
       const n = _q.length(),
         g = clamp((n - 0.5) / 1.6, 0, 1);
-      armIK(R, X, _u.copy(_p).addScaledVector(_q, ((z ? 0.62 : 0.36 + 0.14 * g + 0.04 * sin(S.phase) * R.runW) * R.ch.scale) / (n || 1)), R.hk * (z ? 1 : 0.55 + 0.4 * g), true);
+      armIK(R, X, _u.copy(_p).addScaledVector(_q, (lerp(0.36 + 0.14 * g + 0.04 * sin(S.phase) * R.runW, 0.62, e) * R.ch.scale) / (n || 1)), R.hk * lerp(X === 'R' ? 0.55 + 0.4 * g : 0, 1, e), true);
+      if (z) keep(X);
     }
   } else if (h?.on && R.hk > 0.01 && !fp) {
     const X = h.hand,
       Y = X === 'L' ? 'R' : 'L';
     armIK(R, X, h.a, R.hk);
-    if (h.zip) {
-      // 짧은 줄을 놓으면 팔이 이 모양에서 서서히 풀린다(motion.js 의 keep)
-      const k = R.keep[X];
-      k.f.copy(J['sh' + X].quaternion);
-      k.g = J['el' + X].rotation.x;
-      k.t = 0;
-    }
+    if (h.zip) keep(X);
     if (S.tug) {
       // 두 손으로 사슬을 쥔다. 당기는 순간 몸 쪽으로
       J['sh' + X].getWorldPosition(_p);

@@ -6,9 +6,8 @@ import { DT, FOOT, G, HH, PI, Q, S, SH, TH, V, cam, clamp, cos, damp, keys, lerp
 import { BASES, PITCH, SEA, land, near, solid } from './city.js';
 import { BRIDGES, N, drivable } from './land.js';
 import { D } from './stats.js';
-import { T, armIK, pair, set } from './motion.js';
+import { armIK, pair, set } from './motion.js';
 import { spring } from './poseMove.js';
-import { atBase } from './events.js';
 import { busy, hurt } from './combat.js';
 import { strike } from './foes.js';
 import { cars } from './cars.js';
@@ -25,7 +24,7 @@ import { acc } from './loop.js';
 import { Slots } from './pool.js';
 import { cbox, finish, surf } from './surface.js';
 import { join } from './geo.js';
-import { bikeParts } from './vehicle.js';
+import { fleet, glowMat, shades } from './vehicle.js';
 
 const TOP = 30, // 최고 속도(m/s). 달아나는 차는 17
   FAST = 42, // 기력을 쓸 때
@@ -51,7 +50,9 @@ const _a = V(),
   Z1 = V(0, 0, 1),
   ONE = V(1, 1, 1),
   FRAME = new THREE.Matrix4(); // 지금 그리는 오토바이의 자리
-let body, fork, wheel, beam, pool, skids, skidN = 0;
+const _dim = new THREE.Color(0.22, 0.22, 0.22), // 꺼진 등
+  _lit = new THREE.Color(1.6, 1.6, 1.6);
+let body, fork, wheel, head, tail, stand, under, beam, pool, skids, skidN = 0;
 
 /* ───── 세워 둔 자리 ─────
    표에서 정해지므로 모든 참가자가 같은 번호를 쓴다: 기지 앞, 다리 어귀, 큰길 */
@@ -99,16 +100,15 @@ export function initRide() {
   layout();
   ramps();
   const n = bikes.length,
-    P = bikeParts(),
-    mesh = (p, k) => {
-      const m = new THREE.InstancedMesh(p.geo, p.mat, k);
-      m.castShadow = p.shadow !== false;
-      scene.add(m);
-      return new Slots(m, true, 150);
-    };
-  body = mesh(P.body, n);
-  fork = mesh(P.fork, n);
-  wheel = mesh(P.wheel, n * 2);
+    glow = glowMat(),
+    dark = () => _dim;
+  body = fleet('bike', n, { size: [0.3, 1, 2], far: 'bike_far', reach: 150 }).slots;
+  fork = fleet('bike_fork', n).slots;
+  wheel = fleet('bike_wheel', n * 2).slots;
+  head = fleet('bike_head', n, { reach: 150, glow, tint: dark }).slots;
+  tail = fleet('bike_tail', n, { reach: 150, glow, tint: dark }).slots;
+  stand = fleet('bike_stand', n).slots;
+  under = shades(n);
   // 전조등: 진짜 조명 대신 더해 그리는 빛줄기와 바닥 빛. 조명을 켜고 끄면 재질을 모두 다시 엮느라 화면이 멈춘다
   const g = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2).translate(0, 0, 0.5);
   beam = new THREE.InstancedMesh(
@@ -502,8 +502,7 @@ function trail(b, s, dt) {
     b.puff = s.boost ? 0.03 : 0.11;
     _a.set(-0.2, 0.3, -0.95).applyMatrix4(b.m);
     _b.set(-sin(b.yaw), 0.25, -cos(b.yaw)).multiplyScalar(1.6).addScaledVector(s.v, 0.75);
-    if (s.boost) emit(_a, _b, { fire: 1, size: 0.16, life: 0.16, add: 1 });
-    else emit(_a, _b, { c: 0x6f6b74, size: 0.16, life: 0.55, grow: 1.6, drag: 1.6, a: 0.22 });
+    emit(_a, _b, { c: 0x6f6b74, size: 0.16, life: 0.55, grow: 1.6, drag: 1.6, a: s.boost ? 0.3 : 0.22 });
   }
 }
 // 엔진 소리: ambience.js 가 제트 소리와 함께 섞는다. 가장 크게 들리는 한 대만 낸다
@@ -529,9 +528,15 @@ function place(b) {
   if (b.pit > 0) M.multiply(_w.makeTranslation(0, 0, AXLE[1])).multiply(_w.makeRotationX(-b.pit)).multiply(_w.makeTranslation(0, 0, -AXLE[1])); // 뒷바퀴를 축으로 앞이 들린다
   else if (b.pit < 0) M.multiply(_w.makeTranslation(0, HIP * 0.6, 0)).multiply(_w.makeRotationX(-b.pit)).multiply(_w.makeTranslation(0, -HIP * 0.6, 0));
   const y = b.sus.x;
-  body.set(b.i, _m.copy(M).multiply(_w.makeTranslation(0, y, 0)));
+  _m.copy(M).multiply(_w.makeTranslation(0, y, 0));
+  for (const q of [body, tail]) q.set(b.i, _m);
   forkM(_m, M, b, y);
-  fork.set(b.i, _m);
+  for (const q of [fork, head]) q.set(b.i, _m);
+  for (const q of [head, tail]) q.tint(b.i, b.by ? _lit : _dim);
+  if (b.by) _m.makeScale(0, 0, 0);
+  else _m.copy(M);
+  stand.set(b.i, _m); // 받침다리는 세워 두었을 때만 내린다
+  under.set(b.i, _m.copy(M).scale(_a.set(0.7, b.by && !b.by.ground ? 0 : 1, 2.3)));
   for (const k of [0, 1]) {
     if (k) _m.copy(M).multiply(_w.makeTranslation(0, RAD, AXLE[1]));
     else forkM(_m, M, b, 0).multiply(_w.makeTranslation(0, RAD - STEER[1], AXLE[0] - STEER[2]));
@@ -716,7 +721,7 @@ export function roofOff(keep = true) {
 export function roofCarry(H) {
   const c = S.roof;
   if (!c) return;
-  if (c.off || !(S.onBody > 0) || S.v.y > 3 || S.rope.on || S.ride || S.sink > 0) return roofOff(!c.off);
+  if (c.off) return roofOff(false);
   const t = c.b.translation();
   _q.copy(c.b.rotation());
   _a.copy(S.p).sub(roofP).applyQuaternion(_q2.copy(roofQ).invert()).applyQuaternion(_q).add(t).sub(S.p);
@@ -724,6 +729,8 @@ export function roofCarry(H) {
   S.p.add(_a);
   S.prev.add(_a);
   roofV.copy(_a).divideScalar(H).y = 0;
+  // 떠나는 걸음에도 옮긴 뒤에 놓는다. 안 그러면 짐이나 짐칸 벽이 등을 쳐 차 속도가 두 번 붙는다
+  if (!(S.onBody > 0) || S.v.y > 3 || S.rope.on || S.ride || S.sink > 0) return roofOff();
   roofP.copy(t);
   roofQ.copy(_q);
   const d = wrap(heading(_q) - roofY);

@@ -365,8 +365,10 @@ export function pose(R, dt) {
     set('chest', q[12] + near * 0.12);
     set('neck', q[13] * 0.5);
     set('head', q[13] * 0.7);
-    const run = R.ci === 3 ? sin(R.clock * 13) * 0.75 * rise * (1 - dive) : 0,
-      sway = R.ci === 2 ? sin(R.clock * 2.4) * 0.12 : fl; // 카젠은 공중에서도 달리고 제피라는 떠다닌다
+    const tip = clamp(-vy / 6, 0, 1) * (1 - dive) * (1 - near), // 떨어지기 시작해 급강하로 눕기 전까지
+      run = R.ci === 3 ? sin(R.clock * 13) * 0.75 * Math.max(rise, tip) * (1 - dive) : R.ci === 0 ? sin(R.clock * 6.5) * 0.45 * tip : 0,
+      row = R.ci === 0 ? cos(R.clock * 6.5) * 0.6 * tip : 0,
+      sway = R.ci === 2 ? sin(R.clock * 2.4) * 0.12 : fl; // 카젠은 공중에서도 달리고, 애셔는 팔을 저어 몸을 세우고, 제피라는 떠다닌다
     const dr = (n) => sin(R.clock * 2.7 + n * 1.9) * (0.07 + 0.08 * fall) * (1 - dive * 0.6); // 떠 있는 팔다리는 저마다 조금씩 흐른다
     pair('hip', 'L', lerp(q[0], -0.75, near * 0.8) + sway - run + dr(0), 0, q[2] + 0.02);
     set('knL', lerp(q[3], 0.55, near * 0.8) + Math.abs(run) * 0.4);
@@ -374,9 +376,9 @@ export function pose(R, dt) {
     set('knR', lerp(q[4], 0.35, near * 0.8) + Math.abs(run) * 0.4);
     set('anL', lerp(q[14], -0.1, near));
     set('anR', lerp(q[14], -0.05, near));
-    pair('sh', 'L', q[5] + fl + run * 0.8 + dr(2) * 1.5, 0, q[6] - fl + (R.ci === 2 ? sway * 0.8 : 0));
+    pair('sh', 'L', q[5] + fl + run * 0.8 + dr(2) * 1.5, 0, q[6] - fl + row + (R.ci === 2 ? sway * 0.8 : 0));
     set('elL', q[7]);
-    pair('sh', 'R', q[8] - fl - run * 0.8 + dr(3) * 1.5, 0, q[9] - fl + (R.ci === 2 ? sway * 0.8 : 0));
+    pair('sh', 'R', q[8] - fl - run * 0.8 + dr(3) * 1.5, 0, q[9] - fl - row + (R.ci === 2 ? sway * 0.8 : 0));
     set('elR', q[10]);
     if (lift > 0) {
       T.spine[0] -= 0.22 * lift;
@@ -608,7 +610,8 @@ export function pose(R, dt) {
   }
   if (R.hh != null) off = lerp(off, R.hh, R.runW * (R.fw || 0));
   if (R.lift != null) off = S.ground ? Math.max(off, R.lift) : R.lift; // 다리가 아직 펴져 있으면 발바닥이 먼저 닿는다
-  R.offY = S.ground || R.lift != null ? damp(R.offY, off, 40, dt) : damp(R.offY, 0, 10, dt);
+  // 일어설 때는 다리가 펴지는 만큼 곧바로 올린다. 늦으면 발이 땅에 묻힌다
+  R.offY = S.ground || R.lift != null ? damp(R.offY, off, off > R.offY ? 90 : 40, dt) : damp(R.offY, 0, 10, dt);
   rp.y += R.offY + rootShift(R);
   root.updateMatrixWorld(true);
   wallFoot(R, dt);
@@ -788,9 +791,10 @@ export function updateRope(R, dt = 0) {
     }
     drawRope(R, R.ropeV[i], r, dt);
   });
-  // 사슬로 잡은 사람의 몸통에 감긴 줄
-  const h = S.hold;
-  if (h) drawHold(h.p.J.chest.matrixWorld, (R.wrap ??= tie(ci)), h.t, R.clock, h.p.r.type === 2 ? 1.2 : 1);
+  // 사슬로 잡은 사람의 몸통에 감긴 줄. 관절 행렬(J)은 이 뒤에 새로 계산되므로, 돌릴 때 한 프레임(60cm) 뒤처지지 않게 물리 몸에서 바로 읽는다
+  const h = S.hold,
+    b = h?.p.B?.chest;
+  if (b) drawHold(_m.compose(_x.copy(b.translation()), _q.copy(b.rotation()), _y.setScalar(h.p.r.h)), (R.wrap ??= tie(ci)), h.t, R.clock, h.p.r.w);
   else if (R.wrap) R.wrap = R.wrap.free();
   R.reel.forEach((w, i) => {
     const V0 = R.ropeV[3 + i];

@@ -574,7 +574,7 @@ export function updateFx(R, dt) {
       hookFx(R, r);
     }
   }
-  if (S.boost && !R.wb) {
+  if (S.boost && !R.wb && !S.ride) {
     flash(S.p, c, 1);
     spark(S.p, 16, 7, S.v, c);
     const n = _e.copy(S.v).normalize().clone();
@@ -587,7 +587,7 @@ export function updateFx(R, dt) {
     if (R.skN !== undefined) skillFx(R);
     R.skN = S.skN;
   }
-  const trail = S.boost || S.over > 0 || S.slam ? 1 : S.trick ? 0.6 : sp > 27 ? 0.28 : 0; // 손발에서 이어지는 빛 궤적
+  const trail = S.ride ? 0 : S.boost || S.over > 0 || S.slam ? 1 : S.trick ? 0.6 : sp > 27 ? 0.28 : 0; // 손발에서 이어지는 빛 궤적
   const L = (R.limb ??= {});
   if (trail)
     for (const n of ['wrL', 'wrR', 'toL', 'toR']) {
@@ -630,7 +630,8 @@ export function updateFx(R, dt) {
     R.J.chest.localToWorld(_f.set(0, 0.16 - Math.random() * 0.25, -0.14));
     zig(_f, R.J.chest.localToWorld(Math.random() < 0.7 ? V(s * 0.153, 0.29, -0.16) : V(0, -0.15, -0.12)), c, 0.035, 0.05, 0.1);
   }
-  if (R.ci === 0 && (S.boost || sp > 24)) {
+  if (S.ride); // 오토바이에서는 불꼬리도 증기도 끌지 않는다
+  else if (R.ci === 0 && (S.boost || sp > 24)) {
     R.J.chest.getWorldPosition(_f);
     _f.y -= 0.12;
     // 달려온 쪽으로 눕는 불꼬리. 아무리 빨라도 몸 뒤 1.5m 안에서 꺼져 화면 가운데를 가리지 않는다

@@ -35,7 +35,7 @@ export function ambience(dt, sp) {
   const [e, er] = engine(),
     j = G.me?.ch.fly ? (G.me.jetK || 0) * 0.55 : 0;
   hum('jet', Math.max(e * play, j), e > j ? er : 0.75 + (G.me?.jetK || 0) * 0.5);
-  hum('flame', s && G.me.ci === 0 && s.boost ? 0.7 : 0, 1.2);
+  hum('flame', s && G.me.ci === 0 && s.boost && !s.ride ? 0.7 : 0, 1.2);
   if (S.mode !== 'play' || G.raidP || (next -= dt) > 0) return;
   next = 28 + Math.random() * 40;
   const L = FAR[kind],

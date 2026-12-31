@@ -14,6 +14,8 @@ import { initCars, updateCars, walkers } from './cars.js';
 import { initRaid, updateRaid } from './raid.js';
 import { updateLoot } from './craft.js';
 import { initCircus, updateCircus } from './circus.js';
+import { initRide, updateRide } from './ride.js';
+import { initToys, updateToys } from './toys.js';
 
 export function initWorld() {
   initDetail();
@@ -26,6 +28,8 @@ export function initWorld() {
   initEvents();
   initRaid();
   initCircus();
+  initRide();
+  initToys();
 }
 export function updateWorld(dt) {
   const heroes = (walkers.heroes = [S, ...[...net.players.values()].map((q) => q.R.S)]);
@@ -42,6 +46,8 @@ export function updateWorld(dt) {
   updateProps(dt, heroes);
   updatePeople(dt, heroes);
   updateCars(dt);
+  updateRide(dt);
+  updateToys(dt, heroes);
   updateRubble(dt);
   updateCircus(dt);
 }
