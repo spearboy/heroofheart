@@ -11,6 +11,8 @@ import { levelUp } from './events.js';
 import { orbs } from './orbs.js';
 import { ROPES } from './rig.js';
 import { flyStep, heatStep } from './flyer.js';
+import { rideStep } from './ride.js';
+import { railStep } from './toys.js';
 
 // c: 0~1 차지. 가득 모으면 약 16m
 export function jump(c = 0) {
@@ -20,6 +22,7 @@ export function jump(c = 0) {
     unbrake();
   }
   if (S.wall) return wallKick();
+  S.onBody = 0;
   if (S.fly) return; // 날고 있으면 누르는 동안 떠오른다 (flyer.js)
   if ((S.rope.on || (S.swing && !S.ground && S.air > 0.15 && !G.me.ch.glide && !G.me.ch.fly && !(G.me.ch.dbl && !S.jumped))) && zipLine()) return;
   if (S.rope.on) {
@@ -351,7 +354,7 @@ export function collide() {
       // 비스듬히 스치면 튕기지 않고 벽을 타고 달린다
       const o = ax === 'x' ? 'z' : 'x',
         tan = Math.abs(v[o]);
-      if (!S.ground && !S.fly && b.hook && top > 2.6 && !(S.wallCd > 0) && !S.slam && !S.dash && tan > 6 && im < tan * 1.5 && (S.wall || im > 0.4) && v.y > -26 && S.mode === 'play') {
+      if (!S.ground && !S.fly && !S.ride && b.hook && top > 2.6 && !(S.wallCd > 0) && !S.slam && !S.dash && tan > 6 && im < tan * 1.5 && (S.wall || im > 0.4) && v.y > -26 && S.mode === 'play') {
         if (!S.wall) {
           S.wall = { n: V(ax === 'x' ? n : 0, 0, ax === 'z' ? n : 0), t: 0, dir: Math.sign(v[o]) };
           v[o] = S.wall.dir * Math.min(30, Math.hypot(tan, Math.max(0, im) * 0.6));
@@ -597,6 +600,9 @@ export function step(dt) {
   const still = S.down > 0 || S.gasp > 0.5 || S.sink > 0 || S.tug || S.cast || S.bound;
   if (S.mode !== 'play' || still || G.panel) S.wish.set(0, 0, 0);
   for (const n of ['zip', 'zipCd', 'wallCd', 'kick', 'dash', 'lockT', 'brake', 'brakeCd']) S[n] = Math.max(0, (S[n] || 0) - dt);
+  if (S.ride) return rideStep(dt);
+  if (S.jcOn && S.rail) S.jc = Math.min(1, S.jc + dt / 0.95);
+  if (S.rail && railStep(dt)) return;
   if (S.wish.lengthSq()) S.wish.normalize();
   brakeStep(dt, still);
   const ch = G.me.ch,

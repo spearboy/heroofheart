@@ -13,6 +13,8 @@ import { emit, rv } from './fx.js';
 import { sfx } from './audio.js';
 import { light } from './traffic.js';
 import { Slots } from './pool.js';
+import { roofLead } from './ride.js';
+import { since } from './loop.js';
 
 const SPAN = 6 * PITCH,
   COUNT = 60,
@@ -443,6 +445,17 @@ export function initCars() {
       c.b,
     );
     c.body = body;
+    c.call = ([x, z, y], n, fresh) => {
+      // 다른 참가자가 올라탄 차 노릇(ride.js)
+      if (['axis', 'dir', 'lane'].some((q) => c[q] !== n[q])) regroup(c, n);
+      if (!fresh) return;
+      park(c, false);
+      c.s = c.axis ? x : z;
+      place(c);
+      c.b.setTranslation({ x, y: -0.035, z }, true);
+      c.b.setRotation(_q.setFromAxisAngle(UP, y), true);
+    };
+    c.half = [k.w / 2, k.len / 2]; // ride.js 가 앞바퀴와 지붕을 잴 때 쓴다
     c.onHero = (v, f) => struck(c, v, f);
     owners.set(body.handle, c);
     owners.set(cab.handle, c);
@@ -528,10 +541,14 @@ function bend(c, s) {
     L = [1, -1].filter((d) => drivable(axis, mid, c.lane + d * 22)),
     n = { axis, lane: mid, dir: L[c.i % L.length] || 1 };
   if (!L.length || (s - off(n)) * c.dir < -0.2) return;
+  regroup(c, n);
+}
+// 달리는 길을 바꾸고 앞차를 찾는 무리도 옮긴다
+function regroup(c, n) {
   const g = groups.get(c.axis + '|' + c.home + '|' + c.dir);
   g.splice(g.indexOf(c), 1);
   Object.assign(c, n);
-  c.home = wrapLane(mid);
+  c.home = wrapLane(n.lane);
   const key = c.axis + '|' + c.home + '|' + c.dir;
   if (!groups.has(key)) groups.set(key, []);
   groups.get(key).push(c);
@@ -563,6 +580,12 @@ function struck(c, v, k) {
   if (c.quiet > 0) return;
   c.quiet = 0.25;
   const t = c.b.translation();
+  if (S.p.y - HH > t.y + 0.9 && k < 26) {
+    // 지붕에 내려섰다. 떨어져 박힌 것이 아니면 출렁이기만 한다
+    c.bv -= Math.min(3, k * 0.16);
+    if (k > 2) sfx('thud', S.p, clamp(k * 0.05, 0.15, 0.8));
+    return;
+  }
   _p.set(S.p.x, Math.max(0.4, S.p.y - HH * 0.7), S.p.z);
   c.bv -= Math.min(3, k * 0.16);
   if (k < 1.5) return;
@@ -613,7 +636,7 @@ function want(c, x, z) {
       e = Math.abs((c.axis ? t.z : t.x) - o);
     if (d > 1 && d < 24 && e < (q.axis === c.axis ? 1.9 : 3.4)) stopAt(Math.max(0, d - 6.2));
   }
-  for (const h of walkers.heroes || []) see(h.p, h.p.y - HH);
+  for (const h of walkers.heroes || []) if (h.roof !== c && c.guest !== h) see(h.p, h.p.y - HH);
   if (G.raidP) {
     // 레이드가 벌어지는 거리로는 들어가지 않는다
     const d = (G.raidP.x - x) * (c.axis ? c.dir : 0) + (G.raidP.z - z) * (c.axis ? 0 : c.dir);
@@ -661,7 +684,8 @@ function drive(dt) {
       pl = c.axis ? S.p.z : S.p.x,
       ds = Math.round((c.s - ps) / (2 * SPAN)),
       dl = Math.round((c.lane - pl) / (2 * SPAN));
-    if (c.evc) {
+    if (c.guest && ((c.netT -= dt) < 0 || !c.guest.roof)) c.guest = c.net = null;
+    if (c.evc || c.guest) {
       if (c.net) {
         // 참가자 화면: 방장이 보낸 위치를 따라간다
         const n = c.net;
@@ -735,6 +759,7 @@ export function updateCars(dt) {
     c.spin += (c.now * dt) / 0.34;
     const k = KINDS[c.kind];
     bodyMatrix(c.b, c.m);
+    if (S.roof === c) c.m.setPosition(roofLead(_p.setFromMatrixPosition(c.m), since())); // 딛고 선 차는 나와 같은 순간을 그린다
     _m.copy(c.m)
       .multiply(_w.makeRotationX(-(c.dive || 0)))
       .multiply(_w.makeTranslation(0, c.bob, 0));

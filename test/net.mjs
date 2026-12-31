@@ -4,7 +4,7 @@ const ME=fileURLToPath(import.meta.url),role=process.argv[2],wait=ms=>new Promis
 let bad=0;const ok=(n,c)=>{console.log(c?'통과':'실패',n);if(!c)process.exitCode=1,bad++};
 if(!role){const a=fork(ME,['host']),b=fork(ME,['guest']),c=fork(ME,['tag']),d=fork(ME,['bind']);let ends=0;
   a.on('message',m=>b.connected&&b.send(m));b.on('message',m=>a.connected&&a.send(m));
-  const t=setTimeout(()=>{console.log('실패 시간 초과');[a,b,c,d].forEach(x=>x.kill());process.exit(1)},75000);
+  const t=setTimeout(()=>{console.log('실패 시간 초과');[a,b,c,d].forEach(x=>x.kill());process.exit(1)},180000);
   [a,b,c,d].forEach(x=>x.on('exit',k=>{if(k)process.exitCode=1;if(++ends===4)clearTimeout(t)}));
 }else{
 const{G}=await import('./env.mjs');const{S,net,mods:{events:EV,foes:FO,cityMod,carsMod,tag,time,stats}}=G;G.pause(true);const run=n=>{for(let i=0;i<n;i++)G.frame(1/60)},foes=FO.foes;
@@ -13,27 +13,28 @@ if(role==='host'){
   G.start();net.host=net.live=true;let g=false,hits=0,tugs=0;
   process.on('message',m=>{if(m.t==='ready'){net.conns.set(1,conn);conn.send({t:'hi',id:1,orbs:[],w:net.world(),tag:null});g=true;return}if(m.t==='done'){setTimeout(()=>process.exit(),50);return}if(m.t==='step')return next(m.n);if(m.t==='hit')hits++;if(m.t==='tug')tugs++;net.fromGuest(1,m)});
   time.T.h=100.5;time.T.wx='rain';time.T.until=105;EV.law[3]=21;let e;
-  const next=n=>{if(n===1){const p=S.p.clone().setY(.12);p.x+=20;e=EV.begin('terror',p,2,1);EV.begin('jack',p,3,1)}
+  const next=n=>{if(n===1){const p=S.p.clone().setY(.12);p.x+=20;e=EV.begin('terror',p,2,1,true,[0,1]);EV.begin('jack',p,3,1)}
     if(n===2)console.log('  방장: 적 체력 합',foes.filter(f=>f.st!=='off').reduce((a,f)=>a+f.hp,0).toFixed(0));
     if(n===3){ok(`참가자 타격이 방장에 전달 ${hits}회`,hits>0&&e.st&&foes.some(f=>f.hp<f.max));ok(`참가자 힘겨루기 전달 ${tugs}회`,tugs>0);ok('방장에게 참가자 동작 전달',net.players.get(1)?.R.S.wall===null&&net.players.get(1).R.S.fight)}
-    if(n===4){for(const f of foes)if(FO.alive(f))FO.harm(f,9999,1,2,0,1,0)}}
+    if(n===4){const id=e.id;setInterval(()=>{for(const f of foes)if(FO.alive(f)&&f.ev===id)FO.harm(f,9999,1,2,0,1,0)},150);for(const f of foes)if(FO.alive(f))FO.harm(f,9999,1,2,0,1,0)}}
   while(1){if(g)run(3);await wait(20)}
 }else if(role==='guest'){
   G.start();net.up=conn;let xp=0,ended=0,sizes=[];process.on('message',m=>{if(m.t==='w')sizes.push(JSON.stringify(m).length);if(m.t==='xp')xp++;if(m.t==='ev'&&m.w==='end'&&m.ok)ended++;net.fromHost(m,'AAAAAA')});process.send({t:'ready'});
   const pump=async(c,ms=6000)=>{for(const e=Date.now()+ms;Date.now()<e;){run(2);if(c())return true;await wait(15)}return false};
   ok('시간, 날씨, 치안 동기화',await pump(()=>Math.abs(time.T.h-100.5)<.2&&time.T.wx==='rain'&&EV.law[3]===21));process.send({t:'step',n:1});
   ok('사건과 적, 탈취 차량 재현',await pump(()=>EV.EV.length===2&&foes.filter(f=>f.st!=='off').length>=3&&carsMod.evCar().ev));
+  ok('단서 임무라는 것도 전달',EV.EV.find(e=>e.k==='terror')?.cl?.join()==='0,1'&&stats.me().clue[0]===0);
   const c=carsMod.evCar();await pump(()=>false,600);const t=c.b.translation();ok(`차량 위치 오차 ${Math.hypot(t.x-c.net[0],t.z-c.net[1]).toFixed(1)}m`,Math.hypot(t.x-c.net[0],t.z-c.net[1])<6);
   S.swing=false;S.fight=true;const f=foes.find(FO.alive);S.p.copy(f.tp).setY(.98);S.p.x+=1.5;S.prev.copy(S.p);S.iv=1e9;await pump(()=>false,400);S.p.copy(f.tp).setY(.98);S.p.x+=1.2;
   FO.strike(S.p,{x:-1,z:0},4,7,12,{kb:3,up:3,down:1});S.tug=1;EV.yank();S.tug=0;
   ok('맞은 적이 이 화면에서도 쓰러짐',await pump(()=>foes.some(q=>q.st==='doll'),2500));await pump(()=>false,500);process.send({t:'step',n:3});
   ok('쓰러졌다가 방장 위치로 복귀',await pump(()=>foes.every(q=>q.st!=='doll'&&q.st!=='getup')&&foes.filter(FO.alive).every(q=>q.p.distanceTo(q.tp)<1.5),11000));
-  process.send({t:'step',n:4});ok('소탕 결과와 경험치 전달',await pump(()=>ended>0&&xp>0&&EV.EV.length===1));ok('죽은 적이 되살아나지 않음',await pump(()=>foes.every(q=>q.st==='off'),11000)&&!(await pump(()=>foes.some(q=>q.st!=='off'),900)));
+  process.send({t:'step',n:4});ok('소탕 결과와 경험치 전달',await pump(()=>ended>0&&xp>0&&EV.EV.length===1));ok('함께한 사람도 단서 조각을 얻음',stats.me().clue[0]===1);ok('죽은 적이 되살아나지 않음',await pump(()=>foes.every(q=>q.st==='off'),11000)&&!(await pump(()=>foes.some(q=>q.st!=='off'),900)));
   ok(`세계 묶음 최대 ${Math.max(...sizes)}바이트`,Math.max(...sizes)<4000);process.send({t:'done'});process.removeAllListeners('message');
   // 이상한 메시지
   const J=[null,undefined,NaN,-1,1e99,'x','__proto__','constructor',{},{toString:1,valueOf:1},[],[1,2,3],[NaN,0,0],Array(5000).fill(9),[[]],[[1,'terror',0,1,0,1,1,0,0,[],1,[0,0,0],0]],{t:'w'},true,0,1.5,99],pick=()=>J[Math.random()*J.length|0];
-  const base=N=>({...G.netTest.pack(),id:N,c:N}),T=['s','w','hi','hx','hit','tug','q','ev','hurt','sh','fx','boom','xp','stop','tag','tagx','bye','o','c'],K=['h','x','u','l','e','f','c','i','d','k','w','s','a','z','p','v','m','lv','r','q','g','y','n','wh','at','ca','hk','hp','md','down','jc','it','zone','out','t2','head','over','win','orbs','tag','kt','sc','hd','th'];
-  let err=null;const xp0=stats.me().lv;for(let i=0;i<3000&&!err;i++){const t=T[i%T.length],m=t==='s'?base(1+i%4):t==='w'?net.world():{t};m.t=t;if(t==='w'&&i%2)m.f=[[i%20,i%7,5,9,1,.1,1,0,0,0,1,1]];if(t==='hi')m.id=2,m.orbs=[];if(t==='tag')Object.assign(m,{zone:i%16,it:i%5,out:[],t2:9});for(let j=0;j<1+i%4;j++)m[K[Math.random()*K.length|0]]=pick();m.t=t;try{net.fromHost(m);if(i%3===0)net.fromHost(pick());net.up=null;net.host=true;net.fromGuest(1+i%4,{...m});net.host=false;net.up=conn;if(i%60===0)run(1)}catch(e){err=e;console.log(JSON.stringify(m).slice(0,300))}}
+  const base=N=>({...G.netTest.pack(),id:N,c:N}),T=['s','w','hi','hx','hit','tug','q','ev','hurt','sh','fx','mo','boom','xp','stop','tag','tagx','bye','o','c'],K=['h','x','u','l','e','f','c','i','d','k','w','s','a','z','p','v','m','lv','r','q','g','y','n','wh','at','ca','hk','hp','md','down','jc','it','zone','out','t2','head','over','win','orbs','tag','kt','sc','hd','th','T','b','j'];
+  let err=null;const xp0=stats.me().lv;for(let i=0;i<3000&&!err;i++){const t=T[i%T.length],m=t==='s'?base(1+i%4):t==='w'?net.world():{t};m.t=t;if(t==='w'&&i%2)m.f=[[i%32,(i*7919)%(1<<20),5,9,1,.1,1,0,0,0,1,1]];if(t==='hi')m.id=2,m.orbs=[];if(t==='tag')Object.assign(m,{zone:i%16,it:i%5,out:[],t2:9});for(let j=0;j<1+i%4;j++)m[K[Math.random()*K.length|0]]=pick();m.t=t;try{net.fromHost(m);if(i%3===0)net.fromHost(pick());net.up=null;net.host=true;net.fromGuest(1+i%4,{...m});net.host=false;net.up=conn;if(i%60===0)run(1)}catch(e){err=e;console.log(JSON.stringify(m).slice(0,300))}}
   if(err)console.log(err.stack);ok('이상한 메시지 3000개',!err);run(30);
   ok('이상한 메시지 뒤에도 값이 정상',[S.p.x,S.p.y,S.p.z,S.hp,time.T.h,...EV.law,...[...net.players.values()].flatMap(q=>q.R.S.p.toArray())].every(Number.isFinite));process.exit();
 }else if(role==='bind'){

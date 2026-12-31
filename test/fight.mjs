@@ -1,4 +1,4 @@
-// 인자: tp(3인칭 자세) fp(1인칭 자세) hit(타격, 줄 발사와 회수). 없으면 모두
+// 인자: tp(3인칭 자세) fp(1인칭 자세) hit(타격, 줄 발사와 회수) foe(적의 종류와 규칙). 없으면 모두
 // 전투 자세 점검: 비정상 값, 관절 범위, 타격 판정, 1인칭 손이 화면 안에 있는지. IMG=1 이면 그림도 저장
 import { G, THREE, render, save, createCanvas } from './env.mjs';
 const S = G.S, M = G.mods, V = new THREE.Vector3(), IMG = process.env.IMG, out = 'test/out/' + (process.env.OUT || '');
@@ -22,7 +22,7 @@ for (const fp of [false, true].filter(f => on(f ? 'fp' : 'tp'))) for (let c = 0;
   home(false); S.sink = .9; for (let i = 0; i < 20; i++) { S.p.set(11.5, 6, -40); S.ground = false; step('익수'); } snap(row);
   home(false); S.down = 3.2; for (let i = 0; i < 100; i++) { step('쓰러짐'); if (i === 85) snap(row); }
 }
-if (part !== 'hit') ok('자세 값과 관절 범위', !bad.size, [...bad].slice(0, 8).join(', ')); if (on('fp')) ok('1인칭 손이 화면 안', !Object.keys(fpBad).length, Object.keys(fpBad).join(' '));
+if (!['hit', 'foe'].includes(part)) ok('자세 값과 관절 범위', !bad.size, [...bad].slice(0, 8).join(', ')); if (on('fp')) ok('1인칭 손이 화면 안', !Object.keys(fpBad).length, Object.keys(fpBad).join(' '));
 if (on('hit')) {
 // 실제 타격
 G.setChar(1); G.start(); G.setView(false); home(true); const f = M.foes.spawnFoe(2, 11.5, -38.4, 0), h0 = f.hp; M.combat.attack(); for (let i = 0; i < 40; i++) step('타격'); ok('평타가 적 체력을 깎음', f.hp < h0, `${h0} → ${f.hp.toFixed(0)}`);
@@ -39,6 +39,30 @@ for (let c = 0; c < 5; c++) { G.setChar(c); G.start(); G.setView(false); home(fa
   r.on = false; let k = 0; do { S.p.set(22, 40, -22); S.v.set(0, 0, 14); step('회수'); if (R.reel[0]) back.push(R.ropeV[3].reach); if ([3, 9, 15].includes(k)) pic(); } while (++k < 60 && R.reel.some(Boolean));
   const L = out1.at(-1), jump = Math.max(...back.slice(1).map((x, i) => back[i] - x)); ok(G.CHARS[c].name + ' 줄 발사와 회수', out1[0] < L * .5 && back[0] > L * .7 && back.at(-1) < L * .08 && back.every((x, i) => !i || x <= back[i - 1] + .6) && k > 12 && k < 32 && !R.ropeV[3].tip.visible && !bad.size, `길이 ${L.toFixed(0)}m, ${(k / 60).toFixed(2)}초, 한 프레임 최대 ${jump.toFixed(1)}m`); }
 if (IMG) { const sh = createCanvas(6 * 260, 5 * 260), g = sh.getContext('2d'); seq.forEach((r, y) => r.forEach((q, x) => g.drawImage(q, x * 260, y * 260))); save(sh, out + '/ropes.png'); }
+}
+if (on('foe')) {
+// 적의 종류마다 다른 규칙. dt 1/60, 영웅은 (22, -300) 에서 +z 를 본다
+const F = M.foes, { FOE, MOVE } = F.kinds, E = M.events, dt = 1 / 60, go = (s, f) => { for (let i = 0; i < s * 60; i++) { f?.(i); G.frame(dt); } };
+const set = (lv = 1) => { F.clearFoes(); E.resetEvents(true); home(true); S.p.set(22, 0.98, -300); S.prev.copy(S.p); E.conf.crime = false; M.stats.me().lv = lv; M.stats.derive(true); };
+const put = (k, x, z, lv = 5, ev = 7) => { const f = F.spawnFoe(k, 22 + x, -300 + z, ev, lv); f.yaw = Math.PI; f.cool = 99; return f; }, jab = (f, from) => { const h = f.hp; F.strike(from, new THREE.Vector3(0, 0, Math.sign(f.p.z - from.z)), 3, 2, 5, { kb: 0, stun: 0.3, jab: 1 }); return h - f.hp; };
+G.setChar(0); G.start(); G.setView(false); set();
+let f = put(3, 0, 2); go(0.1); const at = (z) => new THREE.Vector3(f.p.x, 0.98, f.p.z + z); f.yaw = Math.PI;
+ok('방패병: 앞에서 친 평타는 막고 뒤에서는 맞는다', jab(f, at(-1.5)) === 0 && jab(f, at(1.5)) > 3); f.st = 'chase'; f.yaw = Math.PI; { const h = f.hp; F.strike(at(-1.5), new THREE.Vector3(0, 0, 1), 3, 2, 5, { kb: 5, stun: 0.5 }); ok('방패병: 스킬은 앞에서도 통하고 방패가 무너진다', f.hp < h && f.st === 'stun' && f.stun >= 1); }
+set(); f = put(3, 0, 5); go(0.1); M.combat.throwHook(); go(0.6); const tied = !!S.hold; go(0.1); ok('방패병: 사슬에 묶이면 방패를 잃는다', tied && f.bare); M.combat.clearFight(); S.hold && M.combat.loose(S);
+set(); f = put(0, 0, 1.6); go(0.1); let n = 0; for (; n < 9 && f.st !== 'block'; n++) { f.st = 'chase'; f.yaw = Math.PI; f.tough = 9; jab(f, at(-1.4)); f.hp = f.max; } const blocked = jab(f, at(-1.4)) === 0; f.yaw = Math.PI; go(0.3); jab(f, at(-1.4)); go(0.6); ok(`같은 평타만 ${n}번 이어 맞으면 막고 되받아친다`, n >= 3 && n <= 5 && blocked && (f.mv === F.kinds.COUNTER || S.hp < S.hpMax));
+set(); f = put(6, 0, 24); f.cool = 0; f.wake = true; let t0 = -1, t1 = -1, hurt = -1; for (let i = 0; i < 900 && hurt < 0; i++) { S.iv = 0; G.frame(dt); if (t0 < 0 && f.st === 'aim') t0 = i; if (t0 >= 0 && t1 < 0 && f.n > 0) t1 = i; if (S.hp < S.hpMax) hurt = i; } ok(`저격수: 조준선 ${((t1 - t0) / 60).toFixed(2)}초 뒤에만 쏜다`, t0 >= 0 && t1 - t0 >= 60 && hurt >= t1);
+set(); F.kinds.lob(new THREE.Vector3(22, 1.5, -290), new THREE.Vector3(22, 0, -300), 1, 2.4, 4); go(0.9); const dry = S.hp === S.hpMax; go(1.2); const burnt = S.hpMax - S.hp; go(F.kinds.BURN - 1.05); const h2 = S.hp; go(1.5, () => (S.calm = 9)); ok(`화염병: 떨어지기 전에는 안전하고 불은 ${F.kinds.BURN}초 뒤 꺼진다`, dry && burnt >= 8 && burnt <= 16 && S.hp >= h2 && !F.kinds.fires.length);
+set(25); for (let i = 0; i < 9; i++) { f = put(i % 3 ? 0 : 4, Math.sin(i) * 4, Math.cos(i) * 4, 7); f.cool = 0; f.wake = true; } let most = 0, sum = 0; go(8, () => { S.hp = S.hpMax; const k = F.foes.filter((q) => F.alive(q) && (q.st === 'swing' || q.pick >= 0) && q.mv !== F.kinds.COUNTER).length; most = Math.max(most, k); sum += k; }); ok(`순번: 아홉이 둘러싸도 한꺼번에 덤비는 적은 많아야 ${most}`, most >= 2 && most <= 3 && sum > 60);
+const crowd = (p) => { set(10); for (let i = 1; i < p; i++) G.netTest.gotState(i, { ...G.netTest.pack(), id: i, c: 0, lv: 10 }); const e = E.begin('terror', S.p.clone().setX(26), 2), L = F.foes.filter((q) => q.ev === e.id && F.alive(q)), r = [L.length, L.filter((q) => q.r.type === 0).map((q) => q.max)[0] || F.spawnFoe(0, 22, -290, e.id, L[0].lv).max, e.wv]; for (const i of [...G.net.players.keys()]) G.netTest.drop(i, true); return r; };
+const one = crowd(1), four = crowd(4); ok(`사람 수: 혼자 ${one[0]}명 체력 ${one[1]}, 넷 ${four[0]}명 체력 ${four[1]}`, four[0] >= one[0] * 1.8 && four[1] > one[1] * 2 && four[2] >= one[2]);
+set(25); f = put(7, 0, 9); const mate = put(0, 2, 8); f.rallyT = 0; f.cool = 0; f.wake = true; go(4, () => (S.hp = S.hpMax)); const up = mate.buf > 0; F.harm(f, 1e5, 0, 0, 0, 0, 0); ok('행동대장이 독려하면 부하가 세지고, 쓰러지면 풀리며 흔들린다', up && !(mate.buf > 0) && mate.st === 'stun');
+set(25); f = put(7, 0, 1.6); go(0.1); f.yaw = 0; F.strike(at(-1.4), new THREE.Vector3(0, 0, 1), 3, 2, 5, { kb: 5, up: 4, down: 1, stun: 0.35, jab: 1 }); const firm = f.st !== 'doll' && f.st !== 'stun'; Object.assign(f, { st: 'swing', mv: F.kinds.RALLY, t: 0.2 }); F.strike(at(-1.4), new THREE.Vector3(0, 0, 1), 3, 7, 5, { stun: 0.1 }); ok('행동대장은 평타 막타에 넘어지지 않고, 독려는 약한 스킬로도 끊긴다', firm && f.st === 'stun');
+{ // 방장이 보낸 세계를 참가자처럼 받아 같은 상태가 되는지
+  set(25); f = put(3, 0, 6); put(7, 3, 9); go(0.1); Object.assign(f, { st: 'swing', mv: 7, t: 0, bare: true, rage: true, buf: 5, len: 9, h: S }); const net = G.net; net.host = true; const w = JSON.parse(JSON.stringify(net.world())); net.host = false; F.clearFoes(); net.up = { open: true, send() {} }; net.fromHost(w); G.frame(dt); const row = w.f.find((a) => a[0] === f.fi);
+  ok('참가자 화면에도 공격, 잃은 방패, 독려, 격분이 그대로 전해진다', row.length === 12 && f.st === 'swing' && f.mv === 7 && f.bare && f.rage && f.buf && f.len === 9 && F.foes.filter((q) => q.st !== 'off').length === 2);
+  net.fromHost({ t: 'mo', a: [22, 2, -290], b: [22, 0, -296], T: 1, d: 4 }); net.fromHost({ t: 'mo', a: [22, 2, -290], b: 'x', T: 1, d: 4 }); net.fromHost({ t: 'mo', a: [22, 2, -290], b: [1, 0, 1], T: 1e9, d: 4 }); const fires = F.kinds.fires.length; S.hp = S.hpMax; S.iv = 0; net.fromHost({ t: 'hurt', d: 5, p: [40, 0, -300], k: 1, r: 2 }); ok('참가자: 화염병은 올바른 것만 받고, 이미 벗어난 공격은 맞지 않는다', fires === 1 && S.hp === S.hpMax); 
+  let died = ''; try { for (const st of [0, 1, 2, 3, 4, 5, 7, 8]) for (let mv = 0; mv < 32; mv++) { net.fromHost({ ...w, f: [[f.fi, st | (mv << 4) | (6 << 12), 50, 90, 22, 0, -294, 1, 0, 0, 7, 5]] }); for (let i = 0; i < 3; i++) G.frame(dt); } } catch (e) { died = e.stack.split('\n').slice(0, 2).join(' '); } ok('참가자: 어떤 상태와 공격 번호가 와도 화면이 멈추지 않는다', !died, died); net.up = null; F.kinds.fires.length = 0; }
+ok('종류마다 체력, 공격, 보상이 있다', FOE.length === 8 && FOE.every((k, i) => k.hp > 0 && k.xp > 0 && k.mv.every((m) => MOVE[m]) && F.foes.some((q) => q.r.type === i) && M.craft.forFoe(i).length)); F.clearFoes();
 }
 if (IMG && shots.length) { const n = Math.max(...shots.filter(Boolean).map(r => r.length)); for (const [k, rs] of [['tp', shots.slice(0, 5)], ['fp', shots.slice(5)]]) { if (!rs.length) continue; const sh = createCanvas(n * 190, 1250), g = sh.getContext('2d'); rs.forEach((r, y) => r.forEach((q, x) => g.drawImage(q, x * 190, y * 250))); save(sh, `${out}/fight_${k}.png`); } }
 process.exit();

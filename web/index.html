@@ -7,7 +7,7 @@
 <style>/* 화면 전체는 1280x720 도면에 그리고 --p 로 함께 커지고 작아진다. 강철 부품 그림은 tools/ui/forge.py 가 만든다 */
 :root{--p:clamp(.6px,min(100vw/1280,100vh/720),2px);--bone:#e6e1d6;--ash:#a3abb0;--ink:#0b0e12;--steel:#2a323a;--hot:#ff6a2b;--warm:#ffcf9a;--acc:#ff6a1c;
 --s:max(11px,calc(14*var(--p)));--m:max(12px,calc(17*var(--p)));--l:max(15px,calc(22*var(--p)));--num:"Bahnschrift","DIN Condensed","Pretendard","Malgun Gothic",sans-serif;
---logo:url(assets/ui/logo.webp?v=1.5.0);--logog:url(assets/ui/logo_glow.webp?v=1.5.0);--heart:url(assets/ui/heart.webp?v=1.5.0);--heartg:url(assets/ui/heart_glow.webp?v=1.5.0);--plate:url(assets/ui/plate.webp?v=1.5.0);--plateg:url(assets/ui/plate_glow.webp?v=1.5.0);--frame:url(assets/ui/frame.webp?v=1.5.0);--slot:url(assets/ui/slot.webp?v=1.5.0);--ring:url(assets/ui/ring.webp?v=1.5.0);--barf:url(assets/ui/bar.webp?v=1.5.0);
+--logo:url(assets/ui/logo.webp?v=2.0.0);--logog:url(assets/ui/logo_glow.webp?v=2.0.0);--heart:url(assets/ui/heart.webp?v=2.0.0);--heartg:url(assets/ui/heart_glow.webp?v=2.0.0);--plate:url(assets/ui/plate.webp?v=2.0.0);--plateg:url(assets/ui/plate_glow.webp?v=2.0.0);--frame:url(assets/ui/frame.webp?v=2.0.0);--slot:url(assets/ui/slot.webp?v=2.0.0);--ring:url(assets/ui/ring.webp?v=2.0.0);--barf:url(assets/ui/bar.webp?v=2.0.0);
 --cut:polygon(calc(17*var(--p)) 0,calc(100% - 17*var(--p)) 0,100% calc(17*var(--p)),100% calc(100% - 17*var(--p)),calc(100% - 17*var(--p)) 100%,calc(17*var(--p)) 100%,0 calc(100% - 17*var(--p)),0 calc(17*var(--p)));--oct:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;overflow:hidden;background:var(--ink);color:var(--bone);font:600 var(--m)/1.55 "Pretendard","Malgun Gothic",sans-serif;user-select:none;word-break:keep-all}
@@ -22,13 +22,13 @@ kbd{display:inline-block;min-width:max(18px,calc(26*var(--p)));padding:0 calc(7*
 #black{position:absolute;inset:0;background:#07090c;opacity:0;pointer-events:none;transition:opacity 1.1s}
 [data-scr=boot] #black{opacity:1;transition:none}[data-scr=title] #shade{opacity:.82}[data-scr=story] #shade{opacity:0}
 .scr{position:absolute;inset:0;padding:calc(44*var(--p)) calc(76*var(--p)) calc(60*var(--p));visibility:hidden;opacity:0;transform:translateX(calc(-26*var(--p)));transition:opacity .28s,transform .45s cubic-bezier(.16,1,.3,1),visibility 0s .28s}
-[data-scr=boot] #s-boot,[data-scr=title] #s-title,[data-scr=story] #s-story,[data-scr=main] #s-main,[data-scr=play] #s-play,[data-scr=make] #s-make,[data-scr=set] #s-set,[data-scr=help] #s-help{visibility:visible;opacity:1;transform:none;transition:opacity .4s .08s,transform .6s .04s cubic-bezier(.16,1,.3,1)}
+[data-scr=boot] #s-boot,[data-scr=title] #s-title,[data-scr=main] #s-main,[data-scr=play] #s-play,[data-scr=make] #s-make,[data-scr=set] #s-set,[data-scr=help] #s-help,[data-scr=tales] #s-tales{visibility:visible;opacity:1;transform:none;transition:opacity .4s .08s,transform .6s .04s cubic-bezier(.16,1,.3,1)}
 .let svg{height:1em;width:auto}.let{display:block;line-height:1}
 /* 로고 하나가 화면을 따라 옮겨 다닌다 */
 #logo{position:absolute;left:0;top:0;width:calc(1130*var(--p));height:calc(660*var(--p));transform-origin:0 0;background:var(--logo) 0 0/100% 100%;opacity:0;transition:transform 1s cubic-bezier(.16,1,.3,1),opacity .5s;pointer-events:none}
 #logo::after{content:"";position:absolute;inset:0;background:var(--logog) 0 0/100% 100%;animation:beat 1.5s infinite}
 #logo.lit::after{animation:none;opacity:var(--u,0)}
-[data-scr=boot] #logo,[data-scr=story].end #logo{opacity:1;transform:translate(calc(50vw - 395*var(--p)),calc(50vh - 262*var(--p))) scale(.7)}
+[data-scr=boot] #logo{opacity:1;transform:translate(calc(50vw - 395*var(--p)),calc(50vh - 262*var(--p))) scale(.7)}
 [data-scr=title] #logo{opacity:1;transform:translate(calc(58*var(--p)),calc(50vh - 262*var(--p))) scale(.68)}
 [data-scr=main] #logo{opacity:1;transform:translate(calc(62*var(--p)),calc(30*var(--p))) scale(.315)}
 @keyframes beat{0%,100%{opacity:.8}8%{opacity:1}18%{opacity:.84}27%{opacity:1}48%{opacity:.8}}
@@ -39,7 +39,7 @@ kbd{display:inline-block;min-width:max(18px,calc(26*var(--p)));padding:0 calc(7*
 /* 불씨 */
 #embers i{position:absolute;bottom:-2%;left:var(--x);width:var(--z);height:var(--z);border-radius:50%;background:#ffb070;box-shadow:0 0 calc(var(--z)*2.5) #ff5a1a;opacity:0;animation:rise var(--t) var(--d) infinite linear}
 @keyframes rise{0%{transform:none;opacity:0}8%{opacity:.95}60%{opacity:.7}100%{transform:translate(var(--dx),-104vh);opacity:0}}
-[data-scr=boot] #embers,[data-scr=story] #embers,[data-scr=set] #embers,[data-scr=help] #embers{display:none}
+[data-scr=boot] #embers,[data-scr=story] #embers,[data-scr=set] #embers,[data-scr=help] #embers,[data-scr=tales] #embers{display:none}
 
 /* 강철 단추: 평소에는 식은 강철, 고르면 달아오른다 */
 .plate{position:relative;display:flex;align-items:center;gap:calc(16*var(--p));height:calc(58*var(--p));padding:0 calc(46*var(--p)) 0 calc(38*var(--p));color:#c3c8c9;isolation:isolate;transition:color .15s,transform .3s cubic-bezier(.16,1,.3,1)}
@@ -99,14 +99,32 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
 #tips{position:absolute;left:calc(76*var(--p));right:calc(70*var(--p));bottom:calc(18*var(--p));display:flex;align-items:center;gap:calc(22*var(--p));font-size:var(--s);color:var(--ash)}#tips span,#bk{display:inline-flex;align-items:center;gap:calc(7*var(--p))}#bk:is(:hover,:focus-visible){color:#fff;outline:0}
 [data-scr=boot] #tips,[data-scr=title] #tips,[data-scr=story] #tips,[data-scr=main] #bk{display:none}
 
-/* ───── 이야기 ───── */
-#s-story{padding:0;transform:none}#s-story::before,#s-story::after{content:"";position:absolute;left:0;right:0;height:11vh;background:#050709}#s-story::before{top:0}#s-story::after{bottom:0}
-#cap{position:absolute;left:0;right:0;bottom:15vh;margin:0;padding:0 12vw;text-align:center;font-size:max(17px,calc(30*var(--p)));font-weight:700;line-height:1.5;text-shadow:0 0 12px #000,0 2px 4px #000;opacity:0;transition:opacity .7s}#cap.on{opacity:1}
-#skip{position:absolute;right:calc(40*var(--p));bottom:calc(11vh/2 - .8em);z-index:1;font-size:var(--s);color:var(--ash)}
+/* ───── 이야기 장면: 위아래 검은 띠, 대사, 인물 소개 ───── */
+#tale{position:fixed;inset:0;visibility:hidden;overflow:hidden;color:var(--bone)}#tale.on{visibility:visible}#tale::before,#tale::after{content:"";position:absolute;left:0;right:0;height:11vh;background:#050709;z-index:1}#tale::before{top:0}#tale::after{bottom:0}
+#tale>i{position:absolute;inset:0;background:#07090c;opacity:0;transition:opacity .28s}#tale.dark>i{opacity:1}
+#skip{position:absolute;right:calc(40*var(--p));bottom:calc(11vh/2 - .8em);z-index:2;font-size:var(--s);color:var(--ash)}
 #five{position:absolute;inset:11vh 0;display:flex}#five div{position:relative;flex:1;overflow:hidden;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);margin-right:-2.2%;opacity:0;transform:translateY(8%);transition:opacity .5s,transform 1s cubic-bezier(.16,1,.3,1)}
 #five div::before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#080b0e,transparent 45%),var(--pic) 50% 12%/auto 128% no-repeat,radial-gradient(ellipse at 50% 34%,color-mix(in srgb,var(--c) 46%,#141b22),#0a0e12 74%)}
-#five div.on{opacity:1;transform:none}#five .let{position:absolute;left:0;right:0;bottom:19%;display:flex;justify-content:center;font-size:calc(40*var(--p))}[data-scr=story].end #five,[data-scr=story].end #skip{display:none}
-[data-scr=story].dark #black{opacity:1}
+#five div.on{opacity:1;transform:none}#five .let{position:absolute;left:0;right:0;bottom:24%;display:flex;justify-content:center;font-size:calc(40*var(--p))}
+#role{position:absolute;left:7vw;top:17vh;opacity:0;transform:translateX(calc(-18*var(--p)));transition:opacity .5s,transform .8s cubic-bezier(.16,1,.3,1)}#role.on{opacity:1;transform:none}#role b{font-size:calc(66*var(--p))}#role span{display:block;margin-top:calc(8*var(--p));font-size:var(--l);font-weight:700;color:var(--warm)}
+#role.mid{left:0;right:0;top:41vh;text-align:center}#role.mid b{display:flex;justify-content:center;font-size:calc(92*var(--p))}#role.mid span{margin-top:calc(16*var(--p))}
+#say{position:fixed;left:0;right:0;bottom:calc(11vh + 14*var(--p));margin:0;padding:0 12vw;text-align:center;font-size:max(17px,calc(27*var(--p)));font-weight:700;line-height:1.45;text-shadow:0 0 10px #000,0 1px 3px #000;opacity:0;transition:opacity .35s;pointer-events:none}#say.on{opacity:1}#say b{display:none;margin-bottom:calc(2*var(--p));font-size:var(--m);font-weight:800;color:color-mix(in srgb,var(--c) 62%,#fff)}#say.who b{display:block}
+.play:not(.cine) #say{bottom:27vh;font-size:max(15px,calc(21*var(--p)))}.cine:not(:has(#tale.on)) #say{bottom:calc(1*var(--p));font-size:max(15px,calc(22*var(--p)));line-height:1.3}
+[data-scr=story]:has(~#tale.end) #logo{opacity:1;transform:translate(calc(50vw - 395*var(--p)),calc(50vh - 262*var(--p))) scale(.7)}
+/* 찢긴 문서: 같은 종이 세 장을 찢긴 모양으로 오려 겹친다 */
+.doc{position:relative;width:calc(300*var(--p));aspect-ratio:.86;color:#241d16;text-shadow:none;filter:drop-shadow(0 calc(3*var(--p)) calc(7*var(--p)) #000b)}
+.doc>div{position:absolute;inset:0;padding:calc(17*var(--p)) calc(20*var(--p));background:radial-gradient(ellipse at 82% 12%,#8a5a2a55,transparent 34%),radial-gradient(ellipse at 10% 94%,#3a200fa6,transparent 30%),repeating-linear-gradient(#0000 0 calc(24*var(--p)),#6a553022 0 calc(25*var(--p))),linear-gradient(100deg,#d8cbae,#c6b48f)}
+.doc>div:nth-child(1){transform:rotate(-.7deg)}.doc>div:nth-child(2){transform:rotate(.6deg) translateX(1.2%)}.doc>div:nth-child(3){transform:rotate(-.4deg)}.doc.full>div{transform:none;transition:transform .7s .5s}
+.doc>.gap{background:#d8cbae14}.doc>.new{animation:piece .8s cubic-bezier(.16,1,.3,1)}@keyframes piece{0%{opacity:0;translate:calc(90*var(--p)) calc(-30*var(--p));rotate:9deg}}
+.doc h4{margin:0 0 calc(9*var(--p));padding-bottom:calc(6*var(--p));border-bottom:calc(2*var(--p)) solid #241d16;font-size:calc(21*var(--p));font-weight:800;line-height:1.15}#panel .doc p,.doc p{margin:0;height:calc(41*var(--p));font-size:max(9px,calc(14.500*var(--p)));font-weight:700;line-height:1.24;color:inherit}#panel .doc span,.doc span{display:block;font-size:max(8px,calc(11.500*var(--p)));font-weight:600;color:#6b5a42}#panel .doc p b,.doc b{font-weight:700;color:inherit}#panel .doc p b.hot,.doc b.hot{color:#8c1206;text-decoration:underline;text-decoration-thickness:calc(1.5*var(--p));text-underline-offset:.22em}
+#panel .doc em,.doc em{position:absolute;right:calc(16*var(--p));bottom:calc(16*var(--p));padding:calc(2*var(--p)) calc(9*var(--p));border:calc(2.500*var(--p)) solid #a3230fb0;color:#a3230fc0;font-style:normal;font-size:calc(18*var(--p));font-weight:800;rotate:-8deg}
+#doc{position:fixed;right:calc(30*var(--p));top:17vh;width:calc(312*var(--p));opacity:0;translate:calc(24*var(--p)) 0;transition:opacity .35s,translate .6s cubic-bezier(.16,1,.3,1);pointer-events:none;text-shadow:0 0 4px #000,0 1px 3px #000}#doc.on{opacity:1;translate:none}.cine #doc{opacity:0}
+.fact{margin-top:calc(12*var(--p));font-size:var(--s);line-height:1.45}.fact b,.fact strong{display:block;font-size:var(--m);line-height:1.4}.fact strong{margin:calc(6*var(--p)) 0 calc(2*var(--p));color:var(--warm);font-size:calc(19*var(--p))}.fact small{font-size:var(--s);color:#d5d9da}
+#panel section{display:grid;grid-template-columns:auto 1fr;gap:calc(26*var(--p))}#panel section>div{display:block;padding:0}#panel section .boss{display:flex;padding:0 0 calc(8*var(--p))}#panel:has(section){width:max(560px,calc(860*var(--p)))}#panel section .boss i{width:calc(108*var(--p));height:calc(108*var(--p))}#panel .doc,#panel .doc>div{display:block}#panel .doc>div{padding:calc(17*var(--p)) calc(20*var(--p))}#panel .doc>.new{animation:none}
+.facts{margin:calc(12*var(--p)) 0 calc(6*var(--p));padding:0;list-style:none;font-size:var(--s);line-height:1.5;color:#b9c0c4}.facts b{color:var(--warm);font-size:var(--m)}
+.clue{display:inline-flex;gap:calc(4*var(--p));vertical-align:-.1em}#panel .clue s{width:calc(13*var(--p));height:calc(17*var(--p));background:#ffffff24;clip-path:polygon(0 8%,30% 0,62% 9%,100% 2%,96% 94%,60% 100%,34% 92%,4% 99%)}#panel .clue s.on{background:#d8cbae}
+.goal{position:relative}#panel .goal b{color:color-mix(in srgb,var(--b) 60%,#fff)}#panel .goal small{display:block;color:var(--ash)}#panel .goal{margin-bottom:calc(6*var(--p));border-bottom:1px solid #ffffff22}.foe.dark i{filter:brightness(0) opacity(.6)}#panel .foe.dark b{color:var(--ash)}
+.reel{display:flex;flex-wrap:wrap;gap:calc(8*var(--p))}.reel span{display:inline-flex;align-items:center;min-height:max(26px,calc(40*var(--p)));padding:0 calc(18*var(--p));color:#7d868c;background:#11161b99}
 
 /* ───── 게임 화면 ───── */
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;color:#f1eee7;font-size:var(--s);line-height:1.5;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #000b,0 1px 2px #000d}.play #hud{opacity:1}
@@ -121,12 +139,15 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
 #hpw i,#xpb i,#bar i,#tug i{position:absolute;inset:0;transform-origin:left}#hp{background:linear-gradient(#fff6e6,#cfc6b4)}#hpg{background:#d2401c;transition:transform .5s .25s}#hpb.low #hp{background:linear-gradient(#ff7a52,#c62a12)}
 #xpb{position:relative;height:max(2px,calc(4*var(--p)));margin:calc(3*var(--p)) calc(24*var(--p)) 0 calc(10*var(--p));background:#0009}#xp{background:var(--acc)}
 #sky{position:absolute;top:calc(18*var(--p));width:100%;text-align:center;font-weight:700}#law{white-space:pre;font-weight:600;opacity:.88}#law.bad{color:#ff9a80;opacity:1}
-#hud:has(#boss:not([hidden])) #alert{top:calc(160*var(--p))}#alert{position:absolute;top:calc(78*var(--p));left:50%;translate:-50%;isolation:isolate;padding:calc(11*var(--p)) calc(58*var(--p));white-space:pre;text-align:center;font-size:var(--l);font-weight:800;opacity:0;transition:opacity .25s}#alert::before{content:"";position:absolute;inset:0;z-index:-1;border:0 solid transparent;border-width:0 calc(36*var(--p));border-image:var(--plate) 0 60 0 60 fill stretch}
+#hud:has(#boss:not([hidden])) #alert{top:calc(204*var(--p))}#alert{position:absolute;top:calc(78*var(--p));left:50%;translate:-50%;isolation:isolate;padding:calc(11*var(--p)) calc(58*var(--p));white-space:pre;text-align:center;font-size:var(--l);font-weight:800;opacity:0;transition:opacity .25s}#alert::before{content:"";position:absolute;inset:0;z-index:-1;border:0 solid transparent;border-width:0 calc(36*var(--p));border-image:var(--plate) 0 60 0 60 fill stretch}
 #side{position:absolute;top:calc(20*var(--p));right:calc(26*var(--p));display:flex;flex-direction:column;gap:calc(12*var(--p));text-align:right;white-space:pre-wrap}#side div:empty{display:none}#tag{font-size:var(--m)}#track:not(:empty){padding:0 calc(14*var(--p)) 0 0;border-right:calc(3*var(--p)) solid var(--hot)}
 #zone{position:absolute;top:21%;width:100%;display:flex;flex-direction:column;align-items:center;gap:calc(12*var(--p));opacity:0;transform:translateY(calc(14*var(--p)));transition:opacity .6s,transform 1.1s cubic-bezier(.16,1,.3,1)}#zone.on{opacity:1;transform:none}#zone b{font-size:calc(68*var(--p));line-height:1}#zone svg{height:1em;width:auto;filter:drop-shadow(0 2px 3px #000a)}#zone span:not(.sr){font:600 var(--l)/1 var(--num);letter-spacing:.2em;color:var(--warm)}
 #boss{position:absolute;top:calc(74*var(--p));left:50%;translate:-50%;width:calc(620*var(--p));text-align:center}#boss p{display:flex;justify-content:center;align-items:baseline;gap:calc(12*var(--p));margin:0 0 calc(5*var(--p));white-space:pre}#boss small{font-size:var(--s);color:color-mix(in srgb,var(--b) 55%,#fff)}#boss b{font-size:calc(24*var(--p));font-weight:800}#boss em{font-style:normal;font-weight:800;color:var(--warm)}
 #bb{position:relative;height:calc(15*var(--p));background:#0a0d10d9;clip-path:polygon(calc(10*var(--p)) 0,calc(100% - 10*var(--p)) 0,100% 50%,calc(100% - 10*var(--p)) 100%,calc(10*var(--p)) 100%,0 50%);overflow:hidden}#bb i{position:absolute;inset:calc(2*var(--p));transform-origin:left}#bg{background:#fff6;transition:transform .7s .25s}#bh{background:linear-gradient(#fff5,#0000 45%),var(--b)}
 #bw{display:flex;align-items:center;justify-content:center;gap:calc(10*var(--p));margin-top:calc(6*var(--p));font-size:var(--s);font-weight:700}#bw div{width:calc(210*var(--p));height:calc(5*var(--p));background:#0a0d10cc;overflow:hidden}#bw i{display:block;height:100%;background:#d8dbe0;transform-origin:left}#bf{display:flex;gap:calc(4*var(--p))}#bf svg{width:calc(17*var(--p));height:calc(17*var(--p));fill:var(--hot);filter:drop-shadow(0 0 3px #000)}#bf .off{fill:#0a0d10cc;stroke:#ffffff55;stroke-width:1.5}#bw.low{color:#ff9a80}#bw.low i{background:var(--hot)}
+#gim{display:flex;align-items:center;justify-content:center;gap:calc(10*var(--p));margin-top:calc(6*var(--p));font-weight:800;white-space:pre;color:#fff}#gimb{width:calc(150*var(--p));height:calc(9*var(--p));background:#0a0d10d9;overflow:hidden}#gimi{display:block;height:100%;background:color-mix(in srgb,var(--b) 70%,#fff);transform-origin:left}
+#dps{position:absolute;left:calc(22*var(--p));top:calc(130*var(--p));width:calc(236*var(--p));padding:calc(10*var(--p)) calc(12*var(--p));background:#0b0e12b8;clip-path:var(--cut);font-size:var(--s);line-height:1.2}#dps p{display:flex;justify-content:space-between;margin:0 calc(6*var(--p)) calc(6*var(--p));font-weight:800}#dpst,#dps div span,#dps small{font-family:var(--num);font-variant-numeric:tabular-nums}
+#dps div{position:relative;display:grid;grid-template-columns:1fr auto;isolation:isolate;padding:calc(3*var(--p)) calc(7*var(--p));margin-top:calc(3*var(--p));background:#ffffff12}#dps div i{position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--c) 46%,#0b0e12);transform-origin:left;transition:transform .25s}#dps div b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#dps div small{grid-column:1/-1;font-size:max(10px,calc(12*var(--p)));white-space:pre;color:#ffffffc4}#dps .me{box-shadow:inset 0 0 0 1px var(--c)}#dps .me b{font-weight:800;color:#fff}#dpsf{display:block;margin:calc(7*var(--p)) calc(6*var(--p)) 0;white-space:pre-line}#dpsf:empty{display:none}
 #enter{position:absolute;top:58%;width:100%;display:flex;flex-direction:column;align-items:center;gap:calc(8*var(--p));opacity:0;scale:1.12;transition:opacity .25s,scale .9s cubic-bezier(.16,1,.3,1)}#enter.on{opacity:1;scale:1}#enter span{font-size:calc(22*var(--p));font-weight:800;letter-spacing:.2em;color:color-mix(in srgb,var(--b) 60%,#fff)}#enter b{font-size:calc(104*var(--p));line-height:1}#enter svg{height:1em;width:auto;filter:drop-shadow(0 3px 4px #000c)}
 .cine #hud>*:not(#enter,#fade){opacity:0!important}#hud::before{content:"";position:absolute;inset:0;border-block:0 solid #000;transition:border-width .45s}.cine #hud::before{border-block-width:9.5vh}.cine #enter{top:auto;bottom:13vh;left:6vw;width:auto;align-items:flex-start}
 #loot{position:absolute;left:calc(224*var(--p));bottom:calc(64*var(--p));display:flex;flex-direction:column;gap:calc(3*var(--p));font-weight:700}#loot p{display:flex;align-items:center;gap:calc(7*var(--p));margin:0}#loot b{color:var(--warm)}
@@ -163,14 +184,15 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
 .foe i,.boss i{flex:none;background:var(--pic) center 20%/cover,#11161b;clip-path:var(--oct)}.foe i{width:calc(46*var(--p));height:calc(46*var(--p));margin:calc(-6*var(--p)) 0}.boss i{width:calc(150*var(--p));height:calc(150*var(--p))}.boss span{display:flex;flex-direction:column;gap:calc(4*var(--p))}#panel .boss b{font-size:calc(34*var(--p));font-weight:800;color:#fff}#panel .foe b,.boss small:first-child{color:var(--b)}
 #map{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(10*var(--p));background:#07090ce0;pointer-events:none}#mapf{position:relative;width:min(86vh,92vw);height:min(86vh,92vw);padding:calc(8*var(--p))}#mapf::after{content:"";position:absolute;inset:0;border:calc(34*var(--p)) solid transparent;border-image:var(--frame) 44 stretch}#map canvas{width:100%;height:100%}#map p{margin:0;font-size:var(--s)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}#embers{display:none}}
-:root{--b0:url(assets/ui/b0.webp?v=1.5.0);--b1:url(assets/ui/b1.webp?v=1.5.0);--b2:url(assets/ui/b2.webp?v=1.5.0);--b3:url(assets/ui/b3.webp?v=1.5.0);--b4:url(assets/ui/b4.webp?v=1.5.0);--b5:url(assets/ui/b5.webp?v=1.5.0);--b6:url(assets/ui/b6.webp?v=1.5.0);--b7:url(assets/ui/b7.webp?v=1.5.0);--b8:url(assets/ui/b8.webp?v=1.5.0);--b9:url(assets/ui/b9.webp?v=1.5.0);--p0:url(assets/ui/p0.webp?v=1.5.0);--p1:url(assets/ui/p1.webp?v=1.5.0);--p2:url(assets/ui/p2.webp?v=1.5.0);--p3:url(assets/ui/p3.webp?v=1.5.0);--p4:url(assets/ui/p4.webp?v=1.5.0)}</style>
+:root{--b0:url(assets/ui/b0.webp?v=2.0.0);--b1:url(assets/ui/b1.webp?v=2.0.0);--b2:url(assets/ui/b2.webp?v=2.0.0);--b3:url(assets/ui/b3.webp?v=2.0.0);--b4:url(assets/ui/b4.webp?v=2.0.0);--b5:url(assets/ui/b5.webp?v=2.0.0);--b6:url(assets/ui/b6.webp?v=2.0.0);--b7:url(assets/ui/b7.webp?v=2.0.0);--b8:url(assets/ui/b8.webp?v=2.0.0);--b9:url(assets/ui/b9.webp?v=2.0.0);--p0:url(assets/ui/p0.webp?v=2.0.0);--p1:url(assets/ui/p1.webp?v=2.0.0);--p2:url(assets/ui/p2.webp?v=2.0.0);--p3:url(assets/ui/p3.webp?v=2.0.0);--p4:url(assets/ui/p4.webp?v=2.0.0)}</style>
 </head>
 <body>
 <div id="hud">
   <div id="fade"></div><div id="red"></div><div id="hurt"></div><div id="nums"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div id="core"></div><div id="life"><p><span id="lv"></span><span id="hpt"></span></p><div id="hpb"><div id="hpw"><i id="hpg"></i><i id="hp"></i></div></div><div id="xpb"><i id="xp"></i></div></div>
   <div id="sky"><div id="time"></div><div id="law"></div></div><div id="alert" role="status"></div>
-  <div id="boss" hidden><p><small id="bs"></small><b id="bn"></b><em id="bp"></em></p><div id="bb"><i id="bg"></i><i id="bh"></i></div><div id="bw"><span>도시 파괴</span><div><i id="bwi"></i></div><span>남은 기회</span><b id="bf"></b></div></div>
+  <div id="boss" hidden><p><small id="bs"></small><b id="bn"></b><em id="bp"></em></p><div id="bb"><i id="bg"></i><i id="bh"></i></div><div id="bw"><span>도시 파괴</span><div><i id="bwi"></i></div><span>남은 기회</span><b id="bf"></b></div><div id="gim" role="status" hidden><span id="gimt"></span><div id="gimb"><i id="gimi"></i></div></div></div>
+  <div id="dps" hidden><p><b id="dpsh"></b><span id="dpst"></span></p><div id="dp0" hidden><i id="dpi0"></i><b id="dpn0"></b><span id="dpd0"></span><small id="dpv0"></small></div><div id="dp1" hidden><i id="dpi1"></i><b id="dpn1"></b><span id="dpd1"></span><small id="dpv1"></small></div><div id="dp2" hidden><i id="dpi2"></i><b id="dpn2"></b><span id="dpd2"></span><small id="dpv2"></small></div><div id="dp3" hidden><i id="dpi3"></i><b id="dpn3"></b><span id="dpd3"></span><small id="dpv3"></small></div><div id="dp4" hidden><i id="dpi4"></i><b id="dpn4"></b><span id="dpd4"></span><small id="dpv4"></small></div><small id="dpsf"></small></div>
   <div id="enter" role="status"><span></span><b class="let"></b></div><div id="loot" role="status"></div>
   <div id="rush"></div><div id="side"><div id="board"></div><div id="tag"></div><div id="track"></div></div>
   <div id="radar"><canvas id="mini" width="360" height="360" aria-label="미니맵"></canvas></div><div id="view"></div>
@@ -185,14 +207,13 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
   <div id="who"><div class="let" id="wname"></div><p id="wtext"></p></div>
   <div id="s-boot" class="scr"><p id="desc" role="status">불러오는 중</p><div id="load"><i id="loadi"></i></div></div>
   <div id="s-title" class="scr"><p><span id="any">아무 키나 누르세요</span></p></div>
-  <div id="s-story" class="scr"><div id="five"><div style="--pic:var(--p0);--c:var(--c0)"><span class="let" data-let>애셔</span></div><div style="--pic:var(--p1);--c:var(--c1)"><span class="let" data-let>카르돈</span></div><div style="--pic:var(--p2);--c:var(--c2)"><span class="let" data-let>제피라</span></div><div style="--pic:var(--p3);--c:var(--c3)"><span class="let" data-let>카젠</span></div><div style="--pic:var(--p4);--c:var(--c4)"><span class="let" data-let>셀레인</span></div></div><p id="cap" role="status"></p><span id="skip">아무 키나 누르면 건너뜁니다</span></div>
   <div id="s-main" class="scr"><nav id="nav">
     <button id="back" type="button" class="plate" hidden><span class="let" data-let>계속하기</span></button>
     <button type="button" class="plate" data-go="solo"><span class="let" data-let>혼자 하기</span></button>
     <button type="button" class="plate" data-go="multi"><span class="let" data-let>함께 하기</span></button>
     <button type="button" class="plate" data-go="set"><span class="let" data-let>설정</span></button>
     <button type="button" class="plate" data-go="help"><span class="let" data-let>조작법</span></button>
-    <button type="button" class="plate" data-go="story" id="tale"><span class="let" data-let>이야기</span></button>
+    <button type="button" class="plate" data-go="tales" id="btale"><span class="let" data-let>이야기</span></button>
     <button id="leave" type="button" class="plate" hidden><span class="let" data-let>방 나가기</span></button>
   </nav></div>
   <div id="s-play" class="scr">
@@ -200,7 +221,7 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
     <div id="cards"></div>
     <p id="need" role="status"></p>
     <div class="opts" role="radiogroup" aria-label="게임 방식">
-      <label><input type="radio" name="gm" value="city" checked><b>자유 도시</b><small>임무와 전투로 도시의 치안을 되찾습니다</small></label>
+      <label><input type="radio" name="gm" value="city" checked><b>자유 도시</b><small>단서를 모아 마피아 조직 헬을 쫓습니다</small></label>
       <label><input type="radio" name="gm" value="tag"><b>술래잡기</b><small>한 구역에서 3분 추격전. 혼자면 봇 셋과 겨룹니다</small></label>
     </div>
     <div id="solo" class="row"><button id="go" type="button" class="plate big"><span class="let" data-let>시작</span></button></div>
@@ -245,8 +266,15 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
       </dl></section>
       <section><h3>전투 모드</h3><dl>
         <dt>전투 모드</dt><dd>왼쪽 버튼 연속 공격, 오른쪽 버튼 사슬 던지기, <kbd data-key="Digit1">1</kbd> <kbd data-key="Digit2">2</kbd> <kbd data-key="Digit3">3</kbd> <kbd data-key="Digit4">4</kbd> 스킬, <kbd data-key="KeyQ">Q</kbd> 회피</dd>
-        <dt>사슬로 잡기</dt><dd>적이나 시민을 오른쪽 버튼으로 잡아 끌고 다니고, 한 번 더 누르면 빙빙 돌려 던집니다. 잡은 채 스윙 모드로 바꾸면 남은 한 손으로 스윙합니다</dd>
+        <dt>사슬로 잡기</dt><dd>적이나 시민을 오른쪽 버튼으로 잡아 끌고 다니고, 한 번 더 꾹 누르는 동안 빙빙 돌리다가 놓으면 던집니다. 오래 돌릴수록 세고 멀리 나가며 한계는 영웅마다 다릅니다. 잡은 채 스윙 모드로 바꾸면 남은 한 손으로 스윙합니다</dd>
         <dt>차량 탈취범</dt><dd>전투 모드에서 사슬로 차를 잡고 왼쪽 버튼을 연타해 멈추면 일당이 내립니다</dd>
+      </dl></section>
+      <section><h3>헬의 조직원</h3><dl>
+        <dt>싸우는 요령</dt><dd>같은 평타만 이어 치면 읽고 막거나 되받아칩니다. 회피, 사슬 잡기, 스킬을 섞으세요. 바닥의 붉은 표시는 차오르기 전에 벗어나고, 발밑의 부채꼴은 화면 밖에서 공격해 오는 쪽을 가리킵니다. 줄어들면 지원병이 오고, 함께 싸우는 사람이 많을수록 적도 늘고 강해집니다</dd>
+        <dt>방패병</dt><dd>앞에서 치는 평타와 총알을 막습니다. 뒤를 잡거나, 사슬로 묶어 방패를 떼거나, 스킬과 돌진으로 무너뜨리세요</dd>
+        <dt>칼잡이</dt><dd>재빨리 파고들어 세 번 베고 빠집니다. 베기가 끝난 틈이나 스킬로 잡습니다</dd>
+        <dt>투척병, 저격수</dt><dd>주황색 원에 화염병이 떨어져 몇 초 동안 탑니다. 저격수의 붉은 조준선이 굵어지면 회피하거나 벽 뒤로 숨으세요. 둘 다 붙으면 약합니다</dd>
+        <dt>파괴자, 행동대장</dt><dd>평타에 밀리지 않습니다. 이름표가 뜨는 행동대장은 부하를 독려해 빠르고 세게 만드니 먼저 쓰러뜨리세요. 독려하려고 지팡이를 들었을 때 스킬로 끊을 수 있습니다</dd>
       </dl></section>
       <section><h3>도시와 임무</h3><dl>
         <dt><kbd data-key="KeyF">F</kbd></dt><dd>구역 기지의 단말기 앞에서 임무 받기</dd>
@@ -255,7 +283,7 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
       </dl></section>
       <section><h3>기술 강화와 레이드</h3><dl>
         <dt>재료</dt><dd>열 가지 재료를 임무, 사건, 범죄자, 등불, 레이드에서 얻어 기지에서 기술을 10단계까지 강화합니다</dd>
-        <dt>레이드</dt><dd>기지에서 빌런을 고릅니다. 바닥의 붉은 표시가 가득 차기 전에 벗어나고, 무릎을 꿇었을 때 몰아치세요. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다</dd>
+        <dt>단서와 레이드</dt><dd>기지의 단서 임무를 세 번 마치면 찢긴 문서 한 장이 맞춰지고, 그 문서에 적힌 헬의 간부에게 도전할 수 있습니다. 바닥의 붉은 표시가 가득 차기 전에 벗어나고, 무릎을 꿇었을 때 몰아치세요. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다</dd>
         <dt><kbd data-key="KeyJ">J</kbd></dt><dd>함께 하기 방에서 레이드 참가, 모집한 사람은 바로 시작</dd></dl></section>
       <section><h3>술래잡기</h3><dl>
         <dt>술래</dt><dd>도망자에게 바짝 다가가면 손으로 잡고, 조금 떨어져 있으면 <kbd data-key="KeyF">F</kbd> 키로 사슬을 던져 잡습니다. 줄을 타는 중에도 던질 수 있고, 벽에 가리면 빗나갑니다</dd>
@@ -269,9 +297,12 @@ dl{display:grid;grid-template-columns:calc(206*var(--p)) 1fr;gap:calc(9*var(--p)
         <dt>Esc</dt><dd>메뉴 열기</dd>
       </dl></section>
   </div></div></div>
+  <div id="s-tales" class="scr"><h2 class="let" data-let>이야기</h2><div class="sheet"><div class="scroll" id="talesl"></div></div></div>
   <div id="tips"><button id="bk" type="button"><kbd>Esc</kbd>뒤로</button><span><kbd>↑</kbd><kbd>↓</kbd>이동</span><span><kbd>Enter</kbd>선택</span></div>
-  <p id="ver">버전 1.5.0</p>
+  <p id="ver">버전 2.0.0</p>
 </div>
+<div id="tale"><i></i><div id="five"><div style="--pic:var(--p0);--c:var(--c0)"><span class="let" data-let>애셔</span></div><div style="--pic:var(--p1);--c:var(--c1)"><span class="let" data-let>카르돈</span></div><div style="--pic:var(--p2);--c:var(--c2)"><span class="let" data-let>제피라</span></div><div style="--pic:var(--p3);--c:var(--c3)"><span class="let" data-let>카젠</span></div><div style="--pic:var(--p4);--c:var(--c4)"><span class="let" data-let>셀레인</span></div></div><div id="role"><b class="let"></b><span></span></div><span id="skip"></span></div>
+<div id="doc" role="status"></div><p id="say" role="status"><b></b><span></span></p>
 <dialog id="full" aria-labelledby="fullh"><form method="dialog">
   <h2 id="fullh">전체 화면으로 즐기는 것을 추천합니다</h2>
   <p>도시가 더 넓게 보이고 조작 중에 창 밖을 누르는 일이 없습니다. 언제든 F11 키로 바꿀 수 있습니다.</p>

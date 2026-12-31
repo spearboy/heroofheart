@@ -46,6 +46,23 @@ const CHM = [
   { lean: 0.26, tw: 0.3, L: [1.2, 0, 0.3, -0.5], R: [-0.7, 0, 0.2, -1.5], k: [0.95, 0.5] }, // 카젠: 낮게 숙이고 전기 쥔 손을 끌며
   { lean: 0.02, tw: 0.2, L: [-0.85, -0.5, 0.3, -1.7], R: [0.6, 0, 0.7, -0.3], k: [0.95, 0.75] }, // 셀레인: 가슴 앞에 별을 모으며
 ];
+/* 미끄러질 때: 걸음을 멈추고 앞발로 버틴다. 칸은 CH 와 같다 */
+const SKID = [
+  { h: 0.52, w: 0.16, st: 0.84, toe: 0.05, b: [0.4, 0.15, -0.35], L: [-0.7, 0, 0.5, -0.5], R: [1.0, 0, 0.6, -0.4], tw: -0.5, grip: 1 }, // 애셔: 옆으로 서서 사슬 쥔 손을 끌며
+  { h: 0.6, w: 0.3, st: 0.56, toe: 0, b: [0.05, 0.12, -0.1], L: [-0.9, 0, 0.6, -0.9], R: [-0.6, 0, 0.75, -0.9], tw: -0.2, grip: 0.8 }, // 카르돈: 다리를 벌리고 뒤로 버티며
+  { h: 0.72, w: 0.05, st: 0.62, toe: 0.2, b: [-0.06, -0.12, 0.05], L: [0.2, 0, 1.4, -0.1], R: [0.2, 0, 1.4, -0.1], tw: 0.1, grip: 0.08 }, // 제피라: 얼음을 지치듯 두 팔을 펴고
+  { h: 0.42, w: 0.2, st: 0.92, toe: 0.1, b: [0.75, 0.3, -0.85], L: [-1.0, 0, 0.25, -0.1], R: [1.1, 0, 0.6, -0.3], tw: 0.3, grip: 0.3 }, // 카젠: 한 손을 땅에 끌며
+  { h: 0.66, w: 0.06, st: 0.68, toe: 0.15, b: [0, -0.1, 0], L: [-1.2, 0, 0.4, -0.2], R: [0.6, 0, 0.9, -0.2], tw: 0.3, grip: 0.12 }, // 셀레인: 앞손으로 균형을 잡으며
+];
+function skid(R, dt, K) {
+  const { S } = R,
+    w = (R.skW = damp(R.skW || 0, S.ground && S.slide ? 1 : 0, 14, dt)),
+    C = SKID[R.ci];
+  if (w < 0.02 || !S.ground) return;
+  if (S.slide) S.phase = R.lastPh;
+  K.leg = K.arm = K.body = 18;
+  sit(R, C, w, C.h, 1, sin(R.clock * 37) * 0.02);
+}
 function charge(R, dt, K, hs) {
   const { S } = R,
     C = CH[R.ci],
@@ -56,9 +73,7 @@ function charge(R, dt, K, hs) {
     st = w * (1 - m), // 멈춰 서 있을 때만 깊이 앉는다
     mv = w * m * Math.min(1, S.jc * 2.5),
     j = S.jc,
-    tr = sin(R.clock * 41) * 0.014 * j * j,
-    pel = 0.16 + C.b[0] * 0.2,
-    h = C.h * lerp(1.12, 0.94, Math.min(1, j * 1.3));
+    tr = sin(R.clock * 41) * 0.014 * j * j;
   K.arm = 13;
   K.body = 13;
   if (mv > 0.01) {
@@ -76,6 +91,12 @@ function charge(R, dt, K, hs) {
     });
   }
   if (st < 0.01) return;
+  sit(R, C, st, C.h * lerp(1.12, 0.94, Math.min(1, j * 1.3)), j, tr);
+  K.roll *= 1 - st;
+}
+// 두 발을 디디고 낮춘 자세를 st 만큼 섞는다. h 골반 높이, j 힘 준 정도, tr 떨림
+function sit(R, C, st, h, j, tr) {
+  const pel = 0.16 + C.b[0] * 0.2;
   mix('pelvis', st, pel);
   mix('spine', st, C.b[0] + tr, C.tw * 0.5);
   mix('chest', st, C.b[1] + j * 0.08, C.tw * 0.5);
@@ -90,7 +111,6 @@ function charge(R, dt, K, hs) {
     mix('wr' + X, st, R.ci === 2 ? 0.5 : 0);
     R.grip[X] = lerp(R.grip[X], C.grip, st);
   }
-  K.roll *= 1 - st;
 }
 /* 벽 달리기. lean 줄 있을 때, 없을 때 벽에서 몸을 세우는 각도 */
 const WALL = [
@@ -209,6 +229,7 @@ export function movePose(R, dt, K) {
   R.hh = S.ground && !(S.land > 0) ? R.ch.scale * (lerp(-0.04, -0.09, run) + cos(S.phase * 2) * lerp(0.014, -0.03 - RUN[R.ci].bounce * 0.12, clamp(run * 1.6, 0, 1))) : null;
   body(R, dt, K, hs);
   charge(R, dt, K, hs);
+  skid(R, dt, K);
   if (S.wall && !S.ground) wall(R, dt, K, hs);
   else if (!S.ground && !S.rope.on) leap(R, K);
   tossArms(R, dt, K);
@@ -618,8 +639,9 @@ export function footLock(R, dt) {
     hs = Math.hypot(S.v.x, S.v.z),
     F = (R.ft ??= { L: foot0(), R: foot0() }),
     act = S.atk || S.cast || (S.hook?.on && !S.hold),
+    ty = S.yaw + R.turn.y, // 몸통째 도는 공격은 발도 함께 돈다
     on =
-      S.ground && R.lift == null && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.hold?.spin && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5);
+      S.ground && !S.roof && R.lift == null && Math.abs(sin(R.turn.y / 2)) < 0.1 && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.hold?.spin && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5);
   R.fw = damp(R.fw || 0, on ? 1 : 0, on ? 16 : 26, dt);
   if (!on) {
     F.L.s = F.R.s = '';
@@ -718,7 +740,8 @@ export function footLock(R, dt) {
       lock = 1;
     }
     // 뒤꿈치를 들면 발볼을 축으로 돈다
-    const yaw = kind === 'plant' || kind === 'step' ? o.yaw : S.yaw,
+    const to = kind === 'plant' || kind === 'step' ? o.yaw : ty,
+      yaw = (o.y = o.s ? o.y + wrap(to - o.y) * (1 - Math.exp(-24 * dt)) : to),
       sy = sin(yaw),
       cy = cos(yaw);
     o.pit = damp(o.pit, pit, 34, dt);
@@ -763,7 +786,7 @@ export function footLock(R, dt) {
       soft = max * 0.95,
       len = Math.max(0.25 * sc, raw > soft ? soft + (max - soft) * (1 - Math.exp((soft - raw) / (max - soft))) : raw); // 다 펴지기 직전에 무릎이 튀지 않게
     _d.normalize();
-    _f.set(sin(S.yaw + s * 0.09), 0, cos(S.yaw + s * 0.09));
+    _f.set(sin(ty + s * 0.09), 0, cos(ty + s * 0.09));
     const c = clamp((A * A + len * len - B * B) / (2 * A * len), -1, 1),
       kn = PI - Math.acos(clamp((A * A + B * B - len * len) / (2 * A * B), -1, 1));
     _b2.copy(_f).addScaledVector(_d, -_f.dot(_d)).normalize();

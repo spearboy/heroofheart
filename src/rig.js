@@ -50,7 +50,7 @@ export const CHARS = [
     ...BASE,
     name: '애셔',
     en: 'ASHER',
-    past: '마피아의 해결사였다. 대교가 무너진 밤의 장부를 태우라는 명령을 어기자, 조직은 애셔를 불길 속에 버렸다. 그 불씨를 사슬에 감고 돌아왔다.',
+    past: '마피아 조직 헬의 넘버 2였다. 빈 창고라던 곳은 관객이 가득한 서커스였다. 멈추려다 등을 베여 불 속에 던져졌지만, 불은 애셔를 태우지 못했다.',
     snap: 5,
     desc: '불씨 사슬. 채찍처럼 휘감겨 걸리는 순간 앞으로 낚아챕니다. 완벽한 타이밍에 줄을 놓으면 남들보다 크게 가속합니다.',
     skill: '잿불 질주',
@@ -64,7 +64,7 @@ export const CHARS = [
     ...BASE,
     name: '카르돈',
     en: 'KARDON',
-    past: '항만의 인양꾼이었다. 무너진 대교 밑에서 동료들을 건지다 홀로 살아남았다. 가라앉은 군함의 추진기와 총포를 몸에 용접하고, 물속에서 하늘로 올라왔다.',
+    past: '폭발 사건을 맡은 형사였다. 범인은 헬이었고, 경찰은 이미 헬의 것이었다. 배지를 버리고 압수 창고의 화기를 두른 자경단이 되었다.',
     reel: 19,
     stretch: 0.7,
     spring: 190,
@@ -78,28 +78,28 @@ export const CHARS = [
     drain: 17,
     scale: 1.1,
     w: 1.2,
-    col: [0x2b2d20, 0x6b3a1e, 0x8f978a, 0x1a1712, 0x35e6c4],
+    col: [0x1c212d, 0x3b3f47, 0xa9b0b8, 0x12141a, 0x35e6c4],
   },
   {
     ...BASE,
     name: '제피라',
     en: 'ZEPHYRA',
-    past: '오페라 극장의 공중 곡예사였다. 붕괴의 증인들을 숨겨 준 밤, 극장은 객석째 불탔다. 금 간 가면을 쓰고 무대 막을 두른 채 마지막 공연을 이어 간다.',
+    past: '달무리 서커스의 공중 곡예사였다. 단원 가운데 홀로 살아남아, 불탄 천막을 두르고 동료의 금 간 가면을 쓴 채 복수에 나섰다.',
     reel: 6,
     lift: 6.5,
-    desc: '무대 막과 밧줄. 바람이 몸을 받쳐 스윙이 가볍고 오래갑니다. 공중에서 스페이스를 누르고 있으면 무대 막을 펼쳐 활공합니다.',
+    desc: '공중그네 줄과 불탄 천막. 바람이 몸을 받쳐 스윙이 가볍고 오래갑니다. 공중에서 스페이스를 누르고 있으면 천막 자락을 펼쳐 활공합니다.',
     skill: '상승 기류',
     sd: '돌풍을 타고 높이 솟구침',
     cd: 7,
     glide: true,
     w: 0.92,
-    col: [0x17141a, 0xd8ccb4, 0xa8874a, 0x4a0f1c, 0xffcf6a],
+    col: [0x17141a, 0xd8ccb4, 0xa08a62, 0x7c1f16, 0xffcf6a],
   },
   {
     ...BASE,
     name: '카젠',
     en: 'KAZEN',
-    past: '대교를 폭파했다는 누명을 쓰고 전기의자에 앉았다. 벼락은 카젠을 죽이지 못했다. 끊어진 구속복 차림으로 진짜 이름들을 쫓는다.',
+    past: '헬의 배선공이었다. 빈 창고라는 말을 믿고 폭탄의 선을 이었다. 희생양으로 사형당했지만 살아남아, 애셔와 함께 헬을 쫓는다.',
     reel: 11,
     desc: '전격 코일. 줄이 크게 늘어났다 튕기며, 가장 빨리 달리고 두 번 점프합니다.',
     skill: '오버드라이브',
@@ -112,15 +112,15 @@ export const CHARS = [
     spring: 42,
     scale: 0.97,
     w: 0.95,
-    col: [0xb8ad99, 0x3f3f41, 0x624635, 0xc58c69, 0x7fc8ff],
+    col: [0x55565b, 0x2b2d33, 0xb06a3c, 0x2a2e3a, 0x7fc8ff],
   },
   {
     ...BASE,
     name: '셀레인',
     en: 'SELEINE',
-    past: '대교의 희생자들을 부검한 검시관이었다. 기록을 고치라는 요구를 거절하자 이름이 지워졌다. 은빛 봉합사로 그날의 사건을 별자리처럼 꿰매 잇는다.',
+    past: '별을 보던 밤, 가족 셋은 서커스를 보러 갔다. 셀레인은 땅 밑에서 깨어난 별을 끝까지 연구해, 별자리를 따라 범인들을 찾아간다.',
     range: 84,
-    desc: '은빛 봉합사. 가장 먼 곳까지 닿습니다. 기술이 더 빠르고 곡예 경험치를 1.5배로 받습니다.',
+    desc: '별자리를 잇는 은빛 실. 가장 먼 곳까지 닿습니다. 기술이 더 빠르고 곡예 경험치를 1.5배로 받습니다.',
     skill: '위상 도약',
     sd: '보는 방향으로 순간 이동',
     cd: 5,
@@ -129,7 +129,7 @@ export const CHARS = [
     scale: 1.01,
     w: 0.9,
     ribbon: 'head',
-    col: [0x1c1d23, 0x3a3c45, 0xc9cde0, 0x101014, 0x9a8cff],
+    col: [0x1e2026, 0x4a3426, 0xb8964e, 0x141a30, 0x9a8cff],
   },
 ];
 /* 곡면 장갑판: 몸 표면 함수 위에 가장자리가 꺾인 판을 얹는다. bot, top 은 숫자나 u(0~1) 함수 */
@@ -507,6 +507,11 @@ export const flat = (g, x, y, z) => g.scale(x, y, z),
           .rotateY((i / n) * 2 * PI),
       ),
     );
+// 별 매듭: 각진 알에서 가로세로로 뻗은 긴 빛살과 그 사이의 짧은 빛살. r 은 긴 빛살의 길이
+export const spark8 = (r) => {
+  const ray = (l, a, b) => new THREE.OctahedronGeometry(r).scale(l, 0.15, 0.15).rotateZ(a).rotateY(b);
+  return mergeGeometries([new THREE.OctahedronGeometry(r * 0.36), ray(1, 0, 0), ray(1, PI / 2, 0), ray(1, 0, PI / 2), ray(0.5, PI / 4, 0), ray(0.5, -PI / 4, 0)]);
+};
 // 애셔의 사슬: 모난 쇠판을 따내고 미늘을 세운 고리. 바깥은 식은 쇠, 안쪽 모서리만 달아올라 있다
 export const barb = () => {
     const P = (a) => a.map(([x, y]) => new THREE.Vector2(x, y)),
@@ -611,26 +616,35 @@ export const ROPES = [
   }, // 곧게 꽂히고 팽팽하게 떤다
   {
     core: 0,
-    gap: 0.13,
-    color: 0xffffff,
-    glow: 0x4a0a18,
+    gap: 0.26,
+    color: 0xc4ad82,
+    glow: 0x2a140a,
     gi: 0.5,
     wind: 0.15,
     fly: 0.18,
     taper: 1,
-    // 주름진 무대 막: 가장자리는 금술, 가운데는 자줏빛 벨벳
+    // 불탄 천막 줄: 붉은 폭과 크림색(color) 폭이 비스듬히 번갈아 온다. 양 끝단은 톱니로 찢기고 그을렸다
     link: () => {
-      const g = new THREE.PlaneGeometry(0.3, 0.15, 12, 1),
-        p = g.attributes.position,
+      let g = new THREE.PlaneGeometry(0.3, 0.28, 12, 2);
+      const e = g.attributes.position;
+      for (let i = 0; i < e.count; i++) {
+        const x = e.getX(i) / 0.15;
+        e.setZ(i, sin(x * 8.5) * 0.017 * (1.15 - x * x * 0.5));
+        if (Math.abs(x) > 0.99 && Math.abs(e.getY(i)) < 0.01) e.setX(i, x * 0.127);
+        e.setY(i, e.getY(i) + x * 0.05);
+      }
+      g.computeVertexNormals();
+      g = g.toNonIndexed(); // 면마다 칠해 줄무늬 경계를 또렷하게 한다
+      const p = g.attributes.position,
         c = new Float32Array(p.count * 3),
         q = new THREE.Color();
       for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i) / 0.15;
-        p.setZ(i, sin(x * 8.5) * 0.017 * (1.15 - x * x * 0.5));
-        q.set(Math.abs(x) > 0.8 ? 0xd9b45c : 0xa81f3c).multiplyScalar(Math.abs(x) > 0.8 ? 1 : 0.6 + 0.4 * cos(x * 8.5) ** 2);
+        const f = Math.floor(i / 6), // 네모 칸 번호: 가로 열둘, 세로 둘
+          x = p.getX(i) / 0.15,
+          e = Math.min(f % 12, 11 - (f % 12)); // 끝단에서 몇 칸 안쪽인가
+        q.set(e ? (f < 12 ? 0xb5362c : 0xffffff) : 0x2a1d17).multiplyScalar((0.6 + 0.4 * cos(x * 8.5) ** 2) * (e === 1 ? 0.45 : 0.72 + 0.28 * h01(f, 3, 7)));
         q.toArray(c, i * 3);
       }
-      g.computeVertexNormals();
       g.setAttribute('color', new THREE.BufferAttribute(c, 3));
       return g;
     },
@@ -641,7 +655,7 @@ export const ROPES = [
       const e = sin(u * PI) * (0.42 + 0.9 * Math.exp(-3 * r.t));
       o.addScaledVector(A, e * sin(u * 7 - t * 4)).addScaledVector(B, e * 0.7 * sin(u * 4.3 - t * 2.7));
     },
-  }, // 느긋하게 물결치는 막
+  }, // 느긋하게 물결치는 천막 줄
   {
     core: 0.017,
     gap: 0.6,
@@ -663,33 +677,21 @@ export const ROPES = [
   }, // 매 순간 꺾임이 바뀌는 번개
   {
     core: 0.009,
-    gap: 0.5,
+    gap: 0.9,
     color: 0xe6e8f4,
     glow: 0x9a8cff,
     gi: 0.7,
     wind: 0.14,
     fly: 0.14,
-    // 실을 가로질러 엇갈린 바늘땀
-    link: () => mergeGeometries([1, -1].map((s) => new THREE.OctahedronGeometry(0.017).scale(1, 8.5, 1).rotateZ(s * 0.85))),
+    // 별자리 줄: 한 마디에 큰 별 하나와 작은 별 하나
+    link: () => mergeGeometries([spark8(0.15), spark8(0.07).rotateY(0.8).translate(0, 0.27, 0)]),
     turn: (i, t) => i * 0.7 + t * 1.5,
-    // 반달로 휜 봉합 바늘: 끝으로 갈수록 가늘다
-    tip: () => {
-      const g = new THREE.TorusGeometry(0.24, 0.032, 6, 22, PI * 1.1),
-        p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const a = Math.atan2(p.getY(i), p.getX(i)),
-          k = clamp(((a < -PI / 2 ? a + 2 * PI : a) / (PI * 1.1)) * 3, 0.06, 1),
-          x = cos(a) * 0.24,
-          y = sin(a) * 0.24;
-        p.setXYZ(i, x + (p.getX(i) - x) * k, y + (p.getY(i) - y) * k, p.getZ(i) * k);
-      }
-      g.computeVertexNormals();
-      return g;
-    },
+    // 별 갈고리: 큰 별에서 뒤로 휜 발톱 넷
+    tip: () => mergeGeometries([spark8(0.34).translate(0, 0.12, 0), claw(4).toNonIndexed().rotateX(PI).scale(1.25, 1.1, 1.25).translate(0, 0.16, 0)]),
     fx: [0xcfc6ff, 0xffffff],
     path() {},
   },
-]; // 팽팽한 은빛 봉합사에 바늘땀이 이어진다
+]; // 팽팽한 은빛 선에 크고 작은 별 매듭이 이어진다
 export const RSEG = 20,
   RMAX = 320;
 export function makeRope(k) {

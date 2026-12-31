@@ -1,11 +1,12 @@
 // 메뉴 화면: 불러오기 → 이야기(처음 한 번) → 타이틀 → 메인 메뉴 → 캐릭터 칸, 영웅 선택, 설정, 조작법
-import * as THREE from 'three';
-import { $, CALM, G, PI, S, clamp, cos, damp, sin } from './core.js';
+import { $, G, PI, S, clamp, cos, damp, sin } from './core.js';
 import { lettering } from './letters.js';
 import { SK } from './combat.js';
 import { CHARS } from './rig.js';
 import { sfx } from './audio.js';
-import { T } from './time.js';
+import { PART } from './story.js';
+import { firstTime, play, sceneName, seen, stopTale } from './tale.js';
+import { slots } from './stats.js';
 
 const all = (q, r = document) => [...(r.querySelectorAll?.(q) || [])],
   hex = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -34,16 +35,13 @@ export const icon = (d) => `<path fill-rule="evenodd" d="${d}"/>`;
 export const skillIcons = (ci) => [...SK[ci].map((k) => icon(ICON[k.k])), icon(OWN[ci])];
 
 /* ───── 화면 전환 ───── */
-const BACK = { play: 'main', set: 'main', help: 'main', make: 'play' };
+const BACK = { tales: 'main', play: 'main', set: 'main', help: 'main', make: 'play' };
 let from = null; // 화면을 떠날 때 고르고 있던 단추
 export function go(name) {
   const old = G.scr;
   G.scr = name;
   $('menu').dataset.scr = name;
-  if (name !== 'story') {
-    G.shot = null;
-    $('menu').classList.remove('end', 'dark');
-  }
+  if (name === 'tales') drawTales();
   if (name === 'set') $('opt').ontoggle?.();
   if (old === name || S.mode === 'play') return;
   if (!old) from = null;
@@ -91,14 +89,13 @@ export function menuKey(e) {
   best?.focus();
 }
 function any() {
-  if (G.scr === 'story') endStory();
+  if (G.scr === 'story') stopTale(true);
   else if (G.scr === 'title') go('main');
 }
 $('menu').onpointerdown = () => any();
 $('nav').onclick = (e) => {
   const k = e.target.closest('[data-go]')?.dataset.go;
   if (!k) return;
-  if (k === 'story') return story();
   if (k !== 'solo' && k !== 'multi') return go(k);
   $('t' + k).onclick();
   go('play');
@@ -132,66 +129,32 @@ export function showHero(ci, lv, text) {
 }
 
 /* ───── 메뉴 카메라: 화면마다 거리와 각도가 다르고 부드럽게 옮겨 간다 ───── */
-const VIEWS = { title: [5.6, -0.95, 0.02, 700], main: [3.5, -0.55, 0.05, 500], play: [3.5, -0.5, 0.05, 780], make: [2.9, -0.28, 0.03, 780], set: [4.6, -0.8, 0.08, 880], help: [4.6, -0.8, 0.08, 880] };
+const VIEWS = { title: [5.6, -0.95, 0.02, 700], main: [3.5, -0.55, 0.05, 500], play: [3.5, -0.5, 0.05, 780], make: [2.9, -0.28, 0.03, 780], set: [4.6, -0.8, 0.08, 880], help: [4.6, -0.8, 0.08, 880], tales: [4.6, -0.8, 0.08, 880] };
 const v = [6, -1, 0.02, 700];
 export function menuView(dt) {
-  if (!G.shot) G.viewH = $('back').hidden && !G.live ? 17.5 : null; // 쉬는 동안이 아니면 해 질 녘을 배경으로 쓴다
+  if (!G.tale) G.viewH = $('back').hidden && !G.live ? 17.5 : null; // 쉬는 동안이 아니면 해 질 녘을 배경으로 쓴다
   const w = VIEWS[G.scr] || VIEWS.title,
     p = clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.6, 2);
   for (let i = 0; i < 4; i++) v[i] = damp(v[i], w[i], 3.2, dt);
   return { D: v[0], yaw: S.yaw + PI + v[1] + sin(G.clock * 0.25) * 0.12, pit: v[2], x: Math.min(v[3] * p, innerWidth * 0.8) };
 }
 
-/* ───── 이야기: 실제 도시를 비추는 짧은 장면들. 시간은 게임 화면이 그려질 때만 흐른다 ───── */
-const A = (x, y, z) => new THREE.Vector3(x, y, z);
-const TALE = [
-  [6.0, 22.6, 0.8, '십 년 전 비 오던 밤, 이 자리에 있던 대교가 무너졌다.', A(300, 3, 92), A(285, 5, 74), A(292, 6, 22), A(276, 7, 22)],
-  [6.4, 21.5, 0.75, '시장과 경찰과 조직이 장부 하나에 서명했고, 진실은 거기에 묻혔다.', A(-25.5, 3, -30), A(-25.5, 9, -22), A(-6, 46, 34), A(4, 52, 34)],
-  [5.6, 23.2, 0.5, '그날 이후 이 도시의 밤은 한 번도 끝나지 않았다.', A(-140, 124, -160), A(-100, 104, -124), A(40, 18, 60), A(50, 22, 60)],
-  [6.6, 20.2, 0, '모든 것을 잃은 다섯이 돌아왔다. 장부에는 열 개의 이름이 있다.', A(70, 60, -80), A(60, 56, -70), A(0, 30, 0), A(0, 30, 0)],
-  [3.4, 18.45, 0, '', A(34, 41, -40), A(30, 39, -36), A(11.5, 33, -9), A(11.5, 33, -9)],
+/* ───── 이야기: 서막, 영웅의 과거, 쓰러뜨린 간부까지의 장면을 다시 본다 ───── */
+const TALES = [
+  ['서막', ['open']],
+  ['다섯 사람', [0, 1, 2, 3, 4].map((i) => 'hero' + i)],
+  ...PART.map(([t, a, b], i) => [`${i + 1}장 ${t}`, Array.from({ length: b - a }, (_, j) => 'c' + (a + j))]),
 ];
-let cut = -1,
-  ct = 0;
-const _p = A(0, 0, 0),
-  _q = A(0, 0, 0);
-export function story() {
-  cut = -1;
-  ct = 1e9;
-  go('story');
-  $('menu').classList.add('dark');
-  G.shot = shot;
+export const beaten = () => Math.max(0, ...['solo', 'multi'].flatMap((k) => slots(k).map((h) => (h ? h.won.concat(0).findIndex((n) => !n) : 0))));
+function drawTales() {
+  const w = beaten();
+  $('talesl').innerHTML = TALES.map(([t, L]) => `<section><h3>${t}</h3><div class="reel">${L.map((n) => (seen(n, w) ? `<button type="button" class="lite" data-t="${n}">${sceneName(n)}</button>` : '<span>아직 모르는 이야기</span>')).join('')}</div></section>`).join('');
 }
-function shot(cam, dt) {
-  ct += dt;
-  if (cut < 0 || ct > TALE[cut][0]) {
-    if (++cut >= TALE.length) return endStory();
-    ct = 0;
-  }
-  const [len, h, rain, text, a, b, c, d] = TALE[cut],
-    u = ct / len,
-    e = u * u * (3 - 2 * u),
-    m = $('menu').classList;
-  G.viewH = h;
-  T.rain = rain;
-  T.wet = rain ? 1 : 0;
-  T.cloud = rain ? 0.55 : 0.15;
-  cam.position.copy(_p.lerpVectors(a, b, CALM ? 0.5 : e));
-  cam.lookAt(_q.lerpVectors(c, d, CALM ? 0.5 : e));
-  cam.fov = 48;
-  m.toggle('dark', ct > len - 0.75 || ct < 0.15); // 장면 사이는 어두워졌다 밝아진다
-  m.toggle('end', cut === 4);
-  $('cap').classList.toggle('on', !!text && ct > 0.7 && ct < len - 0.9);
-  if (text && $('cap').textContent !== text) $('cap').textContent = text;
-  all('#five div').forEach((x, i) => x.classList.toggle('on', cut === 3 && ct > 0.5 + i * 0.45));
-}
-function endStory() {
-  try {
-    localStorage.heartStory = 1;
-  } catch {}
-  T.rain = T.wet = 0;
-  go('title');
-}
+$('talesl').onclick = (e) => {
+  const n = e.target.closest('[data-t]')?.dataset.t;
+  if (n) go('story'), play(n, () => go('tales'));
+};
+$('tale').onpointerdown = () => S.mode !== 'play' && stopTale(true);
 
 /* ───── 불러오기 ───── */
 export const load = (t, u) => {
@@ -215,11 +178,7 @@ function askFull(next) {
 export function begin(again) {
   $('logo').classList.remove('lit');
   if (S.mode === 'play' || (G.scr !== 'boot' && !again)) return;
-  let seen;
-  try {
-    seen = localStorage.heartStory;
-  } catch {}
-  askFull(() => (seen ? go('title') : story()));
+  askFull(() => go(firstTime('open', () => go('title')) ? 'story' : 'title'));
 }
 G.scr = 'boot';
 export function initUi() {

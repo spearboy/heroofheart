@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, sin, cos } from './core.js';
-import { box, rbox, cyl, orb, ringG, turn, join, paint } from './geo.js';
+import { box, rbox, cyl, orb, ringG, slab, turn, join, paint } from './geo.js';
 import { cbox, finish, tube } from './surface.js';
 
 export const DIM = { TH: 0.43, SH: 0.42, UA: 0.28, hip: 0.93, foot: 0.08 }; // 키 약 1.75m 기준
@@ -657,6 +657,55 @@ const hand = (s) =>
       .translate(-s * 0.006, -0.03, 0.034),
   );
 // 소지품: [관절, 모양]
+/* 헬의 문양과 방패 */
+const bent = (x, z) => z - 0.45 * x * x; // 방패가 앞으로 불룩한 만큼
+// 모서리가 둥근 테두리 위의 점
+const rim = (a, w, h, z) => {
+  const k = (v) => Math.sign(v) * Math.abs(v) ** 0.45,
+    x = k(cos(a)) * w;
+  return [x, k(sin(a)) * h, bent(x, z)];
+};
+function curved(c, w, h, z, back) {
+  const g = new THREE.PlaneGeometry(w, h, 12, h > 0.5 ? 14 : 1),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i);
+    const y = p.getY(i);
+    if (h > 0.5) x *= (1 - Math.abs((2 * y) / h) ** 5 * 0.16); // 위아래로 갈수록 좁아진다
+    p.setXYZ(i, back ? -x : x, y, bent(x, z));
+  }
+  g.computeVertexNormals();
+  return paint(g, c);
+}
+// 금 간 심장: 가운데를 가르는 지그재그 틈으로 두 쪽이 벌어졌다. z 만큼 앞에 놓인 평평한 무늬
+const heart = (s, z, c = '#0a0a0d') =>
+  join(
+    [-1, 1].map((d) => {
+      const crack = [[0.05, 0.42], [-0.14, 0.16], [0.13, -0.06], [-0.1, -0.34], [0.03, -0.62]],
+        q = new THREE.Shape();
+      crack.forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo']((x + d * 0.06) * s, y * s));
+      q.lineTo(d * 0.06 * s, -0.98 * s);
+      q.bezierCurveTo(d * 0.5 * s, -0.55 * s, d * 1.12 * s, -0.1 * s, d * 1.05 * s, 0.42 * s);
+      q.bezierCurveTo(d * 1.0 * s, 0.95 * s, d * 0.3 * s, 1.02 * s, (0.05 + d * 0.06) * s, 0.42 * s);
+      return paint(new THREE.ShapeGeometry(q, 8).translate(0, 0, z), c);
+    }),
+  );
+const knife = () =>
+  hold(
+    // 휜 외날 칼: 날, 피홈, 코등이, 감은 손잡이
+    slab('#aeb4bd', [[0.05, -0.016], [0.2, -0.02], [0.3, -0.008], [0.37, 0.03], [0.27, 0.026], [0.05, 0.018]], 0.006, 0.0025),
+    slab('#5a5f6a', [[0.07, 0.006], [0.24, 0.012], [0.24, 0.004], [0.07, -0.002]], 0.009, 0.002),
+    cbox('#2b2d35', 0.02, 0.07, 0.012, 0.003, 0, 0, 0.048),
+    turn('#5a1512', Array.from({ length: 11 }, (_, i) => [-0.07 + i * 0.011, i % 2 ? 0.0135 : 0.016]), 1, 1, 8).rotateX(PI / 2),
+  )
+    .rotateX(0.55)
+    .translate(0, -0.3, 0);
+const band = (r) =>
+  join(
+    // 왼팔 완장: 검붉은 띠와 바깥쪽의 심장
+    turn('#8e1a14', [[-0.2, r * 0.985], [-0.195, r + 0.004], [-0.115, r + 0.004], [-0.11, r * 0.985]], 1, 1, 18),
+    heart(0.036, 0).rotateY(PI / 2).translate(r + 0.007, -0.152, 0),
+  );
 const ITEM = {
   backpack: [
     'chest',
@@ -999,6 +1048,121 @@ const ITEM = {
         box('#ff3b2e', 0.02, 0.05, 0.005, 0, 0, 0.972),
       ).translate(0, -0.3, 0),
   ],
+  /* 헬의 조직원이 드는 것. 무늬는 모두 금 간 검은 심장 */
+  shield: [
+    'elL',
+    () =>
+      hold(
+        // 휜 방탄 방패: 앞뒤 껍데기, 쇠테, 들여다보는 창, 가로 보강쇠와 못, 가운데 심장
+        curved('#2a1416', 0.66, 1.12, 0),
+        curved('#15151a', 0.66, 1.12, -0.022, true),
+        tube('#6d7480', Array.from({ length: 41 }, (_, i) => rim((i / 40) * PI * 2, 0.33, 0.56, 0)), 0.014, 90, 6),
+        curved('#0c0d11', 0.42, 0.1, 0.008).translate(0, 0.36, 0),
+        curved('#6b1512', 0.44, 0.012, 0.012).translate(0, 0.42, 0),
+        curved('#6b1512', 0.44, 0.012, 0.012).translate(0, 0.3, 0),
+        [-0.24, -0.42].map((y) => curved('#4a4f5a', 0.6, 0.05, 0.01).translate(0, y, 0)),
+        [-1, 1].flatMap((x) => [-0.24, -0.42, 0.36].map((y) => orb('#9aa0aa', 0.014, x * 0.255, y, 0.022 - 0.45 * 0.065, 1, 1, 0.6, 8, 6))),
+        paint(new THREE.CircleGeometry(0.135, 28).translate(0, 0.05, 0.016), '#8e1a14'),
+        heart(0.105, 0.02).translate(0, 0.05, 0),
+        cbox('#2b2d35', 0.05, 0.24, 0.04, 0.008, 0.06, 0, -0.05),
+      )
+        .translate(-0.12, 0.1, 0.36)
+        .rotateX(1.95),
+  ],
+  knifeR: ['elR', () => knife()],
+  knifeL: ['elL', () => knife()],
+  bottle: [
+    'elR',
+    () =>
+      hold(
+        // 심지를 꽂은 술병
+        turn('#4d6b32', [[-0.1, 0], [-0.1, 0.038], [0.05, 0.04], [0.095, 0.016], [0.15, 0.015], [0.155, 0.018], [0.165, 0.018], [0.165, 0]], 1, 1, 12),
+        turn('#c9a45a', [[-0.05, 0.0405], [0.02, 0.041]], 1, 1, 12),
+        tube('#d8cdb8', [[0, 0.15, 0], [0.004, 0.19, 0.006], [0.02, 0.215, 0.012], [0.03, 0.195, 0.02]], 0.011, 8, 5),
+        orb('#ff8a2a', 0.017, 0.01, 0.222, 0.01, 1, 1.4, 1, 8, 6),
+      )
+        .rotateX(PI / 2)
+        .translate(0, -0.3, 0.03),
+  ],
+  rack: [
+    'chest',
+    () =>
+      hold(
+        // 등에 진 병 상자와 멜빵
+        cbox('#4a3320', 0.34, 0.2, 0.15, 0.008, 0, 0.13, -0.24),
+        [0.06, 0.13, 0.2].map((y) => cbox('#6b4a2c', 0.352, 0.03, 0.162, 0.004, 0, y, -0.24)),
+        [-1, 0, 1].map((x) => turn(x ? '#4d6b32' : '#7a4a22', [[0.1, 0.036], [0.24, 0.036], [0.285, 0.015], [0.34, 0.015], [0.34, 0]], 1, 1, 9).translate(x * 0.105, 0, -0.24)),
+        [-1, 0, 1].map((x) => box('#d8cdb8', 0.014, 0.05, 0.01, x * 0.105 + 0.008, 0.355, -0.24)),
+        [-1, 1].map((s) => tube('#2b211a', [[s * 0.11, 0.05, -0.16], [s * 0.13, 0.36, -0.13], [s * 0.125, 0.4, -0.01], [s * 0.115, 0.32, 0.125], [s * 0.12, 0.08, 0.13]], 0.012, 20, 5)),
+      ),
+  ],
+  gasmask: [
+    'head',
+    () =>
+      hold(
+        // 고무 얼굴판, 둥근 유리 둘, 앞으로 나온 정화통, 옆 통
+        orb('#22242a', 0.094, 0, 0.095, 0.035, 0.98, 1.12, 0.92, 16, 12),
+        [-1, 1].flatMap((s) => [
+          cyl('#565c68', 0.036, 0.034, 0.022, 0, 0, 0, 16).rotateX(PI / 2).rotateY(s * 0.32).translate(s * 0.042, 0.135, 0.108),
+          cyl('#ff5a2a', 0.026, 0.026, 0.004, 0, 0, 0, 16).rotateX(PI / 2).rotateY(s * 0.32).translate(s * 0.046, 0.135, 0.12),
+        ]),
+        cyl('#3a3d47', 0.034, 0.03, 0.05, 0, 0, 0, 14).rotateX(PI / 2 + 0.35).translate(0, 0.055, 0.128),
+        cyl('#6d7480', 0.043, 0.043, 0.034, 0, 0, 0, 16).rotateX(PI / 2 + 0.35).translate(0, 0.043, 0.163),
+        [0.014, 0.026].map((r) => paint(new THREE.TorusGeometry(r, 0.003, 4, 14).rotateX(0.35).translate(0, 0.0375, 0.18), '#22242a')),
+        cyl('#6d7480', 0.03, 0.03, 0.03, 0, 0, 0, 14).rotateZ(PI / 2).rotateY(-0.7).translate(-0.077, 0.055, 0.09),
+        [0.16, 0.1].map((y) => ringG('#101116', 0.101, 0.006, 0, y, 0.0)),
+      ),
+  ],
+  rifle: [
+    'elR',
+    () =>
+      hold(
+        // 총구는 아래(-y). 긴 총열과 큰 조준경, 접은 두 다리, 나무 개머리
+        cbox('#3a2417', 0.044, 0.42, 0.06, 0.014, 0, -0.5, 0.03),
+        cbox('#1a1b20', 0.046, 0.3, 0.05, 0.008, 0, -0.42, 0.06),
+        cyl('#26262c', 0.014, 0.012, 0.78, 0, -1.03, 0.055, 10),
+        turn('#17181d', [[-1.56, 0.01], [-1.56, 0.024], [-1.44, 0.024], [-1.43, 0.014]], 1, 1, 10).translate(0, 0, 0.055),
+        [-1.47, -1.5, -1.53].map((y) => box('#ff3b2e', 0.05, 0.006, 0.01, 0, y, 0.055)),
+        cyl('#17181d', 0.024, 0.024, 0.22, 0, -0.42, 0.122, 12),
+        turn('#17181d', [[-0.6, 0.026], [-0.6, 0.036], [-0.54, 0.036], [-0.52, 0.024]], 1, 1, 12).translate(0, 0, 0.122),
+        turn('#17181d', [[-0.32, 0.024], [-0.3, 0.032], [-0.25, 0.032], [-0.25, 0.024]], 1, 1, 12).translate(0, 0, 0.122),
+        cyl('#ff4a2a', 0.029, 0.029, 0.002, 0, -0.602, 0.122, 12),
+        [-0.36, -0.48].map((y) => cbox('#26262c', 0.02, 0.022, 0.05, 0.004, 0, y, 0.095)),
+        [-1, 1].map((s) => cyl('#2b2d35', 0.006, 0.006, 0.26, s * 0.022, -0.86, 0.02, 6)),
+        cbox('#17181d', 0.028, 0.1, 0.06, 0.006, 0, -0.42, 0.0),
+        cbox('#3a2417', 0.03, 0.05, 0.1, 0.01, 0, 0, 0).rotateX(0.35).translate(0, -0.3, -0.03),
+        cbox('#3a2417', 0.04, 0.24, 0.05, 0.014, 0, -0.14, 0.03),
+        cbox('#3a2417', 0.042, 0.05, 0.13, 0.014, 0, -0.03, 0.005),
+        cyl('#8f949d', 0.006, 0.006, 0.05, 0.035, -0.34, 0.06, 6).rotateZ(0),
+      ),
+  ],
+  stick: [
+    'elR',
+    () =>
+      hold(
+        // 검은 지팡이: 은으로 된 심장 손잡이와 금테
+        turn('#17141a', [[-0.02, 0.014], [0.74, 0.011]], 1, 1, 10),
+        turn('#c9a45a', [[0.0, 0.017], [0.03, 0.0175], [0.035, 0.0145]], 1, 1, 10),
+        turn('#c9ccd2', [[0.74, 0.012], [0.78, 0.012], [0.79, 0.006], [0.79, 0]], 1, 1, 10),
+        orb('#c9ccd2', 0.034, 0, -0.045, 0, 1, 1, 1, 12, 9),
+        [-1, 1].map((x) => box('#8e1a14', 0.02, 0.008, 0.012, x * 0.014, -0.04, 0.031)),
+      )
+        .rotateX(PI / 2)
+        .translate(0, -0.3, 0),
+  ],
+  pistol: [
+    'elL',
+    () =>
+      hold(
+        cbox('#c9a45a', 0.026, 0.2, 0.034, 0.005, 0, -0.42, 0.045),
+        cbox('#7a5a22', 0.022, 0.17, 0.024, 0.004, 0, -0.41, 0.018),
+        cbox('#1a1b20', 0.026, 0.05, 0.1, 0.007, 0, 0, 0).rotateX(0.28).translate(0, -0.32, -0.03),
+        cyl('#17181d', 0.008, 0.008, 0.03, 0, -0.53, 0.047, 8),
+        tube('#7a5a22', [[0, -0.35, 0.006], [0, -0.355, -0.024], [0, -0.395, -0.024], [0, -0.405, 0.006]], 0.0035, 8, 4),
+      ),
+  ],
+  band: ['shL', () => band(0.069)],
+  bandbig: ['shL', () => band(0.093)],
   plate: [
     'chest',
     () =>
@@ -1472,45 +1636,53 @@ JOBS.forEach((j, a) => {
   }
 });
 
-/* ───── 적: 몽둥이 돌격수, 총잡이, 중장갑 파괴자 ───── */
+/* ───── 적: 마피아 헬의 조직원 여덟 종류. 번호와 능력치는 foeKinds.js 의 FOE 와 같은 순서 ─────
+   top 겉옷, coat 옷 색 셋, wear 스킨 메시에서 켜는 부품, tie 복면·목도리·넥타이 색, item 갑옷·앞치마 색, metal 쇠, hold 손에 들거나 덧붙이는 단단한 부품 */
+const HELL = [
+  { top: 'hoodie', coat: ['#2a2529', '#33232a', '#232328'], wear: ['hood', 'bala', 'goggles'], hold: ['bat', 'band'], h: 1, w: 1, pace: 1.7 },
+  { top: 'coat', coat: ['#4a2226', '#2c2a30', '#3a2624'], wear: ['tac', 'bala', 'goggles', 'plate'], hold: ['gun', 'band'], item: '#2b2a31', h: 1.02, w: 0.98, pace: 1.5 },
+  { top: 'puffer', coat: ['#3a3d47', '#4a2c2c', '#2f2d33'], wear: ['heavy', 'helm', 'bala'], hold: ['hammer', 'bandbig'], item: '#6d7480', metal: 1, h: 1.2, w: 1.32, pace: 1.2 },
+  { top: 'shirt', coat: ['#26242a', '#2d2226', '#222329'], wear: ['tac', 'plate', 'helm', 'bala'], hold: ['shield'], item: '#3a2224', h: 1.06, w: 1.12, pace: 1.3 },
+  { top: 'tee', coat: ['#1c1b20', '#2a171a', '#1b1d23'], wear: ['bala', 'goggles', 'scarf'], hold: ['knifeR', 'knifeL'], tie: '#8e1a14', skin: '#3a3036', h: 0.95, w: 0.86, pace: 2 },
+  { top: 'shirt', coat: ['#4a3b2c', '#3c3530', '#4a3226'], wear: ['bala', 'apron'], hold: ['gasmask', 'bottle', 'rack'], item: '#2c211b', h: 0.99, w: 1.1, pace: 1.4 },
+  { top: 'coat', coat: ['#1d1f25', '#262026', '#1c2326'], wear: ['hood', 'bala', 'goggles'], hold: ['rifle', 'band'], h: 1.07, w: 0.9, pace: 1.4 },
+  { top: 'suit', coat: ['#231a1e', '#1b1b21', '#2e1618'], wear: ['vshirt', 'tie', 'shades'], hat: 'fedora', face: '#cf9468', tie: '#a01c16', hold: ['stick', 'pistol', 'bandbig'], h: 1.13, w: 1.16, pace: 1.5 },
+];
 const foeOf = (type, v) => {
   const P = [],
     put = (k, c = W) => P.push([k, c]),
-    coat = [
-      ['#2a2c35', '#3a2f35', '#30343a'],
-      ['#4a2226', '#2f3b46', '#3d3a30'],
-      ['#3a3d47', '#4a3030', '#2f3a3a'],
-    ][type][v % 3];
-  put(['top_hoodie', 'top_coat', 'top_puffer'][type], coat);
+    q = HELL[type],
+    coat = q.coat[v % 3],
+    leg = type === 7 ? coat : '#1f1e25';
+  put('top_' + q.top, coat);
   put('pelvis', '#1c1d24');
-  put('head', '#3a3a40');
-  put('item_hood');
+  put('head', q.face || '#3a3a40');
+  if (q.hat) (put('hat_' + q.hat, '#17141a'), put('hair_buzz', '#1b1614'), put('item_shades'));
+  else put('item_hood');
   put('mark');
   for (const s of ['L', 'R']) {
     put('upper' + s, coat);
     put('lower' + s, coat);
     put('hand' + s, '#1b1b20');
-    put('thigh' + s, '#23242c');
-    put('shin' + s, '#23242c');
+    put('thigh' + s, leg);
+    put('shin' + s, leg);
     put('boot' + s, '#101014');
   }
-  put(['item_bat', 'item_gun', 'item_hammer'][type]);
-  if (type) put('item_plate', type === 2 ? '#6d7480' : '#32353f');
+  for (const k of q.hold) put('item_' + k);
+  if (q.wear.includes('plate') || type === 2) put('item_plate', q.item);
   return {
-    job: ['돌격수', '총잡이', '파괴자'][type],
+    job: '헬',
     foe: true,
     type,
     fem: false,
     parts: P,
     items: [],
-    h: [1, 1.02, 1.2][type],
-    w: [1, 0.98, 1.32][type],
+    ...q,
     big: 1,
-    pace: [1.7, 1.5, 1.2][type],
     nerve: 1,
     gentle: false,
     gait: 'walk',
   };
 };
-export const MAXFOE = 20,
-  FOES = Array.from({ length: MAXFOE }, (_, i) => foeOf([0, 1, 0, 1, 0, 1, 2][i % 7], i));
+// 종류마다 몸의 수. 시민 200명과 합쳐 peopleSkin.js 의 CAP 을 넘으면 안 된다
+export const FOES = [6, 5, 3, 5, 5, 3, 3, 2].flatMap((n, type) => Array.from({ length: n }, (_, v) => foeOf(type, v)));

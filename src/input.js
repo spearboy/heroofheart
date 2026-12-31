@@ -1,10 +1,11 @@
 import { $, G, S, cam, clamp, keys } from './core.js';
 import { TRICKS, grab, jump, letGo, releaseAll, skill, trick } from './moves.js';
 import { enter, nextMode, reset, setCharText, setView, start, toMenu } from './game.js';
-import { attack, busy, dodge, throwHook, useSkill } from './combat.js';
+import { attack, busy, dodge, letFly, throwHook, useSkill } from './combat.js';
 import { volley } from './flyer.js';
 import { atBase, yank } from './events.js';
 import { closePanel, openPanel, panelKey, panelPage, panelTab } from './hud.js';
+import { stopTale } from './tale.js';
 import { raidKey } from './raid.js';
 import { showMap } from './map.js';
 import { GFX, gfx, lock, renderer, setGfx } from './view.js';
@@ -12,6 +13,7 @@ import { initAudio, volume } from './audio.js';
 import { menuKey } from './ui.js';
 import { leaveNet } from './net.js';
 import { lookNear, lookNext, snare, tagger } from './tag.js';
+import { off, rideKey, rideUp } from './ride.js';
 
 /* ───── 키 설정: 실제 키를 표준 키로 바꿔 넘기므로 다른 파일은 표준 키만 안다 ───── */
 const ACTS = {
@@ -162,6 +164,7 @@ addEventListener('keydown', (e) => {
   if (code !== e.code || Object.hasOwn(bind, code)) if (S.mode === 'play' && !e.ctrlKey && !e.metaKey) e.preventDefault();
   if (e.repeat) return;
   if (S.mode !== 'play') return menuKey(e);
+  if (G.tale) return /^(Enter|NumpadEnter|Escape)$/.test(e.code) ? stopTale(true) : undefined;
   keys[code] = true;
   const tag = G.mode === 'tag',
     n = +/^Digit([1-5])$/.exec(G.panel && !/^Digit/.test(code) ? e.code : code)?.[1] - 1;
@@ -171,7 +174,7 @@ addEventListener('keydown', (e) => {
     else if (n >= 0) panelKey(n);
     else if (/^(ArrowRight|KeyD)$/.test(code)) panelTab(1);
     else if (/^(ArrowLeft|KeyA)$/.test(code)) panelTab(-1);
-    else if (/^(ArrowDown|KeyS|ArrowUp|KeyW)$/.test(code)) panelPage();
+    else if (/^(ArrowDown|KeyS|ArrowUp|KeyW)$/.test(code)) panelPage(/Down|KeyS/.test(code) ? 1 : -1);
     return;
   }
   if (S.bound) {
@@ -185,6 +188,7 @@ addEventListener('keydown', (e) => {
   }
   if (code === 'Tab') return openPanel('stat');
   if (code === 'KeyF' && !tag && atBase()) return openPanel('base', atBase());
+  if (rideKey(code)) return;
   if (S.fight) {
     if (n >= 0 && n < 4) useSkill(n);
     if (code === 'KeyQ') dodge();
@@ -214,6 +218,7 @@ addEventListener('keyup', (e) => {
   }
   const code = std(e.code);
   keys[code] = false;
+  rideUp(code);
   if (code === 'Space' && S.jcOn) {
     const c = S.jc;
     S.jcOn = false;
@@ -230,16 +235,18 @@ addEventListener('blur', () => {
   for (const k in keys) keys[k] = false;
   S.jcOn = S.trig = false;
   S.jc = 0;
+  letFly();
   releaseAll();
 });
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (S.mode !== 'play') return;
   lock();
-  if (G.panel) return;
+  if (G.panel || G.tale) return;
+  off(1); // 오토바이에서 뛰어내리며 바로 줄이나 사슬을 던진다
   if (S.bound) lookNext(e.button === 2 ? -1 : 1);
   else if (S.tug) {
     if (e.button === 0) yank();
-  } else if (S.hold && e.button === 2) throwHook(); // 어느 모드든 잡고 있으면 돌려 던진다
+  } else if (S.hold && e.button === 2) throwHook(); // 어느 모드든 잡고 있으면 누르는 동안 돌리고 놓으면 던진다
   else if (G.me.ch.fly && (S.swing || (S.fight && e.button === 0))) e.button === 2 ? volley() : (S.trig = !e.button);
   else if (S.fight) {
     if (e.button === 0) attack();
@@ -251,6 +258,7 @@ renderer.domElement.addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', (e) => {
   if (!e.button) S.trig = false;
+  if (e.button === 2) letFly();
   letGo(e.button);
 });
 addEventListener('contextmenu', (e) => e.preventDefault());

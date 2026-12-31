@@ -989,6 +989,7 @@ const _s2 = V();
 const frus = new THREE.Frustum(),
   ball = new THREE.Sphere(V(), 1.7);
 function draw(p, dt, dist = 0) {
+  if (G.tale && (camera.position.distanceToSquared(p.p) < 90 || G.taleQ.distanceToSquared(p.p) < 40)) return; // 이야기 장면의 배우를 가로막지 않는다
   p.mark = Math.max(0, p.mark - dt * 1.1);
   p.scared = Math.max(0, p.scared - dt * 0.3);
   const w = p.r.w,
@@ -1000,16 +1001,16 @@ function draw(p, dt, dist = 0) {
   for (const s of p.slots) {
     const [q, , o, k, c] = s;
     s[1] = -1;
-    if ((skin && !s[5]) || !see || (dist > 38 && q.small) || (k === 'gasp' && !wide) || (k === 'mark' && p.mark <= 0) || (k === 'item_umbo' && !p.umb)) continue;
+    if ((skin && !s[5]) || !see || (dist > 38 && q.small) || (k === 'gasp' && !wide) || (k === 'mark' && p.mark <= 0) || (k === 'item_umbo' && !p.umb) || (k === 'item_shield' && p.bare)) continue;
     const n = (s[1] = q.live++),
       A = q.m.instanceMatrix.array,
       b = n * 16;
     A.set(o.matrixWorld.elements, b);
     q.m.instanceColor.array.set(c, n * 3);
-    if (skin && q.joint.startsWith('el')) {
+    if (skin && /^(el|sh)/.test(q.joint)) {
       // 새 몸은 어깨가 조금 넓어서 손에 든 것도 그만큼 옮긴다
       const e = p.J.chest.matrixWorld.elements,
-        d = armShift(skin, q.joint === 'elL' ? 1 : -1);
+        d = armShift(skin, q.joint.endsWith('L') ? 1 : -1);
       for (let i = 0; i < 3; i++) A[b + 12 + i] += e[i] * d;
     }
     if (q.girth && !skin) for (const i of [0, 1, 2, 8, 9, 10]) A[b + i] *= w;

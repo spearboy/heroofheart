@@ -73,7 +73,8 @@ export const gain5 = (i) => (i === 4 ? '재사용 대기 -3%' : SK[G.me.ci][i].k
 const r = (a, b) => a + ((Math.random() * (b - a + 1)) | 0);
 const EVENT = { terror: [[5, 4], [0, 4]], jack: [[2, 3], [0, 3]], raid: [[5, 3], [7, 2]], chase: [[2, 5], [0, 4]], patrol: [[3, 5]], relief: [[4, 5]] };
 export const forEvent = (k, lv, quest) => (EVENT[k] || []).map(([m, n]) => [m, Math.round(n * (0.8 + lv * 0.25) * (quest ? 1.3 : 1))]);
-export const forFoe = (type) => (type === 2 ? [[0, 3], [7, 1]] : type === 1 ? [[0, r(1, 2)], [1, r(1, 2)]] : [[0, r(1, 3)]]);
+// 적의 종류 번호(foeKinds.js)마다: 총을 든 적은 탄소 섬유, 투척병은 화약, 큰 적은 티타늄
+export const forFoe = (type) => ({ 1: [[0, 1], [1, r(1, 2)]], 2: [[0, 3], [7, 1]], 5: [[0, 1], [5, 1]], 6: [[1, 2]], 7: [[0, 3], [7, 2]] })[type] || [[0, r(1, 2)]];
 export const forBoss = (lv, fav, n = 0) => [
   [8, 2 + ((lv / 10) | 0)],
   ...(lv >= 10 ? [[9, 1 + ((lv / 15) | 0)]] : []),

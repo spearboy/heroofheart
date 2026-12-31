@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { G, Q, S as ME, V, cam, clamp, damp, lerp, sin } from './core.js';
-import { camera, renderer } from './view.js';
+import { camera, renderer, warm } from './view.js';
+import { surf } from './surface.js';
 
 const FILES = ['asher', 'kardon', 'zephyra', 'kazen', 'seleine']; // 영웅 번호 → assets/<이름>.glb. 파일이 없으면 예전 모델
 const M = [],
@@ -20,6 +21,7 @@ export const bytes = async (n) => {
 };
 export const loadModel = (i) =>
   (jobs[i] ??= (async () => {
+    loadProps(); // 거리 물건도 첫 영웅과 나란히 읽기 시작한다
     try {
       M[i] = prepare(await new GLTFLoader().parseAsync(await bytes(FILES[i]), ''));
       G.onModel?.(i); // 기다리는 동안 예전 모델로 서 있던 영웅을 바꾼다
@@ -29,6 +31,7 @@ export const loadModel = (i) =>
   })());
 // 고른 영웅은 바로, 나머지는 시작한 뒤 하나씩 읽는다
 export const loadRest = async () => {
+  await Promise.all(dressing);
   for (let i = 0; i < 5; i++) await loadModel(i);
 };
 // 레이드 빌런은 10번부터. 레이드를 열 때만 읽고, 못 읽으면 null
@@ -42,6 +45,133 @@ export const modelOf = (ci) => {
   if (!M[ci]) loadModel(ci);
   return M[ci];
 };
+
+/* 거리 물건과 건물 구조물(tools/props). 물건마다 가까운 모델과 먼 모델이 있고 재질은 모두 하나다.
+   게임은 예전 도형으로 시작해 다 읽으면 겉모습만 바꾼다. 못 읽으면 예전 도형이 그대로 남는다 */
+let propJob;
+const dressing = [];
+export const loadProps = () =>
+  (propJob ??= (async () => {
+    const geo = {};
+    let mat;
+    try {
+      const g = await new GLTFLoader().parseAsync(await bytes('props'), '');
+      g.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const p = o.geometry.attributes.position,
+          a = new Float32Array(p.count * 3); // 옮기고 늘일 수 있게 정수 좌표를 푼다
+        for (let i = 0; i < p.count; i++) for (let k = 0; k < 3; k++) a[i * 3 + k] = p.getComponent(i, k) * o.scale.x;
+        o.geometry.setAttribute('position', new THREE.BufferAttribute(a, 3));
+        geo[o.name] = o.geometry;
+        mat = o.material;
+      });
+      mat.metalnessMap = mat.aoMap = null; // 거칠기 그림 한 장에 그늘(빨강)과 금속(파랑)도 들어 있어 한 번만 읽는다. 그늘 0 은 밤에 켜지는 유리
+      mat.metalness = mat.roughness = 1;
+      for (const k of ['map', 'normalMap', 'roughnessMap']) mat[k].anisotropy = Math.min(4, renderer.capabilities?.getMaxAnisotropy?.() || 1);
+    } catch (e) {
+      console.warn('물건 모델을 읽지 못해 예전 도형을 씁니다', e.message);
+      return null;
+    }
+    mat.onBeforeCompile = (s) => {
+      for (const [a, b] of [
+        [
+          'color_fragment', // 인스턴스 색(차양)은 금속 칸이 1 인 천에만 입힌다. 천 바탕이 어두운 만큼 두 배로 되돌린다
+          `vec3 orm=texture2D(roughnessMap,vRoughnessMapUv).rgb;
+#ifdef USE_COLOR
+diffuseColor.rgb*=mix(vec3(1.),vColor.rgb*2.,orm.b);orm.b=0.;
+#endif`,
+        ],
+        ['roughnessmap_fragment', 'float roughnessFactor=orm.g;'],
+        ['metalnessmap_fragment', 'float metalnessFactor=orm.b;'],
+        ['aomap_fragment', 'reflectedLight.indirectDiffuse*=orm.r;reflectedLight.indirectSpecular*=orm.r;'],
+        [
+          'emissivemap_fragment',
+          `float wt=uWet*(.3+.7*smoothstep(-.2,.7,vWN.y)),lit=1.-smoothstep(.03,.1,orm.r);
+orm.r=max(orm.r,lit);diffuseColor.rgb*=1.-.28*wt*(1.-metalnessFactor)*(1.-lit);roughnessFactor*=1.-.5*wt;totalEmissiveRadiance+=diffuseColor.rgb*lit*(1.-uDay)*(2.4-2.*metalnessFactor);metalnessFactor*=1.-lit;
+#include <emissivemap_fragment>`,
+        ],
+      ])
+        s.fragmentShader = s.fragmentShader.replace(`#include <${a}>`, b);
+    };
+    return { geo, mat: surf(mat, 'paint') };
+  })());
+// list: [인스턴스 메시, 모델 이름, 위아래로 옮길 값, 남길 도형]. 남길 도형(잎, 진열창, 간판 글씨)이 있으면 그 메시는 그대로 두고 모델을 덧그린다
+export const dress = (list) => {
+  const job = (async () => {
+    const P = await loadProps();
+    if (!P) return;
+    const todo = list.filter((q) => P.geo[q[1]]).map(([m, k, dy = 0, core]) => [m, k, dy, core, lod(m, P.geo[k].translate(0, dy, 0), P.mat, !core)]);
+    await warm(new THREE.Group().add(...todo.map((q) => q[4]))); // 셰이더와 그림을 먼저 준비해 바꿀 때 멈추지 않게
+    for (const [m, name, dy, core, near] of todo) {
+      const far = P.geo[name + '_far'].translate(0, dy, 0);
+      m.geometry.dispose();
+      m.name = name;
+      near.geometry.computeBoundingSphere();
+      if (core) {
+        m.geometry = core;
+        const o = lod(m, far, P.mat, false);
+        o.instanceMatrix = m.instanceMatrix; // 자리는 한 배열을 함께 쓴다
+        o.castShadow = m.castShadow;
+        m.add(o);
+        split(m, near, o);
+        continue;
+      }
+      m.geometry = far;
+      m.material = P.mat;
+      m.slots.c = near.geometry.boundingSphere.center.length();
+      m.slots.r = near.geometry.boundingSphere.radius;
+      split(m, near);
+    }
+  })();
+  dressing.push(job);
+  return job;
+};
+function lod(m, geo, mat, tint = true) {
+  const n = new THREE.InstancedMesh(geo, mat, m.instanceMatrix.count);
+  if (m.instanceColor && tint) n.instanceColor = m.instanceColor.clone();
+  n.receiveShadow = true;
+  n.frustumCulled = false;
+  n.count = 0;
+  return n;
+}
+/* cullSlots 가 보이는 것을 채우고 m.count 를 적는 순간 가까운 것과 먼 것을 나눈다. far 는 먼 것을 그리고 모두의 그림자를 드리운다.
+   가까운 것은 배열 뒤쪽으로 옮기고 near 에도 적는다. 남길 도형이 없으면 m 이 곧 far 다 */
+export function split(m, near, far = m) {
+  const dist = Math.min(20, 7 + near.geometry.boundingSphere.radius * 3.5); // 자세한 모델로 그리는 거리(m)
+  let all = 0,
+    cut = 0,
+    shade = false;
+  m.add(near);
+  const swap = (a, i, j, n) => {
+      for (let k = 0; k < n; k++) [a[i * n + k], a[j * n + k]] = [a[j * n + k], a[i * n + k]];
+    },
+    pairs = [[m.instanceMatrix, near.instanceMatrix, 16], ...(m.instanceColor ? [[m.instanceColor, near.instanceColor, 3]] : [])]; // 덧그리는 모델은 색을 입히지 않는다
+  Object.defineProperty(far, 'count', { configurable: true, get: () => (shade ? all : cut) });
+  Object.defineProperty(m, 'count', {
+    get: () => (shade || far !== m ? all : cut),
+    set(v) {
+      const A = m.instanceMatrix.array,
+        C = camera.position;
+      all = cut = v;
+      for (let i = 0; i < cut; )
+        if (Math.hypot(A[i * 16 + 12] - C.x, A[i * 16 + 13] - C.y, A[i * 16 + 14] - C.z) > dist) i++;
+        else for (const [a, , n] of (cut--, pairs)) swap(a.array, i, cut, n);
+      if (!(near.count = all - cut)) return;
+      for (const [a, b, n] of pairs) {
+        if (!b) continue;
+        b.array.set(a.array.subarray(cut * n, all * n));
+        b.clearUpdateRanges();
+        b.addUpdateRange(0, near.count * n);
+        b.needsUpdate = true;
+      }
+    },
+  });
+  far.onBeforeShadow = (...a) => {
+    THREE.Object3D.prototype.onBeforeShadow(...a);
+    shade = true;
+  };
+  far.onAfterShadow = () => (shade = false);
+}
 
 /* 부품(모듈)을 재질과 쓰임새별로 묶어 그리기 횟수를 줄인다. 어떤 부품을 입힐지는 이름으로 고른다 */
 const FACE = /^(hood|mask|head|hair)/; // 1인칭에서 눈앞을 가리는 부품

@@ -48,8 +48,9 @@ if (!role) {
     hidden = document.hidden = true; G.pause(false); H.visibilitychange.forEach((f) => f({})); const t = time.T.h; tell('all', 'hid'); await wait(3500); ok('숨은 창에서도 시간이 흐름', time.T.h > t); hidden = document.hidden = false; G.pause(true); tell('t0'); tell('all', 'raid');
     ok('참가자가 연 레이드에 모두 참가해 싸움이 시작됨', await till(() => R.RAID.st === 'fight' && R.RAID.who.size === 2, 20000)); R.ask('join'); await wait(600); ok('방장도 도중에 참가', R.mine() && S.p.distanceTo(R.B.p) < 60);
     const h = R.B.hp; await cue('hit'); ok('참가자의 공격이 빌런 체력에 반영', await till(() => R.B.hp < h)); tell('all', 'pos', [R.B.p.x, R.B.p.z, R.B.hp / R.B.max]); await wait(1500); tell('rate');
+    const Gm = R.gimmick; if (!Gm.M.s) Gm.startGim(); G.frame(1 / 60); tell('all', 'gim', [Gm.M.n, Gm.board().reduce((a, r) => a + r.d, 0)]); await wait(1200);
     tell('all', 'fall'); ok('참가자들이 쓰러진 횟수가 합쳐짐', await till(() => R.RAID.falls === 2, 4000), R.RAID.falls); await wait(600); tell('all', 'fell');
-    R.takeHit(1e9); await wait(1500); tell('all', 'won'); await wait(7000); ok('레이드 정리', R.RAID.st === 'off');
+    R.takeHit(1e9); await wait(1500); tell('all', 'won', Gm.board().reduce((a, r) => a + r.d, 0)); await wait(7000); ok('레이드 정리', R.RAID.st === 'off');
     await cue('back', 15000); tell('all', 'die'); await wait(700); ok('끝까지 두 사람이 남아 있음', others() === 2); process.exit();
   }
   const code = await cue('code', 12000), me = role === 'one' ? 1 : 2; if (me === 2) await wait(900); G.mods.stats.create('multi', 0, me); G.mods.stats.pick('multi', 0); document.getElementById('code').value = code; M.join();
@@ -62,8 +63,9 @@ if (!role) {
   ok('등장 연출이 함께 시작', await till(() => R.RAID.st === 'intro') && (await till(() => R.B.in && S.p.distanceTo(R.RAID.p) < 40, 1500)));
   ok('싸움 시작', await till(() => R.RAID.st === 'fight')); setInterval(() => (S.hp = 1e6), 50); ok('빌런의 공격 예고가 이 화면에도 나옴', await till(() => R.B.seq > 0, 8000));
   await wait(1500); if (me === 1) { const b = R.B.p; for (let i = 0; i < 6; i++) F.strike({ x: b.x + R.B.rad + 1, y: 1, z: b.z }, { x: -1, y: 0, z: 0 }, 2, 7, 60, {}); tell('all', 'hit'); } const pos = await cue('pos'); await wait(150); ok('빌런 위치와 체력이 같음', Math.hypot(R.B.p.x - pos[0], R.B.p.z - pos[1]) < 14 && Math.abs(R.B.hp / R.B.max - pos[2]) < 0.03, Math.hypot(R.B.p.x - pos[0], R.B.p.z - pos[1]).toFixed(1) + 'm');
+  const gm = await cue('gim'), Gm = R.gimmick; ok('기믹과 딜량이 이 화면에도 같음', await till(() => Gm.M.n === gm[0] && Gm.M.s > 0 && Gm.M.p.length > 0 && Math.abs(Gm.board().reduce((a, r) => a + r.d, 0) - gm[1]) < 3, 3000) && Gm.board()[0].id === 1 && Gm.board()[0].d > 0 && Gm.board().length === 3, `${Gm.M.n}/${gm[0]} ${Gm.board().map((r) => `${r.name} ${r.d}`).join(', ')}`);
   await cue('fall'); S.iv = S.gasp = S.down = 0; S.hp = 50; G.mods.combat.hurt(1e6, R.B.p); await cue('fell'); ok('남은 기회가 모두에게 같음', R.RAID.falls === 2 && R.RAID.st === 'fight', R.RAID.falls);
-  await cue('won'); ok('보상은 각자 한 번', G.mods.stats.me().won[2] === won + 1 && G.mods.stats.me().mat[8] > core);
+  const dealt = await cue('won'); ok('마지막 딜량까지 방장과 같음', Math.abs(Gm.board().reduce((a, r) => a + r.d, 0) - dealt) < 3, dealt.toFixed(0)); ok('보상은 각자 한 번', G.mods.stats.me().won[2] === won + 1 && G.mods.stats.me().mat[8] > core);
   await wait(500); if (me === 2) { net.up.close(); ok('내 연결만 끊기면 다시 이어짐', await till(() => net.again, 3000) && (await till(() => net.live && !net.host && others() === 2, 12000))); tell('all', 'back'); } else ok('끊긴 사람이 돌아온 것이 보임', await cue('back', 25000).then(() => till(() => others() === 2, 5000)));
   await cue('die'); ok('방장이 사라진 것을 앎', await till(() => net.again, 12000)); const t1 = Date.now(); ok(me === 1 ? '번호가 앞선 사람이 같은 코드로 이어받음' : '새 방장의 방에 다시 들어감', await till(() => net.live && others() === 1, 20000) && net.host === (me === 1) && net.code === code, `${((Date.now() - t1) / 1000).toFixed(1)}초`);
   await wait(2500); ok('이어받은 뒤에도 서로 움직임이 보임', others() === 1 && [...net.players.values()][0].age < 0.5 && S.mode === 'play'); await wait(1000); process.exit(); // 상대가 아직 확인 중일 수 있다

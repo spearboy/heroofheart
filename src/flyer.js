@@ -86,7 +86,7 @@ export function heatStep(dt) {
 
 /* ───── 기관포 ───── */
 const ready = () =>
-  G.me.ch.fly && S.mode === 'play' && G.mode !== 'tag' && !G.panel && (S.swing || S.fight) && !busy() && !S.cast && !S.tug && !S.bound && !S.slam && !(S.sink > 0) && !(S.roll > 0);
+  G.me.ch.fly && !S.ride && S.mode === 'play' && G.mode !== 'tag' && !G.panel && (S.swing || S.fight) && !busy() && !S.cast && !S.tug && !S.bound && !S.slam && !(S.sink > 0) && !(S.roll > 0);
 // 화면 한가운데로 나가는 선. t0 는 카메라에서 몸까지의 거리라 그 앞의 것은 맞지 않는다
 function sight() {
   camera.getWorldDirection(_d);

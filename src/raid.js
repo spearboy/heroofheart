@@ -5,6 +5,8 @@ import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, damp, lerp, sin, wrap } 
 import { BASES, N, PITCH, ZONES, canvasTex, near, shore } from './city.js';
 import { floorBelow } from './rays.js';
 import { scene } from './view.js';
+import { LINE } from './story.js';
+import { next, play, stopTale, talk } from './tale.js';
 import { BOSS, bossRig, elFx } from './boss.js';
 import { alarm, law, levelUp, resetEvents } from './events.js';
 import { alive, clearFoes, foes, spawnFoe } from './foes.js';
@@ -18,6 +20,8 @@ import { clearCars } from './cars.js';
 import { sfx } from './audio.js';
 import { releaseAll } from './moves.js';
 import { lettering } from './letters.js';
+import { closeGim, focus, gimPins, gotGim, guard, hidden, openGim, partHit, snap, stain, stepGim, still, tally, tookGim } from './gimmick.js';
+export * as gimmick from './gimmick.js'; // 점검용
 
 export const EVID = 999999; // 빌런이 부른 부하의 사건 번호
 export const LIVES = 3; // 참가자 모두 합쳐서 이만큼 쓰러지면 실패
@@ -29,9 +33,9 @@ export const RAID = { st: 'off', k: 0, lv: 1, by: 0, who: new Set(), z: 0, p: V(
 export const B = { big: true, fi: -1, r: { type: 3 }, st: 'off', p: V(), v: V(), tp: V(), yaw: 0, ty: 0, hp: 0, max: 1, rad: 2, tall: 6, ph: 1, down: 0, poise: 0, cool: 0, tgt: null, tgtT: 0, seq: 0, turn: 0 };
 export const mine = () => RAID.who.has(net.id);
 const nameOf = (i) => (i === net.id ? '나' : net.players.get(i)?.name || '참가자');
-const body = (i) => (i === net.id ? S : net.players.get(i)?.R.S);
+export const body = (i) => (i === net.id ? S : net.players.get(i)?.R.S);
 const members = () => [...RAID.who].map(body).filter(Boolean);
-const up = (h) => h && !(h.down > 0) && !(h.gasp > 0) && !(h.sink > 0) && h.hp > 0;
+export const up = (h) => h && !(h.down > 0) && !(h.gasp > 0) && !(h.sink > 0) && h.hp > 0;
 const col = () => BOSS[RAID.k].c;
 export const raidLv = (k) => {
   const L = [me().lv, ...[...net.players.values()].map((q) => q.lv || 1)];
@@ -87,7 +91,7 @@ function begin() {
   enter();
   share();
 }
-const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), f: RAID.falls, ok: +RAID.ok, hp: Math.ceil(B.hp), max: B.max });
+const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), f: RAID.falls, ok: +RAID.ok, hp: Math.ceil(B.hp), max: B.max, gm: RAID.st === 'fight' ? snap() : 0 });
 const share = () => G.tellAll?.(pack());
 export const raidHi = () => (RAID.st === 'off' ? null : pack());
 const num = (x, m = 1e9) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= m,
@@ -110,6 +114,7 @@ export function gotRaid(m) {
     if (was !== 'intro') enter(); // 싸우는 중인 방에 들어왔다
     fight();
   }
+  if (m.st === 'fight' && m.gm) gotGim(m.gm);
   if (m.st === 'end' && was !== 'end' && was !== 'off') finale(!!m.ok);
 }
 const invite = () => {
@@ -137,19 +142,21 @@ function enter() {
   const q = BOSS[RAID.k];
   need(RAID.k);
   acts.length = burns.length = 0;
-  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false, gate: false, roar: false });
+  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false, gate: false, roar: false, said: false, tale: null, crit: 1.3, odd: 0, heir: 0 });
   B.p.copy(RAID.p);
   B.tp.copy(B.p);
   B.v.set(0, 0, 0);
   if (!net.up) B.hp = B.max = maxHp();
   B.poise = B.max * 0.2;
   G.doomC = q.c;
+  openGim();
   clearCars(B.p, 62);
   B.in = false;
 }
 // 참가자는 교차로 네 갈래 길에 모인다. 싸움 도중에 참가한 사람도 이때 옮겨진다
 function join() {
   B.in = true;
+  stopTale();
   const i = [...RAID.who].sort().indexOf(net.id),
     a = (i % 4) * (PI / 2);
   releaseAll();
@@ -234,6 +241,14 @@ function intro(dt) {
     }, 420);
   }
   banner(t > 3.2);
+  // 빌런의 첫마디와 내 영웅의 대답
+  if (t > 4.6 && !B.said) {
+    const { in: any, to, re } = LINE[RAID.k],
+      i = G.me.ci;
+    B.said = 1;
+    voice(RAID.k + 10, to[i] || any, 3.1);
+    if (re[i]) setTimeout(() => /intro|fight/.test(RAID.st) && voice(i, re[i], 3), 3200);
+  }
   // 빌런이 떨어지는 동안 시선이 저절로 향한다
   if (mine() && t > 1.6 && t < 4.4) {
     const y = Math.atan2(p.x - S.p.x, p.z - S.p.z),
@@ -298,18 +313,18 @@ export function initRaid() {
         polygonOffset: true,
         polygonOffsetFactor: -6,
         polygonOffsetUnits: -6,
-        uniforms: { k: { value: 0 }, u: { value: 0 }, c: { value: new THREE.Color() }, arc: { value: 1 }, t: { value: 0 }, w: { value: 1 } },
+        uniforms: { k: { value: 0 }, u: { value: 0 }, c: { value: new THREE.Color() }, arc: { value: 1 }, t: { value: 0 }, w: { value: 1 }, g: { value: 0 } },
         vertexShader: 'varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         // k 0 원, 1 직선(위에서 아래로 차오름), 2 부채꼴
-        fragmentShader: `varying vec2 q;uniform float k,u,arc,t,w;uniform vec3 c;
+        fragmentShader: `varying vec2 q;uniform float k,u,arc,t,w,g;uniform vec3 c;
 void main(){float a,e,f,l,px=min(.12,.055/w);
 if(k<.5||k>1.5){float r=length(q);if(r>1.)discard;
 if(k>1.5&&abs(atan(q.x,-q.y))>arc)discard;
 e=smoothstep(1.-px*2.5,1.-px,r)+(k>1.5?1.-smoothstep(px,px*2.5,(arc-abs(atan(q.x,-q.y)))*r):0.);f=step(r,u)*smoothstep(u-.3,u,r);l=1.-smoothstep(px*.5,px*1.6,abs(r-u));a=.05+.2*r*r*r;
 // 테두리 안쪽을 도는 눈금과 가운데로 모이는 가는 살
-float g=atan(q.x,-q.y)*3.8197;a+=.34*step(.5,fract(g+t*.5))*smoothstep(px*.7,px*.35,abs(r-1.+px*4.))+.09*smoothstep(.1,.02,abs(fract(g*.5)-.5))*smoothstep(.25,.9,r);}
-else{e=smoothstep(1.-px*2.5,1.-px,abs(q.x));float y=q.y*-.5+.5;f=step(y,u)*smoothstep(u-.22,u,y);l=1.-smoothstep(.002,.008,abs(y-u));float g=abs(fract(y*7.-t*1.4+abs(q.x)*.35)-.5);a=.05+.16*q.x*q.x+.12*smoothstep(.1,.02,g)*(1.-abs(q.x));}
-if(u>1.){a=0.;f=0.;l=0.;}e=clamp(e,0.,1.);a+=e*.9+f*.3+l*.6;vec3 o=mix(vec3(1.,.07,.02),mix(vec3(1.,.3,.12),c,.35),max(e,l));gl_FragColor=vec4(o*(.8+min(u,1.)*.7+l*.6),min(a,.92));}`,
+float A=atan(q.x,-q.y)*3.8197;a+=.34*step(.5,fract(A+t*.5))*smoothstep(px*.7,px*.35,abs(r-1.+px*4.))+.09*smoothstep(.1,.02,abs(fract(A*.5)-.5))*smoothstep(.25,.9,r);}
+else{e=smoothstep(1.-px*2.5,1.-px,abs(q.x));float y=q.y*-.5+.5;f=step(y,u)*smoothstep(u-.22,u,y);l=1.-smoothstep(.002,.008,abs(y-u));float A=abs(fract(y*7.-t*1.4+abs(q.x)*.35)-.5);a=.05+.16*q.x*q.x+.12*smoothstep(.1,.02,A)*(1.-abs(q.x));}
+if(u>1.){a=0.;f=0.;l=0.;}e=clamp(e,0.,1.);a+=e*.9+f*.3+l*.6;vec3 o=mix(mix(vec3(1.,.07,.02),mix(vec3(1.,.3,.12),c,.35),max(e,l)),c,g);gl_FragColor=vec4(o*(.8+min(u,1.)*.7+l*.6),min(a,.92));}`,
       }),
     );
     m.visible = false;
@@ -323,8 +338,8 @@ if(u>1.){a=0.;f=0.;l=0.;}e=clamp(e,0.,1.);a+=e*.9+f*.3+l*.6;vec3 o=mix(vec3(1.,.
   G.bossHit = bossHit;
   G.raidStop = clearRaid;
 }
-// kind 0 원(r), 1 직선(r 반폭, len), 2 부채꼴(r, len=각도)
-function tele(kind, x, y, z, yaw, r, len, u, c) {
+// kind 0 원(r), 1 직선(r 반폭, len), 2 부채꼴(r, len=각도). safe: 들어가야 하는 곳은 붉은 기 없이 제 색으로
+export function tele(kind, x, y, z, yaw, r, len, u, c, safe = 0) {
   const m = teles[teleN++];
   if (!m) return;
   const q = m.material.uniforms;
@@ -334,6 +349,7 @@ function tele(kind, x, y, z, yaw, r, len, u, c) {
   q.w.value = r;
   q.c.value.setHex(c);
   q.t.value = G.clock;
+  q.g.value = safe;
   if (kind === 1) {
     m.scale.set(r * 2, 1, len);
     m.position.set(x + sin(yaw) * len * 0.5, y, z + cos(yaw) * len * 0.5);
@@ -354,10 +370,10 @@ const acts = [],
 const scale = () => (1 + (RAID.lv - 1) * 0.05) * 0.5 * (1 - 0.06 * (RAID.who.size - 1));
 const feet = () => S.p.y - HH;
 // 내 몸이 맞았는지. 바닥 공격은 뛰어올라 피할 수 있다
-function hitMe(d, from, test, tallOk = 2.4) {
-  if (!mine() || S.mode !== 'play' || busy()) return;
-  if (Math.abs(feet() - from.y) > tallOk || !test(S.p.x, S.p.z)) return;
-  hurt(d * scale() * (B.ph > 1 ? 1.12 : 1), from, { kb: Math.min(14, 4 + d * 0.3), iv: 0.35 });
+export function hitMe(d, from, test, tallOk = 2.4) {
+  if (!mine() || S.mode !== 'play' || busy()) return false;
+  if (Math.abs(feet() - from.y) > tallOk || !test(S.p.x, S.p.z)) return false;
+  return hurt(d * scale() * (B.ph > 1 ? 1.12 : 1) * stain(d, from), from, { kb: Math.min(14, 4 + d * 0.3), iv: 0.35 });
 }
 export function launch(i, seq, pts, yaw) {
   const q = BOSS[RAID.k],
@@ -365,23 +381,24 @@ export function launch(i, seq, pts, yaw) {
   if (!d || RAID.st !== 'fight') return;
   B.seq = seq;
   Object.assign(B, { act: d.ps, at: 0, w: d.w });
+  if (i > 5 && mine()) alarm(`${BOSS[i - 6].ko}의 심장이 깨어납니다. ${d.ko}`, d.c);
   if (d.k === 'leap') B.air = { from: B.p.clone(), to: pts[0].clone().setY(0) };
-  acts.push({ d, pts, yaw, t: 0, from: B.p.clone(), n: 0, ticks: 0 });
+  acts.push({ d, pts, yaw, t: 0, from: B.p.clone(), n: 0, ticks: 0, el: d.el || q.el, c: d.c || q.c });
   sfx('warn', B.p, 1.4, clamp(0.9 / d.w, 0.6, 1.4)); // 차오르는 소리가 예고 시간에 맞는다
 }
 // 큰 충격: 균열, 파편, 자동차와 물건, 먼지, 흔들림
-function pound(p, r, pow = 1) {
+export function pound(p, r, pow = 1) {
   shock(_c.copy(p), UP, clamp(pow, 0.3, 1.8));
   dust(_c, 16, r * 0.9, 1.1, 0x9a8f8c);
   G.shake = Math.max(G.shake, clamp(pow * 1.1 - p.distanceTo(S.p) / 60, 0, 1.2));
   sfx(pow > 0.8 ? 'slam' : 'stomp', p, 0.8 + pow * 0.6);
 }
-function blow(p, r, d) {
-  elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 0.6 + r * 0.14);
-  ring(_b.copy(p).setY(p.y + 0.12), UP, r * 1.15, 0.5, col());
-  mark(p, r * 0.75, col(), UP, 5);
+export function blow(p, r, d, { el, c } = BOSS[RAID.k]) {
+  elFx(el, _b.copy(p).setY(p.y + 0.4), 0.6 + r * 0.14);
+  ring(_b.copy(p).setY(p.y + 0.12), UP, r * 1.15, 0.5, c);
+  mark(p, r * 0.75, c, UP, 5);
   if (r > 4.5) {
-    star(_b.setY(p.y + 1), r * 0.45, col(), 0.2);
+    star(_b.setY(p.y + 1), r * 0.45, c, 0.2);
     bend(_b, r * 2, 0.8);
   }
   pound(p, r, 0.35 + r * 0.09);
@@ -389,8 +406,7 @@ function blow(p, r, d) {
   if (d.d) hitMe(d.d, p, (x, z) => Math.hypot(x - p.x, z - p.z) < r);
 }
 function step(a, dt) {
-  const { d, pts, yaw } = a,
-    c = col(),
+  const { d, pts, yaw, el, c } = a,
     was = a.t;
   a.t += dt;
   const at = (s) => was < s && a.t >= s,
@@ -408,7 +424,7 @@ function step(a, dt) {
         line(_a.set(p.x, p.y + u * 34 + 9, p.z), _b.set(p.x, p.y + u * 34, p.z), 0.5, c, 0.06);
         line(_a, _b, 0.18, 0xffffff, 0.06);
       }
-      if (at(d.k === 'throw' ? h + 0.35 : h)) blow(p, d.r, d);
+      if (at(d.k === 'throw' ? h + 0.35 : h)) blow(p, d.r, d, a);
     });
     return a.t > d.w + pts.length * d.sp + 0.7;
   }
@@ -417,14 +433,14 @@ function step(a, dt) {
       const h = d.w + i * d.sp;
       tele(0, p.x, p.y + gy, p.z, 0, d.r, 0, a.t < h ? a.t / h : 2, c); // 터진 뒤에는 테두리만 남긴다
       if (at(h)) {
-        elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.4), 1);
+        elFx(el, _b.copy(p).setY(p.y + 0.4), 1);
         surface(K.field, p, { size: d.r, c, life: Math.max(1, d.t - i * d.sp), ex: d.suck ? 2 : 0 });
       }
       if (a.t > h) {
         if (Math.random() < dt * 9) {
           const w = Math.random() * 6.28,
             r = Math.sqrt(Math.random()) * d.r;
-          elFx(BOSS[RAID.k].el, _b.set(p.x + sin(w) * r, p.y + 0.2, p.z + cos(w) * r), 0.12);
+          elFx(el, _b.set(p.x + sin(w) * r, p.y + 0.2, p.z + cos(w) * r), 0.12);
         }
         const l = Math.hypot(S.p.x - p.x, S.p.z - p.z);
         if (d.suck && mine() && l < d.r && l > 0.4 && S.ground) {
@@ -446,7 +462,7 @@ function step(a, dt) {
       for (let i = 0; i < n; i++) {
         const w = yaw + (i / (n - 1) - 0.5) * d.arc,
           r = d.r * (0.5 + 0.45 * ((i * 0.618) % 1));
-        elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(w) * r, 0.6, a.from.z + cos(w) * r), 0.45);
+        elFx(el, _b.set(a.from.x + sin(w) * r, 0.6, a.from.z + cos(w) * r), 0.45);
       }
       _a.set(a.from.x + sin(yaw) * d.r * 0.6, 0, a.from.z + cos(yaw) * d.r * 0.6);
       pound(_a, d.r * 0.6, 0.7);
@@ -484,7 +500,7 @@ function step(a, dt) {
       surface(K.column, a.from, { size: B.rad * 1.3, x: V(0, 22, 0), c, life: 0.9 });
       mark(a.from, r * 0.9, c, UP, 6);
       bend(_b.copy(a.from).setY(2), r * 2.4, 1.5, 0.7);
-      for (let i = 0; i < 9; i++) elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(i * 0.698) * r * 0.75, 0.5, a.from.z + cos(i * 0.698) * r * 0.75), 0.6);
+      for (let i = 0; i < 9; i++) elFx(el, _b.set(a.from.x + sin(i * 0.698) * r * 0.75, 0.5, a.from.z + cos(i * 0.698) * r * 0.75), 0.6);
       ring(_b.copy(a.from).setY(0.4), UP, r * 1.2, 0.6, c);
       ring(_b, UP, r * 0.8, 0.5, 0xffffff, 0.08);
       flash(_b.setY(3), c, 3);
@@ -502,7 +518,7 @@ function step(a, dt) {
       if (a.t < d.w) tele(1, a.from.x, gy, a.from.z, w, d.r, d.len, a.t / d.w, c);
       else if (a.t < d.w + 0.55) {
         const r = run * d.len;
-        elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(w) * r, 0.3, a.from.z + cos(w) * r), 0.35 + d.r * 0.12);
+        elFx(el, _b.set(a.from.x + sin(w) * r, 0.3, a.from.z + cos(w) * r), 0.35 + d.r * 0.12);
         if (((a.t * 12) | 0) !== ((was * 12) | 0)) pound(_a.set(_b.x, 0, _b.z), d.r * 2, 0.42);
       }
       if (at(d.w + 0.12)) hitMe(d.d, a.from, (x, z) => lane(x, z, a.from, w, d.len, d.r + 0.4));
@@ -517,7 +533,7 @@ function step(a, dt) {
     else {
       B.yaw = w;
       // 가슴에서 땅으로 내리꽂혀 바닥을 가르며 나아간다
-      const zap = BOSS[RAID.k].el === 'bolt' ? 1 : 0,
+      const zap = el === 'bolt' ? 1 : 0,
         near = _a.set(a.from.x + sin(w) * B.rad * 0.6, B.tall * 0.68, a.from.z + cos(w) * B.rad * 0.6),
         hit = _b.set(a.from.x + sin(w) * d.len * 0.5, 0.5, a.from.z + cos(w) * d.len * 0.5);
       line(near, hit, d.r * 1.7, c, 0.05, zap);
@@ -528,7 +544,7 @@ function step(a, dt) {
       tele(1, a.from.x, gy, a.from.z, w, d.r * 0.6, d.len, 1, c);
       if (((a.t * 9) | 0) !== ((was * 9) | 0)) {
         const r = d.len * (0.45 + Math.random() * 0.5);
-        elFx(BOSS[RAID.k].el, _b.set(a.from.x + sin(w) * r, 0.4, a.from.z + cos(w) * r), 0.5);
+        elFx(el, _b.set(a.from.x + sin(w) * r, 0.4, a.from.z + cos(w) * r), 0.5);
         if (Math.random() < 0.4) smash(_a.set(_b.x, 0, _b.z), 9, 1);
         sfx('zap', _b, 0.6);
         G.shake = Math.max(G.shake, 0.22);
@@ -548,7 +564,7 @@ function step(a, dt) {
     if (at(d.w)) {
       B.p.copy(p).setY(0);
       B.air = null;
-      blow(p.clone().setY(0), d.r, d);
+      blow(p.clone().setY(0), d.r, d, a);
       pound(p, d.r, 1.5);
     }
     return a.t > d.w + 0.5;
@@ -557,13 +573,13 @@ function step(a, dt) {
   if (at(d.w)) {
     ring(_b.copy(a.from).setY(0.5), UP, 16, 0.8, c);
     pts.forEach((p) => {
-      elFx(BOSS[RAID.k].el, _b.copy(p).setY(p.y + 0.6), 1);
+      elFx(el, _b.copy(p).setY(p.y + 0.6), 1);
       if (!net.up) Object.assign(spawnFoe(Math.random() < 0.25 ? 2 : 0, p.x, p.z, EVID, Math.max(1, RAID.lv >> 2)) || {}, { wake: true });
     });
   }
   return a.t > d.w + 0.4;
 }
-const lane = (x, z, o, w, len, r) => {
+export const lane = (x, z, o, w, len, r) => {
   const dx = x - o.x,
     dz = z - o.z,
     f = dx * sin(w) + dz * cos(w);
@@ -571,7 +587,7 @@ const lane = (x, z, o, w, len, r) => {
 };
 
 /* ───── 판단 (방장) ───── */
-const road = (p) => {
+export const road = (p) => {
   // 건물 구역을 피해 차도 위로 옮긴다
   const h = 14.7 + B.rad,
     x = p.x - Math.round(p.x / PITCH) * PITCH,
@@ -597,9 +613,9 @@ function think(dt) {
   }
   const h = B.tgt,
     busyNow = B.at < B.w + (B.long || 0.5);
-  if (!h || busyNow || B.down > 0) {
+  if (!h || busyNow || B.down > 0 || still()) {
     B.v.multiplyScalar(Math.exp(-8 * dt));
-    if (!h || B.down > 0) return;
+    if (!h || B.down > 0 || still()) return;
     if (B.at < B.w * 0.55 && !B.air && !B.long) face(h, dt, 4);
     return;
   }
@@ -609,7 +625,13 @@ function think(dt) {
     l = Math.max(0, far - B.rad),
     high = h.p.y - HH > 5;
   if (B.cool <= 0) {
-    const L = q.all.map((d, i) => [d, i]).filter(([d, i]) => (B.ph > 1 || i < 3) && l <= (d.max ?? 99) && l >= (d.min || 0) && (!high || d.hi) && i !== B.lastA && !(d.k === 'call' && foes.filter((f) => f.ev === EVID && alive(f)).length > 2));
+    // 폭주한 네크로스는 한 번 걸러 한 번씩 쓰러진 간부의 마지막 기술을 차례로 꺼낸다
+    if (q.all[6] && B.ph > 1 && (B.odd ^= 1)) {
+      const i = 6 + (B.heir++ % 9),
+        d = q.all[i];
+      if (l <= (d.max ?? 99) && !(d.k === 'call' && foes.some((f) => f.ev === EVID && alive(f)))) return use(i, h);
+    }
+    const L = q.all.map((d, i) => [d, i]).filter(([d, i]) => (B.ph > 1 || i < 3) && i < 6 && l <= (d.max ?? 99) && l >= (d.min || 0) && (!high || d.hi) && i !== B.lastA && !(d.k === 'call' && foes.filter((f) => f.ev === EVID && alive(f)).length > 2));
     const any = L.length ? L[(Math.random() * L.length) | 0] : null;
     if (any) return use(any[1], h);
     if (l > 26 || high) return use(-1, h); // 멀거나 높으면 뛰어서 따라간다
@@ -634,11 +656,9 @@ function think(dt) {
   }
 }
 const face = (h, dt, k) => (B.yaw += wrap(Math.atan2(h.p.x - B.p.x, h.p.z - B.p.z) - B.yaw) * (1 - Math.exp(-k * dt)));
-const HOP = { k: 'leap', ko: '추격', r: 5, d: 20, w: 1.3, n: 1, sp: 0, ps: 'jump' };
 function use(i, h) {
   const q = BOSS[RAID.k];
-  q.all[4] = HOP; // 다섯째 자리는 누구나 쓰는 추격 도약
-  if (i < 0) i = 4;
+  if (i < 0) i = 5; // 추격 도약
   const d = q.all[i],
     ground = (x, z, y) => V(x, floorBelow({ x, y: y + 0.3, z }), z),
     aimAt = (o, k = 0.35) => ground(o.p.x + o.v.x * k, o.p.z + o.v.z * k, o.p.y),
@@ -669,9 +689,8 @@ function use(i, h) {
   launch(i, B.seq, pts, yaw);
 }
 export function gotAct(m) {
-  if (!int(m.i, 0, 4) || !int(m.s, 1, 1e6) || !num(m.y, 10) || !Array.isArray(m.p) || m.p.length > 12 || !m.p.every((p) => Array.isArray(p) && p.length === 3 && p.every((x) => num(x, 1e4)))) return;
+  if (!BOSS[RAID.k].all[int(m.i, 0, 20) ? m.i : 20] || !int(m.s, 1, 1e6) || !num(m.y, 10) || !Array.isArray(m.p) || m.p.length > 12 || !m.p.every((p) => Array.isArray(p) && p.length === 3 && p.every((x) => num(x, 1e4)))) return;
   const q = BOSS[RAID.k];
-  q.all[4] = HOP;
   if (/leap|circle/.test(q.all[m.i].k) && !m.p.length) return;
   B.yaw = m.y;
   launch(m.i, m.s, m.p.map((p) => V(...p)), m.y);
@@ -680,17 +699,22 @@ export function gotAct(m) {
 /* ───── 피해 ───── */
 function bossHit(d, stun) {
   if (!mine() || RAID.st !== 'fight' || !(d > 0)) return;
+  if (G.boss && G.boss !== B) return partHit(G.boss);
+  d *= guard(); // 갑옷, 방패, 껍질. 때린 사람의 화면에서 깎아야 숫자와 미터기가 맞는다
   _a.copy(S.p).sub(B.p).setY(0).normalize().multiplyScalar(B.rad * 0.8).add(B.p);
-  number(_a.setY(clamp(S.p.y - 0.2, 0.6, B.tall)), Math.round(d * (B.down > 0 ? 1.3 : 1)));
+  number(_a.setY(clamp(S.p.y - 0.2, 0.6, B.tall)), Math.round(d * soft()));
   if (net.up) G.tell({ t: 'bh', d: +d.toFixed(1) });
   else takeHit(d);
 }
-export function takeHit(d) {
+const soft = () => (B.down > 0 ? B.crit : 1); // 빈틈에는 더 아프다. 기믹을 풀어 만든 빈틈이면 더욱
+export function takeHit(d, id = net.id) {
   if (RAID.st !== 'fight' || net.up) return;
-  B.hp -= d * (B.down > 0 ? 1.3 : 1);
-  if (!(B.down > 0) && (B.poise -= d) <= 0) {
+  d *= soft();
+  tally(id).d += Math.min(d, B.hp);
+  B.hp -= d;
+  tookGim(d);
+  if (!(B.down > 0) && !still() && (B.poise -= d) <= 0) {
     // 많이 맞으면 무릎을 꿇는다. 이때가 기회다
-    B.down = 4.2;
     B.poise = B.max * 0.24;
     acts.length = 0;
     B.air = null;
@@ -703,11 +727,12 @@ export function takeHit(d) {
     win(true);
   }
 }
-export function kneel() {
+export function kneel(sec = 4.2, t = '빌런이 무릎을 꿇었습니다. 지금 몰아치세요!') {
   acts.length = 0;
-  Object.assign(B, { down: 4.2, act: null, at: 9, air: null });
+  B.p.y = 0;
+  Object.assign(B, { down: sec, crit: sec > 4.2 ? 1.6 : 1.3, act: null, at: 9, air: null });
   pound(B.p, 5, 0.9);
-  alarm('빌런이 무릎을 꿇었습니다. 지금 몰아치세요!', 0xffd76a);
+  alarm(t, 0xffd76a);
 }
 /* ───── 쓰러짐: 참가자 모두가 기회 세 번을 나눠 쓴다 ───── */
 G.fell = () => {
@@ -740,12 +765,15 @@ function finale(ok) {
   B.st = 'off';
   G.boss = null;
   acts.length = 0;
+  closeGim();
   clearFoes(EVID);
   const q = BOSS[RAID.k];
   if (ok) {
     Object.assign(B, { down: 99, act: null, air: null });
     B.p.y = 0;
     if (mine()) {
+      if (RAID.k === next()) B.tale = 'c' + RAID.k; // 이야기 순서대로 처음 쓰러뜨렸다. 마무리가 끝나면 장면을 튼다
+      voice(RAID.k + 10, LINE[RAID.k].end, 5.4);
       const h = me(),
         first = !h.won[RAID.k];
       h.won[RAID.k]++;
@@ -807,6 +835,7 @@ export function clearRaid() {
   B.st = 'off';
   G.boss = null;
   acts.length = 0;
+  closeGim();
   clearFoes(EVID);
   banner(false);
   setCine(false);
@@ -816,6 +845,9 @@ export function clearRaid() {
   rigK = -1;
   teles.forEach((m) => (m.visible = false));
   chunks.forEach((m) => (m.visible = false));
+  const n = B.tale;
+  B.tale = null;
+  if (n && S.mode === 'play') play(n);
 }
 
 /* ───── 도시 파괴: 외벽의 구멍, 불길, 연기 ───── */
@@ -1017,7 +1049,7 @@ export function updateRaid(dt) {
   if (RAID.st === 'intro') intro(dt);
   if (RAID.st === 'fight') {
     B.st = 'on';
-    G.boss = mine() ? B : null;
+    G.boss = mine() ? focus() : null;
     if (B.down > 0) B.down = Math.max(0, B.down - dt);
     B.at += dt;
     if (!net.up) {
@@ -1049,6 +1081,7 @@ export function updateRaid(dt) {
       S.p.x = B.p.x + (dx / l) * R0;
       S.p.z = B.p.z + (dz / l) * R0;
     }
+    if (RAID.st === 'fight') stepGim(dt);
     if ((beat -= dt) <= 0 && mine()) {
       // 심장 소리: 빌런이 다칠수록 빨라진다
       beat = B.ph > 1 ? 0.62 : 0.95;
@@ -1061,7 +1094,7 @@ export function updateRaid(dt) {
   }
   if (RAID.st === 'intro') B.at = (B.at || 0) + dt;
   if (rig && RAID.st !== 'off') {
-    rig.root.visible = RAID.st === 'intro' ? (q.way === 'portal' ? RAID.t > FALL - 0.1 : q.way === 'rise' ? RAID.t > FALL - 0.35 : RAID.t > 2.2) : !B.death;
+    rig.root.visible = RAID.st === 'intro' ? (q.way === 'portal' ? RAID.t > FALL - 0.1 : q.way === 'rise' ? RAID.t > FALL - 0.35 : RAID.t > 2.2) : !B.death && !hidden();
     if (!rig.root.visible) return;
     const landing = RAID.st === 'intro' && RAID.t < 4.1;
     rig.pose({ p: B.p, yaw: B.yaw, sp: B.air ? 0 : Math.hypot(B.v.x, B.v.z), act: landing ? 'jump' : B.act, at: landing ? (RAID.t < FALL ? 0.3 : 0.62 + Math.max(0, RAID.t - 3.4) * 0.7) : B.at, w: landing ? 0.6 : B.w, down: B.down, hurt: B.ph > 1 || RAID.st === 'end' ? 0.75 : 0.25 * (1 - B.hp / B.max) }, dt);
@@ -1078,7 +1111,9 @@ export function updateRaid(dt) {
     }
   }
 }
+const voice = (w, t, s) => mine() && S.mode === 'play' && talk(w, t, s);
 export function rage() {
+  voice(RAID.k + 10, LINE[RAID.k].half, 3.4);
   B.ph = 2;
   Object.assign(B, { act: 'roar', at: 0, w: 0.5 });
   acts.length = 0;
@@ -1106,7 +1141,7 @@ export function gotBoss(b) {
   RAID.wreck = clamp(b[7], 0, 100);
 }
 // 지도와 화면 글
-export const raidPin = () => (/lobby|intro|fight/.test(RAID.st) ? [{ p: RAID.st === 'fight' ? B.p : RAID.p, c: '#' + col().toString(16).padStart(6, '0'), n: BOSS[RAID.k].ko }] : []);
+export const raidPin = () => (/lobby|intro|fight/.test(RAID.st) ? [{ p: RAID.st === 'fight' ? B.p : RAID.p, c: '#' + col().toString(16).padStart(6, '0'), n: BOSS[RAID.k].ko }] : []).flatMap(gimPins);
 export const lobbyText = (key) =>
   RAID.st !== 'lobby'
     ? ''

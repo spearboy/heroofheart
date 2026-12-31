@@ -5,6 +5,7 @@ import { BASES, EDGE, N, PITCH, ZONES, h01, shore, wet, zoneAt } from './city.js
 import { scene } from './view.js';
 import { cars, evCar, freeCar, callCar } from './cars.js';
 import { alive, clearFoes, foes, party, spawnFoe } from './foes.js';
+import { FOE } from './foeKinds.js';
 import { day, night } from './time.js';
 import { D, gain, me, save } from './stats.js';
 import { crowd, react } from './people.js';
@@ -19,18 +20,23 @@ import { Slots } from './pool.js';
 import { forEvent, forFoe, loot } from './craft.js';
 import { RAID, raidPin } from './raid.js';
 import { beamMat } from './orbs.js';
+import { CLUE, partOf } from './story.js';
+import { gotClue } from './tale.js';
 
 export const law = new Array(16).fill(70); // 구역별 치안 0~100
 export const lawHere = () => law[zoneAt(S.p.x, S.p.z)];
 export const EV = [];
 export const KIND = {
-  terror: { ko: '테러 발생', c: 0xff4a3a, T: 170, xp: 70, up: 9, dn: 12 },
-  jack: { ko: '차량 탈취', c: 0xffa23a, T: 200, xp: 80, up: 9, dn: 9 },
-  raid: { ko: '은신처 소탕', c: 0xff5f8a, T: 300, xp: 110, up: 7, dn: 2 },
-  chase: { ko: '도주 차량 추격', c: 0xffa23a, T: 240, xp: 115, up: 7, dn: 2 },
+  terror: { ko: '헬의 습격', c: 0xff4a3a, T: 170, xp: 70, up: 9, dn: 12 },
+  jack: { ko: '헬의 차량 탈취', c: 0xffa23a, T: 200, xp: 80, up: 9, dn: 9 },
+  raid: { ko: '헬 은신처 소탕', c: 0xff5f8a, T: 300, xp: 110, up: 7, dn: 2 },
+  chase: { ko: '헬의 운반차 추격', c: 0xffa23a, T: 240, xp: 115, up: 7, dn: 2 },
   patrol: { ko: '옥상 순찰', c: 0x5ad0ff, T: 210, xp: 80, up: 5, dn: 1 },
   relief: { ko: '긴급 배달', c: 0x8dff9a, T: 80, xp: 70, up: 5, dn: 1 },
 };
+// 단서 임무: 이야기에서 다음으로 쫓는 간부의 임무. cl = [간부, 몇째 조각]
+export const clueOk = (c) => (Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && CLUE[c[0]]?.q[c[1]] ? c : null),
+  evName = (e) => (e.cl ? CLUE[e.cl[0]].q[e.cl[1]][1] : KIND[e.k].ko);
 const QK = ['raid', 'chase', 'patrol', 'relief'];
 let id = 1,
   next = 75;
@@ -57,19 +63,72 @@ const site = (p, r0, r1) => {
   shore(v);
   return v;
 };
-const gang = (e, n) => {
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * PI * 2,
-      type = i === 0 && n >= 5 ? 2 : i % 2;
-    spawnFoe(type, e.p.x + sin(a) * (1.4 + n * 0.2), e.p.z + cos(a) * (1.4 + n * 0.2), e.id, e.lv);
-  }
+/* ───── 무리: 영웅들의 레벨과 사람 수로 종류, 수, 지원병을 정한다 ───── */
+// 적의 레벨. 1 부터 13 쯤까지이고, 임무는 난이도 하나에 0.4 씩 더 세다
+const foeLv = (e) => {
+  const L = [me().lv, ...[...net.players.values()].map((q) => q.lv || 1)];
+  return 1 + (L.reduce((a, b) => a + b, 0) / L.length - 1) / 4 + (e.quest ? (e.lv - 1) * 0.4 : 0);
 };
-export function begin(k, p, z, lv = 1, quest = false) {
+const size = (L) => Math.min(9, 2.7 + Math.min(L, 6) * 0.25 + (party() - 1) * 1.7);
+function pickKinds(L, n) {
+  const fly = [G.me.ci, ...[...net.players.values()].map((q) => q.R.ci)].includes(1), // 나는 영웅이 있으면 쏘는 적이 는다
+    cap = Math.max(1, Math.ceil(n / 3)),
+    got = FOE.map(() => 0),
+    out = [];
+  while (out.length < n) {
+    const w = FOE.map((k, i) => (k.min > L || got[i] >= (i === 6 ? 1 + (party() > 2) : i === 0 ? cap + 1 : cap) ? 0 : k.w * (k.far && fly ? 2 : 1)));
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    const i = r > 0 ? w.findIndex((x) => (r -= x) < 0) : 0;
+    got[Math.max(i, 0)]++;
+    out.push(Math.max(i, 0));
+  }
+  return out;
+}
+// far 이면 길을 따라 떨어진 곳에서 한꺼번에 달려온다
+function gang(e, n, far = false) {
+  const L = foeLv(e),
+    K = pickKinds(L, Math.round(n)),
+    dry = (x, z) => !wet(Math.round(x / PITCH), Math.round(z / PITCH)),
+    way = (l) => {
+      // 찻길 위의 자리. 네 방향 가운데 물이 아닌 쪽
+      const q = (Math.random() * 4) | 0,
+        cx = (Math.floor(e.p.x / PITCH) + 0.5) * PITCH,
+        cz = (Math.floor(e.p.z / PITCH) + 0.5) * PITCH;
+      for (let i = 0; i < 4; i++) {
+        const a = ((q + i) * PI) / 2,
+          s = Math.round(sin(a)),
+          c = Math.round(cos(a)),
+          p = s ? V(e.p.x + s * l, 0, cz) : V(cx, 0, e.p.z + c * l);
+        if (dry(p.x, p.z)) return p;
+      }
+      return e.p.clone();
+    },
+    from = far && way(26);
+  if (e.lead && (!e.late || !e.wv)) {
+    K[0] = 7; // 행동대장은 사건에 하나. 처음부터 있거나 마지막 지원병과 함께 온다
+    e.lead = false;
+  }
+  K.forEach((type, i) => {
+    const a = (i / K.length) * PI * 2 + Math.random() * 0.5,
+      r = far ? 1.5 + Math.random() * 3 : FOE[type].far ? 7 + Math.random() * 4 : 3 + Math.random() * 3,
+      p = type === 6 ? way(27) : from || e.p,
+      f = spawnFoe(type, p.x + sin(a) * (type === 6 ? 1.5 : r), p.z + cos(a) * (type === 6 ? 1.5 : r), e.id, L);
+    if (f && far) f.wake = true;
+  });
+}
+const waves = (e) => {
+  const L = foeLv(e);
+  e.wv = 2 + (party() > 1) + (e.k === 'raid' && L >= 2); // 처음 만나는 소탕은 다른 싸움만큼만 길다
+  e.late = Math.random() < 0.5;
+  e.lead = L >= FOE[7].min && Math.random() < 0.35 + L * 0.06 + (party() - 1) * 0.15;
+};
+export function begin(k, p, z, lv = 1, quest = false, cl = null) {
   const q = KIND[k],
     solo = party() === 1,
-    e = { id: id++, k, p: p.clone(), z, lv, quest, T: q.T * (solo ? 1.15 : 0.9), t: 0, st: 'run', n: 0, pts: [], grip: 0, car: false };
+    e = { id: id++, k, p: p.clone(), z, lv, quest, cl, T: q.T * (solo ? 1.15 : 0.9), t: 0, st: 'run', n: 0, pts: [], grip: 0, car: false };
   if (k === 'terror' || k === 'raid') {
-    gang(e, (solo ? 3 : 3 + party()) + (k === 'raid' ? 1 : 0) + ((lv / 2) | 0));
+    waves(e);
+    gang(e, size(foeLv(e)));
     e.st = 'fight';
   }
   if (k === 'jack' || k === 'chase') {
@@ -91,25 +150,29 @@ export function begin(k, p, z, lv = 1, quest = false) {
 }
 const tell = (w, e, ok) => {
   note(w, e, ok);
-  G.tellAll?.({ t: 'ev', w, id: e.id, k: e.k, z: e.z, lv: e.lv, q: +e.quest, ok: +!!ok });
+  G.tellAll?.({ t: 'ev', w, id: e.id, k: e.k, z: e.z, lv: e.lv, q: +e.quest, ok: +!!ok, c: e.cl || 0 });
 };
 // 모든 참가자에게 같은 알림과 보상
 export function note(w, e, ok) {
   const q = KIND[e.k];
   if (!q) return;
-  if (w === 'new') {
-    alarm(`${ZONES[e.z]?.ko || ''} ${q.ko}`, q.c);
+  if (w === 'more') {
+    alarm('헬의 지원병이 몰려옵니다', 0xff7a3a);
+    sfx('horn', null, 0.8, 0.75);
+  } else if (w === 'new') {
+    alarm(`${e.cl ? '단서 임무 ' : ZONES[e.z]?.ko || ''} ${evName(e)}`, q.c);
     sfx(e.quest ? 'quest' : 'alert');
   } else if (ok) {
     const xp = Math.round(q.xp * (0.7 + e.lv * 0.3) * (lawHere() > 80 ? 1.15 : lawHere() < 30 ? 0.7 : 1)),
       up = gain(xp);
-    alarm(`${q.ko} 해결  경험치 +${xp}`, 0x8dff9a);
+    alarm(`${evName(e)} 해결  경험치 +${xp}`, 0x8dff9a);
+    if (e.cl) gotClue(e.cl[0]);
     if (up) setTimeout(levelUp, 700);
     loot(forEvent(e.k, e.lv, e.quest));
     sfx('win');
     save();
   } else {
-    alarm(`${q.ko} 실패${e.quest ? '' : '  치안이 떨어졌습니다'}`, 0xff4a3a);
+    alarm(`${evName(e)} 실패${e.quest ? '' : '  치안이 떨어졌습니다'}`, 0xff4a3a);
     sfx('fail');
   }
 }
@@ -149,7 +212,7 @@ export function boom(p) {
   G.shake = Math.max(G.shake, clamp(1.4 - p.distanceTo(S.p) / 90, 0, 1));
 }
 G.foeDown = (f) => {
-  const w = { t: 'xp', x: [9, 10, 28][f.r.type] + f.lv * 2, y: f.r.type };
+  const w = { t: 'xp', x: Math.round(FOE[f.r.type].xp + f.lv * 1.2), y: f.r.type };
   if (gain(w.x)) levelUp();
   loot(forFoe(w.y));
   G.tellAll?.(w);
@@ -232,7 +295,12 @@ export function updateEvents(dt) {
     const mine = foes.filter((f) => f.ev === e.id && alive(f));
     if (e.st === 'fight') {
       if (mine.length) e.p.copy(mine[0].p);
-      if (!mine.length && e.t > 0.5) {
+      if (e.wv > 0 && mine.length <= 1 + (party() > 1) && e.t > 0.5) {
+        e.wv--;
+        e.t = Math.min(e.t, Math.max(1, e.T - 100));
+        gang(e, size(foeLv(e)), true);
+        tell('more', e);
+      } else if (!mine.length && e.t > 0.5) {
         finish(e, true);
         continue;
       }
@@ -257,9 +325,13 @@ export function updateEvents(dt) {
         c.smoke = 12;
         S.tug = 0;
         shock(e.p, UP, 0.7);
-        const n = solo ? 3 : 2 + party(),
+        const L = foeLv(e),
           yaw = Math.atan2(v.x, v.z);
-        for (let i = 0; i < n; i++) spawnFoe(i === 2 && e.lv > 1 ? 2 : i % 2, t.x + (i % 2 ? 2 : -2) * cos(yaw) + rnd1(), t.z + (i % 2 ? 2 : -2) * sin(yaw) + i * 0.6, e.id, e.lv).wake = true;
+        waves(e);
+        pickKinds(L, Math.round(size(L))).forEach((type, i) => {
+          const f = spawnFoe(type, t.x + (i % 2 ? 2 : -2) * cos(yaw) + rnd1(), t.z + (i % 2 ? 2 : -2) * sin(yaw) + i * 0.6, e.id, L);
+          if (f) f.wake = true;
+        });
         alarm('차가 멈췄습니다! 일당이 내립니다', 0xffd76a);
         G.tellAll?.({ t: 'stop' });
       }
@@ -287,14 +359,14 @@ export const atBase = () => {
   const b = nearestBase(S.p);
   return S.ground && Math.hypot(b.x - S.p.x, b.z + 9.2 - S.p.z) < 4.2 && S.p.y < 3 ? b : null;
 };
-export function accept(b, i) {
+export function accept(b, i, cl = null) {
   if (EV.some((e) => e.quest)) return msg('이미 진행 중인 임무가 있습니다');
   if (RAID.st !== 'off') return msg('레이드가 끝난 뒤에 맡을 수 있습니다');
-  if (net.up) return G.tell({ t: 'q', z: b.zone, i });
-  const o = offers(b.zone)[i];
+  if (net.up) return G.tell({ t: 'q', z: b.zone, i, c: cl || 0 });
+  const o = cl ? { k: CLUE[cl[0]].q[cl[1]][0], lv: 1 + partOf(cl[0]) } : offers(b.zone)[i];
   if (!o) return;
   const p = site(V(b.x, 0, b.z), 1.5, 3),
-    e = begin(o.k, p, b.zone, o.lv, true);
+    e = begin(o.k, p, b.zone, o.lv, true, cl);
   if (!e) msg('지금은 그 임무를 맡을 수 없습니다');
 }
 let beams = [];
@@ -348,7 +420,7 @@ function marks() {
 export const pins = () => [
   ...BASES.map((b) => ({ p: b, c: '#7fe9ff', n: '기지', base: true })),
   ...raidPin(),
-  ...EV.map((e) => ({ p: e.p, c: '#' + KIND[e.k].c.toString(16).padStart(6, '0'), n: KIND[e.k].ko })),
+  ...EV.map((e) => ({ p: e.p, c: '#' + KIND[e.k].c.toString(16).padStart(6, '0'), n: evName(e) })),
 ];
 // keep: 레이드가 시작될 때는 사건만 치운다
 export const resetEvents = (keep) => {

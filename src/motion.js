@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FA, FOOT, FWD, G, HH, PI, Q, R, S, UA, UP, V, clamp, cos, damp, lerp, sin } from './core.js';
+import { FA, FOOT, FWD, G, HH, PI, Q, R, S, UA, UP, V, cam, clamp, cos, damp, lerp, sin } from './core.js';
 import { floorBelow } from './rays.js';
 import { drawHold, tie } from './bind.js';
 import { M4, near } from './city.js';
@@ -10,6 +10,7 @@ import { sfx } from './audio.js';
 import { camera, scene } from './view.js';
 
 import { footLock, movePose, rootShift, spring, wallFoot, wallTilt } from './poseMove.js';
+import { rideSeat, rideT } from './ride.js';
 import { fightIK, fightPose } from './poseFight.js';
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
@@ -89,10 +90,10 @@ export const RUN = [
     lean: 0.66,
     amp: 0.92,
     knee: 1.45,
-    arm: 0.07,
-    el: 0.12,
+    arm: 0.2,
+    el: 0.3,
     abd: 0.3,
-    back: 1.2,
+    back: 0.7,
     stride: 4.8,
     sway: 0.08,
     hz: -0.06,
@@ -143,6 +144,14 @@ export const AIR = [
     dive: [0.2, -0.2, 0.02, 0.1, 0.9, -2.9, 0.12, -0.1, 0.6, 0.2, -0.1, -0.1, -0.1, -0.4, 0.9],
   },
 ];
+// 땅을 차고 뛰는 순간의 팔: 왼어깨 x z 팔꿈치, 오른쪽
+const LEAP = [
+  [-0.7, 0.4, -1.0, -2.4, 0.2, -0.45],
+  [-1.7, 0.3, -1.4, -2.0, 0.35, -1.2],
+  [-2.3, 0.7, -0.15, -2.3, 0.7, -0.15],
+  [-2.0, 0.1, -1.3, 1.1, 0.2, -1.1],
+  [-2.8, 0.2, -0.15, 0.6, 0.7, -0.2],
+];
 // 스윙: L 자리는 줄 잡은 쪽, R 자리는 빈손 쪽. two: 두 손으로 잡는 때(하강 정도 기준)
 export const SWING = [
   {
@@ -173,7 +182,7 @@ export const SWING = [
     k: 6,
     two: 0.45,
     down: [0.3, -1.4, 0.02, 0.1, 1.95, 0, 0, 0, 0.4, 1.1, -0.2, -0.2, -0.15, 0.1, 0.95],
-    up: [-1.9, 0.75, 0.05, 0.08, 0.25, 0, 0, 0, 0.3, 1.6, -0.15, -0.05, -0.1, 0, 0.95],
+    up: [-1.4, 0.75, 0.05, 0.08, 0.25, 0, 0, 0, 0.3, 1.6, -0.15, -0.05, -0.1, 0, 0.95],
   },
 ];
 // 착지: 엉덩이L xyz 무릎L 엉덩이R xyz 무릎R / 어깨Lx,z 팔꿈치L 어깨Rx,z 팔꿈치R / 허리 가슴 깊이
@@ -195,6 +204,8 @@ export function pose(R, dt) {
   const { S, J, cur, root, fingers } = R;
   R.clock += dt;
   R.airT = S.ground || S.rope.on || S.wall ? 0 : (R.airT || 0) + dt;
+  if (S.ground) R.leapt = true;
+  else if (S.rope.on || S.wall) R.leapt = false; // 땅에서 뛰어올랐는가
   const v = S.v,
     r = S.rope,
     hs = Math.hypot(v.x, v.z),
@@ -339,7 +350,7 @@ export function pose(R, dt) {
       h = S.p.y - HH - floorBelow(S.p),
       near = vy < -3 ? clamp(1.4 - h / (-vy * 0.32), 0, 1) : 0;
     const dive = clamp((-vy - 15) / 16, 0, 1) * (1 - near),
-      fl = sin(R.clock * 7) * 0.05 * fall;
+      fl = sin(R.clock * 7) * 0.11 * fall;
     kLeg = 9;
     kArm = 8;
     kBody = 7;
@@ -356,7 +367,7 @@ export function pose(R, dt) {
     set('head', q[13] * 0.7);
     const run = R.ci === 3 ? sin(R.clock * 13) * 0.75 * rise * (1 - dive) : 0,
       sway = R.ci === 2 ? sin(R.clock * 2.4) * 0.12 : fl; // 카젠은 공중에서도 달리고 제피라는 떠다닌다
-    const dr = (n) => sin(R.clock * 2.7 + n * 1.9) * 0.07 * (1 - dive * 0.6); // 떠 있는 팔다리는 저마다 조금씩 흐른다
+    const dr = (n) => sin(R.clock * 2.7 + n * 1.9) * (0.07 + 0.08 * fall) * (1 - dive * 0.6); // 떠 있는 팔다리는 저마다 조금씩 흐른다
     pair('hip', 'L', lerp(q[0], -0.75, near * 0.8) + sway - run + dr(0), 0, q[2] + 0.02);
     set('knL', lerp(q[3], 0.55, near * 0.8) + Math.abs(run) * 0.4);
     pair('hip', 'R', lerp(q[1], -0.35, near * 0.8) - sway * 0.6 + run + dr(1), 0, q[2] + 0.02);
@@ -377,6 +388,18 @@ export function pose(R, dt) {
       }
       kLeg = lerp(kLeg, 20, lift);
       kArm = lerp(kArm, 13, lift);
+    }
+    if (R.leapt && R.airT < 0.4 && !S.slam) {
+      // 팔을 휘둘러 몸을 끌어올린다
+      const a = LEAP[R.ci],
+        w = sin((R.airT / 0.4) * PI) * rise;
+      ['L', 'R'].forEach((X, i) => {
+        const e = i ? -1 : 1,
+          s = T['sh' + X];
+        T['sh' + X] = [lerp(s[0], a[i * 3], w), s[1], lerp(s[2], e * a[i * 3 + 1], w)];
+        T['el' + X][0] = lerp(T['el' + X][0], a[i * 3 + 2], w);
+      });
+      kArm = lerp(kArm, 17, w);
     }
     for (const X of ['L', 'R']) {
       pair('cl', X, 0, 0, 0.1 * fall);
@@ -448,9 +471,10 @@ export function pose(R, dt) {
         sd = v.x * cos(S.yaw) - v.z * sin(S.yaw),
         go = clamp((sp - 3) / 17, 0, 1),
         run = S.boost ? 1 : 0.72,
-        bob = sin(R.clock * 1.9) * 0.05 * (1 - go);
+        bob = sin(R.clock * 1.9) * 0.1 * (1 - go),
+        wob = sin(R.clock * 1.3) * (1 - go); // 분사구 두 개로 떠 있으니 늘 조금씩 흔들리고 바로잡는다
       pitch = 0.08 + go * run * clamp(Math.acos(clamp(vy / (sp || 1), -1, 1)) * clamp(fw / (hs || 1), -0.45, 1), -0.6, 2.3);
-      roll = clamp(-sd * 0.03, -0.45, 0.45) + clamp(-S.yawRate * hs * 0.014, -0.6, 0.6);
+      roll = clamp(-sd * 0.03, -0.45, 0.45) + clamp(-S.yawRate * hs * 0.014, -0.6, 0.6) + wob * 0.06;
       kLeg = kArm = 9;
       set('pelvis', 0.02);
       set('spine', -0.06);
@@ -459,14 +483,14 @@ export function pose(R, dt) {
       set('head', clamp(-pitch * 0.5, -0.75, 0.3));
       pair('hip', 'L', lerp(-0.34, 0.06, go) + bob, 0, 0.1);
       set('knL', lerp(0.62, S.boost ? 0.08 : 0.2, go));
-      pair('hip', 'R', lerp(0.02, 0.14, go) - bob, 0, 0.08);
+      pair('hip', 'R', lerp(0.02, 0.14, go) - wob * 0.12, 0, 0.08);
       set('knR', lerp(0.4, S.boost ? 0.1 : 0.3, go));
       set('anL', 0.55);
       set('anR', 0.5);
-      pair('sh', 'L', lerp(0.1, 0.45, go), 0, lerp(0.62, 0.42, go) + bob);
+      pair('sh', 'L', lerp(0.1, 0.45, go), 0, lerp(0.62, 0.42, go) + bob - wob * 0.12);
       set('elL', lerp(-0.55, -0.25, go));
-      pair('sh', 'R', lerp(-0.25, -0.7, go), 0, 0.42 - bob);
-      set('elR', lerp(-0.9, -1.25, go));
+      pair('sh', 'R', lerp(-0.25, S.boost ? 0.5 : -0.7, go), 0, 0.42 + bob + wob * 0.12); // 가속할 때는 총 든 팔도 몸에 붙인다
+      set('elR', lerp(-0.9, S.boost ? -0.3 : -1.25, go));
       pair('wr', 'L', 0, 0, 0.1);
       R.grip.L = 0.7;
       R.grip.R = 0.9;
@@ -486,12 +510,17 @@ export function pose(R, dt) {
       }
     }
   }
-  if (S.gun > 0) {
-    // 기관포를 든 오른팔은 몸이 어떻게 기울든 보는 곳을 가리킨다
+  const K = { leg: kLeg, arm: kArm, body: kBody, pitch, roll };
+  movePose(R, dt, K);
+  fightPose(R, dt, K);
+  if (S.ride) rideT(R, dt, K);
+  ({ leg: kLeg, arm: kArm, body: kBody, pitch, roll } = K);
+  if (S.gun > 0 && !S.atk && !S.cast && !(S.roll > 0) && !(S.down > 0) && !S.ride) {
+    // 기관포를 든 오른팔은 몸이 어떻게 기울든 보는 곳을 가리킨다. 싸울 자세가 덮지 않게 맨 뒤에 놓는다
     const j = sin(R.clock * 70) * 0.02;
     kArm = 26;
     pair('cl', 'R', 0, 0, 0.05);
-    pair('sh', 'R', clamp(-PI / 2 + (S.ap || 0) - pitch * 0.92 + j, -3, 0.2), 0, 0.06);
+    pair('sh', 'R', clamp(-PI / 2 + (S.ap || 0) - pitch * 0.92 - T.pelvis[0] - T.spine[0] - T.chest[0] + j, -3, 0.2), 0, 0.06);
     set('elR', -0.08 + j);
     set('wrR', 0);
     R.grip.R = 1;
@@ -501,10 +530,6 @@ export function pose(R, dt) {
       pair('sh', 'L', -0.7, 0.35, 0.2);
     }
   }
-  const K = { leg: kLeg, arm: kArm, body: kBody, pitch, roll };
-  movePose(R, dt, K);
-  fightPose(R, dt, K);
-  ({ leg: kLeg, arm: kArm, body: kBody, pitch, roll } = K);
   // 관성: 몸이 가속되면 다리와 허리가 용수철처럼 뒤늦게 따라온다
   _b.copy(v).sub(R.lastV).divideScalar(Math.max(dt, 0.004));
   R.lastV.copy(v);
@@ -579,10 +604,10 @@ export function pose(R, dt) {
     for (const X of ['L', 'R']) {
       lo = Math.min(lo, J['an' + X].localToWorld(_a.set(0, -FOOT, -0.06)).y, J['to' + X].localToWorld(_a.set(0, -0.035, 0.06)).y);
     }
-    off = rp.y - HH - lo + Math.abs(sin(S.phase)) ** 3 * RUN[R.ci].bounce * R.runW * clamp(hs / R.ch.run, 0, 1);
+    off = rp.y - HH - lo + Math.abs(sin(S.phase)) ** 3 * RUN[R.ci].bounce * R.runW * clamp(hs / R.ch.run, 0, 1) * (1 - (R.skW || 0));
   }
   if (R.hh != null) off = lerp(off, R.hh, R.runW * (R.fw || 0));
-  if (R.lift != null) off = R.lift;
+  if (R.lift != null) off = S.ground ? Math.max(off, R.lift) : R.lift; // 다리가 아직 펴져 있으면 발바닥이 먼저 닿는다
   R.offY = S.ground || R.lift != null ? damp(R.offY, off, 40, dt) : damp(R.offY, 0, 10, dt);
   rp.y += R.offY + rootShift(R);
   root.updateMatrixWorld(true);
@@ -605,11 +630,11 @@ export function pose(R, dt) {
     if (!far && !share && R.ik[X] > 0) {
       // 놓은 팔은 놓는 순간의 모양에서 서서히 풀린다
       kp.f.copy(kp.q);
-      if (kp.f.dot(sh.quaternion) < 0) kp.f.set(-kp.f.x, -kp.f.y, -kp.f.z, -kp.f.w);
       kp.g = kp.e;
       kp.t = 0;
       R.ik[X] = 0;
     }
+    if (!kp.t && kp.f.dot(sh.quaternion) < 0) kp.f.set(-kp.f.x, -kp.f.y, -kp.f.z, -kp.f.w);
     const w = 1 - ease01((kp.t += dt) / 0.32);
     if (w > 0) {
       // slerp 는 두 자세가 반 바퀴 가까이 벌어지면 도는 쪽을 바꿔 팔이 뒤집힌다
@@ -650,6 +675,7 @@ export function pose(R, dt) {
     kp.e = el.rotation.x;
   }
   fightIK(R, dt);
+  if (S.ride) rideSeat(R, dt);
   // 공중 급정지의 짧은 줄도 두 손으로 쥔다
   const k = S.hook,
     X = k?.hand === 'L' ? 'R' : 'L',
@@ -677,7 +703,7 @@ export const _x = V();
 export const _y = V();
 export const _z = V();
 export const _s = V();
-export function armIK(R, H, target, w, exact, bend = 0) {
+export function armIK(R, H, target, w, exact, bend = 0, pole) {
   const { J, root } = R,
     ua = UA * R.ch.scale,
     fa = FA * R.ch.scale,
@@ -691,7 +717,8 @@ export function armIK(R, H, target, w, exact, bend = 0) {
   _d.normalize(); // 살짝 굽혀 뻣뻣함을 없앤다
   const A = Math.acos(clamp((ua * ua + reach * reach - fa * fa) / (2 * ua * reach), -1, 1)),
     E = PI - Math.acos(clamp((ua * ua + fa * fa - reach * reach) / (2 * ua * fa), -1, 1));
-  _b.set(sg * 0.8, 0, -0.6).applyQuaternion(root.quaternion);
+  if (pole) _b.copy(pole);
+  else _b.set(sg * 0.8, 0, -0.6).applyQuaternion(root.quaternion);
   _b.addScaledVector(_d, -_b.dot(_d)).normalize(); // 팔꿈치가 향할 바깥쪽
   _y.copy(_d).multiplyScalar(cos(A)).addScaledVector(_b, sin(A)).normalize().negate(); // 위팔은 -Y
   _z.copy(_b).negate().addScaledVector(_y, _b.dot(_y)).normalize();
@@ -820,6 +847,7 @@ export function drawRope(R, V0, r, dt, w) {
     x = w ? 1 : clamp((r.t - wind - d.fly) / 0.32, 0, 1), // 걸린 뒤 떨림이 고정점에서 손까지 한 번 지나간다
     far = Math.min(1, len / 14);
   V0.reach = reach;
+  const slim = (p) => (R === G.me && cam.fp ? clamp(camera.position.distanceTo(p) / 1.6, 0.3, 1) : 1); // 1인칭: 눈앞의 고리와 갈고리는 가늘게 해 화면을 가리지 않는다
   _ra.crossVectors(_r1, Math.abs(_r1.y) < 0.95 ? UP : FWD).normalize();
   _rb.crossVectors(_r1, _ra);
   const at = (u, o) => {
@@ -850,7 +878,8 @@ export function drawRope(R, V0, r, dt, w) {
       at((i + 1) / RSEG, _b);
       _b.sub(_a);
       const l = _b.length() || 1e-4;
-      core.setMatrixAt(i, M4.compose(_a, _rq.setFromUnitVectors(UP, _b.divideScalar(l)), _rs.set(1, l * 1.02, 1)));
+      const k = slim(_a);
+      core.setMatrixAt(i, M4.compose(_a, _rq.setFromUnitVectors(UP, _b.divideScalar(l)), _rs.set(k, l * 1.02, k)));
     }
   const n = Math.min(RMAX, Math.max(1, (reach / d.gap) | 0)),
     st = reach / n / d.gap,
@@ -864,9 +893,10 @@ export function drawRope(R, V0, r, dt, w) {
     _rq.setFromUnitVectors(UP, _b.normalize());
     let wd = d.taper ? 0.3 + 0.55 * sin(Math.min(1, u * 1.15) * PI) ** 0.6 : 1;
     if (w && ci !== 1) wd *= 1 - w.t * 0.6;
+    const k = slim(_a);
     links.setMatrixAt(
       i,
-      M4.compose(_a, _rt.setFromAxisAngle(UP, d.turn(i, t)).premultiply(_rq), _rs.set(Number.isFinite(wd) ? wd : 0.45, Math.max(1, st), 1)),
+      M4.compose(_a, _rt.setFromAxisAngle(UP, d.turn(i, t)).premultiply(_rq), _rs.set((Number.isFinite(wd) ? wd : 0.45) * k, Math.max(1, st) * Math.max(k, 0.7), k)),
     );
   }
   _rq.setFromUnitVectors(UP, _r1);
@@ -876,7 +906,7 @@ export function drawRope(R, V0, r, dt, w) {
   at(1, tip.position);
   tip.quaternion.copy(_rq);
   if (fl < 1 || w) tip.quaternion.multiply(_rt.setFromAxisAngle(UP, t * 26)); // 날아가는 갈고리는 돈다
-  tip.scale.setScalar(hold ? 0.4 : clamp(reach / 5, 0.25, 1) * (w ? 1 - w.t * 0.5 : 1)); // 손을 떠나며 펼쳐진다. 1인칭에서 눈앞을 가리지 않게
+  tip.scale.setScalar((hold ? 0.4 : clamp(reach / 5, 0.25, 1) * (w ? 1 - w.t * 0.5 : 1)) * slim(tip.position)); // 손을 떠나며 펼쳐진다. 1인칭에서 눈앞을 가리지 않게
   if (d.fx && dt > 0)
     for (let i = 0; i < [7, 0, 1, 3, 2][R.ci] * (w && ci === 4 ? 3 : 1); i++) {
       at(Math.random() ** 1.5, _a);

@@ -15,14 +15,17 @@ const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script'),
   ui = fs.existsSync('assets/ui') ? fs.readdirSync('assets/ui').filter((f) => f.endsWith('.webp')) : [],
   css = fs.readFileSync('src/ui.css', 'utf8') + `:root{${ui.filter((f) => /^[pb]\d/.test(f)).map((f) => `--${f.slice(0, 2)}:url(assets/ui/${f})`).join(';')}}`, // 영웅 초상 --p0~4, 빌런 초상 --b0~9
   page = fs.readFileSync('index.template.html', 'utf8').replace('/*CSS*/', () => css).replace('/*VERSION*/', ver),
+  fx = fs.existsSync('assets/fx') ? fs.readdirSync('assets/fx').filter((f) => f.endsWith('.webp')) : [], // 효과 플립북. src/fx.js 가 이름으로 읽는다
   glb = fs.existsSync('assets') ? fs.readdirSync('assets').filter((f) => /\.(glb|bin)$/.test(f)) : [];
-const inline = `globalThis.__ASSETS={${glb.map((f) => `${JSON.stringify(f.slice(0, -4))}:"${fs.readFileSync('assets/' + f).toString('base64')}"`).join()}};`;
+const inline = `globalThis.__ASSETS={${glb.map((f) => `${JSON.stringify(f.slice(0, -4))}:"${fs.readFileSync('assets/' + f).toString('base64')}"`).concat(fx.map((f) => `"fx/${f.slice(0, -5)}":"${fs.readFileSync('assets/fx/' + f).toString('base64')}"`)).join()}};`;
 fs.writeFileSync(one, page.replace(/assets\/ui\/([\w-]+\.webp)/g, (_, f) => 'data:image/webp;base64,' + fs.readFileSync('assets/ui/' + f).toString('base64')).replace('/*BUNDLE*/', () => inline + js));
 if (!O) {
   fs.writeFileSync(dir + '/game.js', js);
   fs.writeFileSync(dir + '/index.html', page.replace(/<script>\s*\/\*BUNDLE\*\/\s*<\/script>/, '<script src="game.js"></script>').replace(/assets\/ui\/[\w-]+\.webp/g, `$&?v=${ver}`));
   fs.mkdirSync(dir + '/assets/ui', { recursive: true });
   for (const f of ui) fs.copyFileSync('assets/ui/' + f, `${dir}/assets/ui/${f}`);
+  fs.mkdirSync(dir + '/assets/fx', { recursive: true });
+  for (const f of fx) fs.copyFileSync('assets/fx/' + f, `${dir}/assets/fx/${f}`);
   for (const f of glb) fs.copyFileSync('assets/' + f, `${dir}/assets/${f}`);
 }
 await build({ entryPoints: ['src/main.js'], bundle: true, define, format: 'esm', target: 'es2022', external: ['three', 'three/*'], outfile: O ? `${dir}/game.mjs` : 'test/game.mjs', charset: 'utf8' });

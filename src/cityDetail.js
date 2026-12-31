@@ -6,6 +6,7 @@ import { scene } from './view.js';
 import { cbox, crown, finish, leafMaterial, surf } from './surface.js';
 import { line } from './letters.js';
 import { BlockPool, Slots } from './pool.js';
+import { dress } from './models.js';
 import { box, rbox, cyl, orb, ringG, turn, join, paint } from './geo.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -63,11 +64,14 @@ const signTex = (up) => {
   return t;
 };
 const T = {
+  // geo(true): 블렌더 모델을 덧그릴 때 남길 것(진열창과 안내 쪽지)
   shop: {
     n: 56,
-    geo: () =>
+    model: 'shopfront',
+    geo: (core) =>
       join(
         box(GL, 3.7, 2.2, 0.06, 0, 1.6, 0.06),
+        core ? [] : [
         // 아래 벽: 굽도리와 도드라진 판, 창턱
         [-1, 1].flatMap((s) => [
           box('#2c2a33', 1.3, 0.5, 0.18, s * 1.2, 0.25, 0.09),
@@ -93,6 +97,7 @@ const T = {
         box(IR, 3.6, 0.05, 0.1, 0, 2.6, 0.12),
         cbox(CREAM, 4.02, 0.16, 0.3, 0.02, 0, 2.72, 0.13),
         cbox(CREAM, 4.02, 0.1, 0.42, 0.02, 0, 3.47, 0.16),
+        ],
         flat('#e8dcc2', 0.24, 0.16, 0.28, 1.62, 0.15),
         flat('#b5463c', 0.18, 0.03, 0.28, 1.65, 0.152),
         flat('#3a3c44', 0.14, 0.014, 0.28, 1.6, 0.152),
@@ -142,14 +147,15 @@ const T = {
   sign: {
     n: 56,
     tint: true,
+    model: 'signframe', // 글씨판은 남기고 테와 등만 덧그린다
     mat: () => surf(new THREE.MeshStandardMaterial({ vertexColors: true, map: signTex() }), 'sign'),
-    geo: () => {
+    geo: (core) => {
       const g = finish(
           join(
             cbox('#ffffff', 3.3, 0.55, 0.12, 0.02, 0, 3.12, 0.26),
-            [-1, 1].map((s) => box(BRASS, 3.2, 0.014, 0.012, 0, 3.12 + s * 0.235, 0.322)),
+            core ? [] : [-1, 1].map((s) => box(BRASS, 3.2, 0.014, 0.012, 0, 3.12 + s * 0.235, 0.322)),
             // 간판을 비추는 굽은 등
-            [-1.05, 0, 1.05].flatMap((x) => [
+            core ? [] : [-1.05, 0, 1.05].flatMap((x) => [
               fold(IR, [[0.76, 3.62], [0.7, 3.7], [0.52, 3.72], [0.3, 3.56]], x - 0.012, x + 0.012),
               paint(new THREE.ConeGeometry(0.085, 0.13, 7, 1, true).rotateX(0.5).translate(x, 3.6, 0.72), IR),
             ]),
@@ -255,6 +261,19 @@ const T = {
         cyl('#d6d4d0', 0.26, 0.26, 0.025, 0.85, 0.7, 0.52, 14),
         rod('#d6d4d0', 0.018, 0.62, 0.85, 0.38, 0.52, 5),
         cyl('#d6d4d0', 0.15, 0.03, 0.03, 0.85, 0.085, 0.52, 10),
+      ),
+  },
+  // 벽에 붙은 비상계단 한 층. 여러 층을 쌓아 쓴다
+  escape: {
+    n: 22,
+    geo: () =>
+      join(
+        box(IR, 3, 0.03, 0.5, 0, 0, 0.33),
+        box(IR, 1.55, 0.03, 0.5, 0.72, 0, 0.83),
+        [0.5, 0.98].map((y) => box(IR, 3, 0.035, 0.04, 0, y, 1.08)),
+        [-1.48, 1.48].flatMap((x) => [box(IR, 0.04, 1, 0.04, x, 0.49, 1.08), box(IR, 0.035, 0.035, 1.06, x, 0.98, 0.55)]),
+        [0.64, 1.04].map((z) => box(IR, 0.15, 4.65, 0.022, 0, 0, 0).rotateZ(0.54).translate(0.05, 2, z)),
+        Array.from({ length: 15 }, (_, i) => box(IR, 0.2, 0.022, 0.4, 1.13 - i * 0.15, 0.2 + i * 0.25, 0.84)),
       ),
   },
   ac: {
@@ -452,6 +471,7 @@ export function planCity() {
           shops = D === 1 ? !house && h01(Math.round(x), Math.round(z), 703) < 0.4 : D !== 3,
           covered = blocks[id].some((q) => q[4] === top && q[0] === x && q[1] === z && q[2] > 5);
         FACE.forEach(([fx, fz, yaw]) => {
+          const from = L.length;
           const len = fx ? d : w,
             n = Math.round(len / 4),
             st = len / n,
@@ -478,6 +498,16 @@ export function planCity() {
               else if (kind < 3 && r > 0.93) put('ac', px + (fx ? 0 : 0.9), y0 + f * 4 + 0.45, pz + (fx ? 0.9 : 0), yaw);
             }
           }
+          // 비상계단: 발코니나 네온 간판이 없는 칸을 골라 층마다 쌓는다
+          if (kind < 3 && h >= 12 && h01(Math.round(ox * 3), Math.round(oz * 3), 705) < 0.2)
+            for (let a = 1; a < n - 1; a++) {
+              const t = (a + 0.5) * st - len / 2,
+                px = ox + (fx ? 0 : t),
+                pz = oz + (fx ? t : 0);
+              if (L.slice(from).some((q) => /balcony|blade|ac$/.test(q[0]) && Math.hypot(q[1] - px, q[3] - pz) < 2.6)) continue;
+              for (let f = low ? 1 : 0; f < Math.min(Math.floor(h / 4), 9); f++) put('escape', px, y0 + f * 4 + 0.5, pz, yaw);
+              break;
+            }
           if (low && kind < 3 && R() < 0.5) {
             const t = len / 2 - 0.35;
             put('pipe', ox + (fx ? 0 : t), 0.1, oz + (fx ? t : 0), yaw, 1, h - 1, 1);
@@ -512,17 +542,21 @@ export function planCity() {
 }
 let pool;
 export function initDetail() {
-  const mat = surf(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }), 'shop');
+  const mat = surf(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }), 'shop'),
+    build = (k, core) => {
+      const g = T[k].geo(core);
+      return T[k].mat ? g : finish(g, MATS, { floor: false, ao: k === 'garden' ? 0 : 0.8, cell: k === 'shop' && !core ? 0.09 : 0 });
+    };
   for (const k in T) {
     const t = T[k],
-      g = t.geo(),
-      m = new THREE.InstancedMesh(t.mat ? g : finish(g, MATS, { floor: false, ao: k === 'garden' ? 0 : 0.8, cell: k === 'shop' ? 0.09 : 0 }), t.mat?.() ?? mat, t.n * 25);
+      m = new THREE.InstancedMesh(build(k), t.mat?.() ?? mat, t.n * 25);
     m.receiveShadow = true;
-    m.castShadow = /awning|balcony|tank|hvac|garden|hedge|gargoyle/.test(k);
+    m.castShadow = /awning|balcony|tank|hvac|garden|hedge|gargoyle|escape/.test(k);
     if (t.tint) m.setColorAt(0, _c.set('#fff'));
     scene.add(m);
     t.slots = new Slots(m);
   }
+  dress(Object.keys(T).map((k) => [T[k].slots.mesh, T[k].model ?? k, 0, T[k].model && build(k, true)]));
   pool = new BlockPool(
     2,
     (b) => {

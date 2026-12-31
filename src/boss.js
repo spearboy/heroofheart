@@ -4,7 +4,7 @@ import { FOOT, G, PI, S, V, clamp, cos, damp, lerp, sin } from './core.js';
 import { scene, warm } from './view.js';
 import { loadBoss, modelBody } from './models.js';
 import { scorch } from './rig.js';
-import { K, emit, fire, line as streak, rv, spark, star, surface } from './fx.js';
+import { blast, emit, fire, K, line as streak, rv, spark, splash, star, surface } from './fx.js';
 
 /* 공격 틀. r 반경, w 예고 시간, d 피해(레벨 1 기준), n 개수, sp 개수 사이 간격, ps 몸짓
    circle 한 곳 / rain 여러 곳 / throw 던지기 / pool 남는 장판 / cone 부채꼴 / nova 둘레 / line 직선 / beam 도는 광선 / pull 끌어당김 뒤 폭발 / leap 뛰어내리기 / call 부하 */
@@ -22,18 +22,25 @@ const circle = (ko, r, d, o) => A('circle', ko, { r, d, max: 16, ...o }),
   call = (ko, n) => A('call', ko, { n, w: 1.2, ps: 'roar', max: 90, r: 3 });
 // el 속성, tall 키(m), rad 몸 반경, sp 걷는 속도, way 등장 방식, st 서 있는 자세, fav 주로 주는 재료, last 는 체력 절반부터 쓰는 공격
 export const BOSS = [
-  { id: 'volga', ko: '볼가', sub: '심해의 닻', lv: 1, el: 'sea', c: 0x4fc3d9, tall: 6.5, rad: 1.9, sp: 3.4, hp: 0.9, way: 'rise', st: 'brute', fav: [0, 3], text: '무너진 대교의 잔해를 하룻밤 만에 바다 밑에 감춘 잠수부. 가라앉은 배의 닻으로 부두째 끌어내립니다.', atk: [cone('닻 휘두르기', 10, 2.5, 22), circle('닻 내려찍기', 5.5, 26), line('밀려드는 해일', 3, 36, 20)], last: rain('폭뢰 투하', 5, 3.8, 18) },
-  { id: 'morten', ko: '모르텐', sub: '역병 의사', lv: 3, el: 'poison', c: 0x9fd84a, tall: 6.6, rad: 1.5, sp: 3.8, hp: 0.85, way: 'portal', st: 'stoop', fav: [4, 1], text: '붕괴의 희생자를 병으로 죽은 것처럼 고쳐 쓴 의사. 약 대신 병을 팝니다. 숨 쉬는 공기부터 의심하세요.', atk: [pool('역병 웅덩이', 3, 4, 6), cone('독 안개 분무', 13, 1.1, 20), toss('약병 투척', 3, 3.6, 18)], last: call('감염된 하수인', 3) },
-  { id: 'vargon', ko: '바르곤', sub: '용광로의 왕', lv: 5, el: 'fire', c: 0xff7a2a, tall: 6.8, rad: 2.1, sp: 3, hp: 1.1, way: 'fall', st: 'brute', fav: [0, 5], text: '대교에 썩은 쇠를 대고, 입을 연 일꾼을 쇳물에 던진 제련소의 주인. 가슴의 용광로가 꺼진 적이 없습니다.', atk: [circle('용광 망치', 6.2, 30, { w: 1.3 }), rain('쇳물 비', 6, 3.4, 17), nova('용광로 폭발', 12, 30)], last: beam('불길 가르기', 26, 10) },
-  { id: 'belador', ko: '벨라도르', sub: '실 잣는 인형사', lv: 8, el: 'string', c: 0xff5f8a, tall: 6.4, rad: 1.3, sp: 4.4, hp: 0.9, way: 'portal', st: 'royal', fav: [1, 6], text: '거짓 증인을 세워 붕괴를 사고로 꾸민 연출가. 도시의 높은 사람들이 그 실에 매달려 있습니다.', atk: [line('실 칼날', 1.5, 34, 19, { n: 3, fan: 0.42, ps: 'sweep' }), pull('실타래', 17, 26), call('인형 소환', 3)], last: beam('단두대의 실', 30, 11, { turn: 2.5 }) },
-  { id: 'grach', ko: '그라흐', sub: '만년설의 폭군', lv: 10, el: 'ice', c: 0x9fe4ff, tall: 7.2, rad: 2.2, sp: 2.9, hp: 1.15, way: 'fall', st: 'brute', fav: [3, 7], text: '그날 밤 대교를 들이받고 얼어붙은 항로로 달아난 밀수선 선장. 지나간 거리는 봄에도 녹지 않습니다.', atk: [line('빙하 균열', 2.6, 40, 24), nova('서리 숨', 12, 27), rain('고드름 낙하', 7, 3.2, 18)], last: leap('빙산 낙하', 9.5, 34) },
-  { id: 'roselin', ko: '로젤린', sub: '가시 여왕', lv: 13, el: 'thorn', c: 0xff3f6a, tall: 6.6, rad: 1.6, sp: 3.8, hp: 0.95, way: 'rise', st: 'royal', fav: [4, 5], text: '유족들의 땅을 헐값에 거둬 온실을 올린 가문의 안주인. 꽃이 붉을수록 원한이 깊습니다.', atk: [line('가시 뿌리', 1.8, 32, 21, { n: 4, fan: 0.5, ps: 'raise' }), pool('가시밭', 3, 4.6, 8), cone('덩굴 채찍', 13, 1.5, 24)], last: rain('장미 창', 9, 3, 20) },
-  { id: 'azar', ko: '아자르', sub: '모래폭풍의 칼', lv: 16, el: 'sand', c: 0xffc862, tall: 6.4, rad: 1.5, sp: 5.4, hp: 0.95, way: 'rise', st: 'lean', fav: [1, 0], text: '장부를 본 사람을 하나씩 지우도록 고용된 검객. 발자국이 보이면 이미 늦었습니다.', atk: [cone('모래칼 난무', 8.5, 2.8, 22, { w: 0.7 }), leap('모래 도약', 6.5, 26, { w: 1.1 }), pool('모래 늪', 2, 5.5, 7, { suck: 5 })], last: rain('모래 기둥', 9, 3.4, 21) },
-  { id: 'kairon', ko: '카이론', sub: '뇌명의 심판', lv: 20, el: 'bolt', c: 0xffe95a, tall: 7, rad: 1.8, sp: 3.8, hp: 0.9, way: 'fall', st: 'royal', fav: [2, 6], text: '붕괴 사건을 하룻밤에 덮고 엉뚱한 사람을 전기의자에 앉힌 옛 판사. 판결은 언제나 벼락으로 내려옵니다.', atk: [rain('심판의 벼락', 8, 3.2, 22, { w: 0.95 }), line('뇌창', 2, 44, 27, { ps: 'toss' }), nova('방전', 13, 30)], last: beam('전류 채찍', 30, 13, { turn: -2.6 }) },
-  { id: 'orbia', ko: '오르비아', sub: '무너지는 별', lv: 25, el: 'star', c: 0xb08aff, tall: 6.8, rad: 1.6, sp: 4, hp: 1, way: 'portal', st: 'royal', float: 0.9, fav: [6, 3], text: '대교 밑에서 몰래 하던 중력 실험의 유일한 생존자. 떠받쳐 주지 않는 도시는 무너뜨리기로 했습니다.', atk: [pull('중력 붕괴', 20, 32), toss('건물 잔해 투척', 4, 4.4, 24), rain('별똥별', 8, 3.4, 22)], last: nova('초신성', 16, 40, { w: 2.1 }) },
-  { id: 'necros', ko: '네크로스', sub: '검은 심장', lv: 30, el: 'void', c: 0xa02cff, tall: 7.8, rad: 2, sp: 4.2, hp: 1.3, way: 'portal', st: 'royal', fav: [9, 8], text: '장부 첫 줄에 이름을 쓴 검은 심장회의 주인. 애셔를 불길에 버린 그날부터 도시의 심장은 그 손안에서 뜁니다.', atk: [cone('수확의 낫', 11, 2.7, 30), line('그림자 균열', 1.7, 38, 24, { n: 5, fan: 0.42 }), pull('심장 박동', 18, 34), rain('검은 비', 9, 3.4, 22)], last: beam('종말의 시선', 34, 15, { turn: 3 }) },
+  { id: 'volga', ko: '볼가', sub: '헬의 밀수선장', lv: 1, el: 'sea', c: 0x4fc3d9, tall: 6.5, rad: 1.9, sp: 3.4, hp: 0.9, way: 'rise', st: 'brute', fav: [0, 3], text: '폭약 서른 상자를 바다로 들여온 밀수선장. 검은 심장의 조각을 받은 뒤로 가라앉은 배의 닻을 한 손으로 휘두릅니다.', atk: [cone('닻 휘두르기', 10, 2.5, 22), circle('닻 내려찍기', 5.5, 26), line('갑판 가르기', 3, 36, 20)], last: rain('폭뢰 투하', 5, 3.8, 18) },
+  { id: 'morten', ko: '모르텐', sub: '헬의 의사', lv: 3, el: 'poison', c: 0x9fd84a, tall: 6.6, rad: 1.5, sp: 3.8, hp: 0.85, way: 'portal', st: 'stoop', fav: [4, 1], text: '폭발 하루 전에 사망자 명단을 써 둔 의사. 약 대신 병을 팝니다. 숨 쉬는 공기부터 의심하세요.', atk: [pool('역병 웅덩이', 3, 4, 5), cone('독 안개 분무', 13, 1.1, 20), toss('약병 투척', 3, 3.6, 18)], last: call('감염된 하수인', 3) },
+  { id: 'vargon', ko: '바르곤', sub: '폭탄을 만든 제련공', lv: 5, el: 'fire', c: 0xff7a2a, tall: 6.8, rad: 2.1, sp: 3, hp: 1.1, way: 'fall', st: 'brute', fav: [0, 5], text: '밤 아홉 시에 맞춘 시한폭탄을 만든 제련소의 주인. 가슴의 용광로가 꺼진 적이 없습니다.', atk: [circle('용광 망치', 6.2, 30, { w: 1.3 }), rain('쇳물 비', 6, 3.4, 17), nova('모루 지진', 12, 28)], last: beam('불길 가르기', 26, 10) },
+  { id: 'belador', ko: '벨라도르', sub: '달무리 서커스 단장', lv: 8, el: 'string', c: 0xff5f8a, tall: 6.4, rad: 1.3, sp: 4.4, hp: 0.9, way: 'portal', st: 'royal', fav: [1, 6], text: '막이 오르자 모든 문을 밖에서 잠근 단장. 자기 단원의 목숨을 판 돈으로 아직도 공연을 이어 갑니다.', atk: [line('실 칼날', 1.5, 34, 19, { n: 3, fan: 0.42, ps: 'sweep' }), pull('실타래', 17, 26), call('인형 소환', 3)], last: beam('단두대의 실', 30, 11, { turn: 2.5 }) },
+  { id: 'grach', ko: '그라흐', sub: '감옥선 빙하호 선장', lv: 10, el: 'ice', c: 0x9fe4ff, tall: 7.2, rad: 2.2, sp: 2.9, hp: 1.15, way: 'fall', st: 'brute', fav: [3, 7], text: '증언하려던 사람을 모두 실어 간 감옥선의 선장. 그 배에서 내린 죄수는 한 사람뿐입니다.', atk: [line('빙하 균열', 2.6, 40, 24), cone('서리 숨', 14, 1.2, 24, { w: 1.2, ps: 'roar' }), rain('고드름 낙하', 7, 3.2, 18)], last: leap('빙산 낙하', 9.5, 34) },
+  { id: 'roselin', ko: '로젤린', sub: '가시회 두목', lv: 13, el: 'thorn', c: 0xff3f6a, tall: 6.6, rad: 1.6, sp: 3.8, hp: 0.95, way: 'rise', st: 'royal', fav: [4, 5], text: '자기 조직원 마흔 명과 천막 자리를 헬에 팔아넘긴 가시회의 두목. 꽃이 붉을수록 원한이 깊습니다.', atk: [line('가시 뿌리', 1.8, 32, 21, { n: 4, fan: 0.5, ps: 'raise' }), pool('가시밭', 3, 4.6, 8), cone('덩굴 채찍', 13, 1.5, 24)], last: rain('장미 창', 9, 3, 20) },
+  { id: 'azar', ko: '아자르', sub: '헬의 새 넘버 2', lv: 16, el: 'sand', c: 0xffc862, tall: 6.4, rad: 1.5, sp: 5.4, hp: 0.95, way: 'rise', st: 'lean', fav: [1, 0], text: '애셔에게 칼을 배우고, 애셔의 등을 베어 두 번째 자리에 앉은 칼잡이. 발자국이 보이면 이미 늦었습니다.', atk: [cone('모래칼 난무', 8.5, 2.8, 22, { w: 0.7 }), leap('모래 도약', 6.5, 26, { w: 1.1 }), pool('모래 늪', 2, 5.5, 7, { suck: 5 })], last: line('모래바람 가르기', 1.6, 26, 22, { n: 6, fan: 1.047, w: 1.35, ps: 'sweep' }) },
+  { id: 'kairon', ko: '카이론', sub: '경찰청장', lv: 20, el: 'bolt', c: 0xffe95a, tall: 7, rad: 1.8, sp: 3.8, hp: 0.9, way: 'fall', st: 'royal', fav: [2, 6], text: '사건 보고서를 덮고 배선공을 범인으로 만든 경찰청장. 판결은 언제나 벼락으로 내려옵니다.', atk: [rain('심판의 벼락', 8, 3.2, 22, { w: 0.95 }), line('뇌창', 2, 44, 27, { ps: 'toss' }), nova('방전', 13, 30)], last: beam('전류 채찍', 30, 13, { turn: -2.6 }) },
+  { id: 'orbia', ko: '오르비아', sub: '천문대장', lv: 25, el: 'star', c: 0xb08aff, tall: 6.8, rad: 1.6, sp: 4, hp: 1, way: 'portal', st: 'royal', float: 0.9, fav: [6, 3], text: '떨어진 별이 묻힌 자리를 헬에 알려 준 천문대장이자 셀레인의 스승. 별이 깨어나는 순간을 보려고 이백 명의 심장을 세었습니다.', atk: [pull('중력 붕괴', 20, 32), toss('건물 잔해 투척', 4, 4.4, 24), rain('별똥별', 8, 3.4, 22)], last: line('별자리 가르기', 1.7, 34, 28, { n: 8, fan: 0.785, w: 1.7, ps: 'raise' }) },
+  { id: 'necros', ko: '네크로스', sub: '헬의 보스', lv: 30, el: 'void', c: 0xa02cff, tall: 7.8, rad: 2, sp: 4.2, hp: 1.3, way: 'portal', st: 'royal', fav: [9, 8], text: '검은 심장의 가장 큰 조각을 삼킨 헬의 주인. 달아난 다섯 조각을 되찾아야 심장이 완전해집니다.', atk: [cone('수확의 낫', 11, 2.7, 30), line('그림자 균열', 1.7, 38, 24, { n: 5, fan: 0.42 }), pull('심장 박동', 18, 34), rain('검은 비', 9, 3.4, 22)], last: beam('종말의 시선', 34, 15, { turn: 3 }) },
 ];
-BOSS.forEach((b) => (b.all = [...b.atk, b.last]));
+// 멀거나 높은 상대를 뛰어서 쫓는 도약. 누구나 쓴다
+export const HOP = { k: 'leap', ko: '추격', r: 5, d: 20, w: 1.3, n: 1, sp: 0, ps: 'jump' };
+// 공격 번호: 0부터 atk 와 last, 5 추격. 네크로스는 6부터 쓰러진 간부 아홉의 마지막 기술을 그 속성과 색 그대로 쓴다
+BOSS.forEach((b) => {
+  b.all = [...b.atk, b.last];
+  b.all[5] = HOP;
+});
+BOSS[9].all.push(...BOSS.slice(0, 9).map((b) => ({ ...b.last, el: b.el, c: b.c })));
 
 /* 속성 효과 */
 const _p = V(),
@@ -51,8 +58,8 @@ export function elFx(el, p, k = 1) {
     spark(p, n(8), 7, null, 0xffa04a);
     pillar(5, 0xff6a1a);
   } else if (el === 'sea') {
-    up(16, [0x9fd8e8, 0xe8fbff, 0x4fc3d9], 0.3, 4 * k + 1, 9, { k: K.drop, g: 15, drag: 0.4 });
-    if (big) up(3, 0xbfe4ee, 1.6, 2, 2.5, { k: K.smoke, grow: 1.8, a: 0.4 });
+    if (big) splash(p, 1.3 + k * 1.5);
+    up(big ? 8 : 16, [0x9fd8e8, 0xe8fbff, 0x4fc3d9], 0.3, 4 * k + 1, 9, { k: K.drop, g: 15, drag: 0.4 });
     pillar(6, 0x4fc3d9, 0.6, 1.3);
   } else if (el === 'poison') {
     up(6, [0x7fae32, 0x55801f], 1.3, 1.6, 2.4, { k: K.smoke, grow: 1.7, life: 1.7, a: 0.55 });
@@ -90,8 +97,8 @@ export function elFx(el, p, k = 1) {
       c = v ? 0x9a3aff : 0xb08aff;
     up(9, [c, v ? 0x5a1ab0 : 0xe6dcff], 0.06, 6, 5, { k: K.streak, life: 0.8, swirl: 5 });
     if (v) {
-      up(6, 0x8a2cff, 0.6 + k * 0.5, 2.4, 4, { k: K.flame, life: 0.8, grow: 0.5, swirl: 2 });
-      if (big) up(4, 0x1a0a24, 1.7, 2.2, 1.8, { k: K.smoke, grow: 1.9, a: 0.6 });
+      up(4, 0x8a2cff, 0.6 + k * 0.5, 2.4, 4, { k: K.flame, life: 0.8, grow: 0.5, swirl: 2 });
+      if (big) blast(p, 1 + k * 0.9, 0x8a2cff); // 보랏빛 힘이 터져 검은 연기로 식는다
     } else {
       up(8, [0xffffff, 0xcbb6ff], 0.24, 3.6, 4.5, { k: K.shard, g: -2, drag: 1.6, life: 1.3, swirl: 4 });
       if (big) star(p, 0.9 + k * 0.6, c);
@@ -139,6 +146,26 @@ const ACT = {
   jump: [
     { p: [0.1, 0], s: [0.1, 0], c: [-0.2, 0], h: [-0.1, 0], L: [-2.5, 0.35, -0.9], R: [-2.5, 0.35, -0.9], l: [-1.2, 0.2, 1.8], r: [-0.4, 0.2, 1.5] },
     { p: [0.45, 0], s: [0.45, 0], c: [0.3, 0], h: [-0.5, 0], L: [-0.8, 0.35, -0.2], R: [-0.85, 0.5, -0.75], l: [-1.45, 0.3, 1.9], r: [-0.9, 0.3, 1.8] },
+  ],
+  // 닻사슬을 두 손으로 감아 당긴다
+  drag: [
+    { p: [0.3, 0.2], s: [0.35, 0.15], c: [0.25, 0.1], h: [-0.4, -0.3], L: [-1.45, 0.05, -0.2], R: [-1.35, 0.05, -0.3], l: [-1.0, 0.22, 1.0], r: [0.35, 0.2, 0.4] },
+    { p: [-0.2, -0.25], s: [-0.2, -0.2], c: [-0.15, -0.2], h: [0.15, 0.4], L: [-0.7, 0.25, -1.7], R: [-0.4, 0.4, -1.9], l: [-0.8, 0.26, 0.9], r: [-0.1, 0.26, 0.8] },
+  ],
+  // 가슴을 열어젖힌다
+  open: [
+    { p: [-0.12, 0], s: [-0.24, 0], c: [-0.32, 0], h: [-0.2, 0], L: [0.35, 0.95, -1.1], R: [0.35, 0.95, -1.1], l: [-0.5, 0.32, 0.75], r: [-0.2, 0.32, 0.6] },
+    { p: [0.35, 0], s: [0.4, 0], c: [0.35, 0], h: [0.1, 0], L: [-0.9, 0.3, -1.5], R: [-0.9, 0.3, -1.5], l: [-0.8, 0.28, 1.1], r: [-0.4, 0.28, 0.9] },
+  ],
+  // 한 손을 높이 들어 판결을 내린다
+  judge: [
+    { p: [0, -0.15], s: [-0.06, -0.1], c: [-0.12, -0.1], h: [0.12, 0.3], L: [-1.1, 0.5, -0.4], R: [-3.0, 0.15, -0.12], l: [-0.25, 0.12, 0.3], r: [0.12, 0.12, 0.2] },
+    { p: [0.14, 0.2], s: [0.2, 0.15], c: [0.15, 0.1], h: [-0.1, -0.2], L: [-0.2, 0.5, -0.8], R: [-1.3, 0.05, -0.05], l: [-0.55, 0.14, 0.6], r: [0.15, 0.14, 0.3] },
+  ],
+  // 낮게 숨었다가 찌른다
+  stab: [
+    { p: [0.3, -0.5], s: [0.35, -0.3], c: [0.2, -0.3], h: [-0.55, 0.8], L: [-0.7, 0.5, -1.2], R: [0.5, 0.35, -1.9], l: [-1.1, 0.25, 1.5], r: [0.1, 0.25, 1.0] },
+    { p: [0.3, 0.5], s: [0.25, 0.35], c: [0.15, 0.3], h: [-0.4, -0.7], L: [0.5, 0.5, -0.6], R: [-1.6, 0.02, -0.05], l: [-1.2, 0.16, 1.0], r: [0.7, 0.16, 0.25] },
   ],
   roar: [
     { p: [0.15, 0], s: [0.3, 0], c: [0.3, 0], h: [0.25, 0], L: [-0.7, 0.2, -1.8], R: [-0.6, 0.6, -1.45], l: [-0.6, 0.22, 0.9], r: [-0.4, 0.22, 0.8] },

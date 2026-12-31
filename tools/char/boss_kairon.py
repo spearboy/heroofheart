@@ -1,8 +1,10 @@
-"""카이론 '뇌명의 심판': 전력망을 인질로 잡은 옛 판사. 짙은 남색 법랑 갑옷과 법복, 은으로 굳은 판사 가발과 금빛 얼굴 가면, 도자기 애자를 쌓은 어깨, 등 뒤에서 도는 코일 고리, 번개 날의 창(밑동은 의사봉).
+"""카이론 '뇌명의 심판': 헬과 손잡은 경찰청장. 재판도 없이 벼락으로 판결을 내린다. 짙은 남색 법랑 갑옷과 법복, 은으로 굳은 가발과 금빛 얼굴 가면, 도자기 애자를 쌓은 어깨, 등 뒤에서 도는 코일 고리, 번개 날의 창(밑동은 의사봉).
+왼가슴의 금배지는 카르돈이 칼로 그은 은배지와 같은 틀에서 나왔다(kardon.badge). 어깨에는 금술 견장, 깃에는 별 셋, 오른가슴에는 금줄 훈장끈
 고리는 spinA(바깥), spinB(안쪽) 뼈에 붙어 게임에서 서로 반대로 돈다"""
 import numpy as np
 import bosskit as K
 from bosskit import axes, bump, frame, lin, loft, loop, oval, ring, rod, rv, shell, turn
+from kardon import badge, badgeart, seat
 from kit import *
 from mathutils.geometry import tessellate_polygon
 import skin as skinlib
@@ -11,7 +13,7 @@ SIZE, SKINSIZE, HALF, WEBP = 1536, 64, ('orm',), 78
 ACC = lin(0xffe95a); AMB = np.array([1., .56, .045]); TAILS = []; HAIR = (.02, .02, .02); IRIS = (.8, .7, .2); EMIT = {'outfit': 2., 'skin': 1}; LOOSE = ('cloth_', 'halo', 'inner', 'pan', 'scale'); FAR = .17; PORTRAIT = (.655, 20, -.08, 20, .6)
 HN = unit(np.array([0., .10, -1.])); HR_ = axes(HN)[:, [0, 2, 1]] * [1, -1, 1]; HO = np.array([0, .505, -.315]); HI = HO - HN * .040      # 고리의 축, 틀, 중심
 EXTRA = [('spinA', 'chest', HO, HR_), ('spinB', 'chest', HI, HR_)]
-ZC = .024; S = {}
+ZC = .024; S = {}; BR = .069      # 금배지의 반 너비
 
 def face(b): return K.noface(b)
 def under(b):
@@ -55,8 +57,20 @@ def build(b):
         a, v, o = np.broadcast_arrays(np.asarray(a, float), np.asarray(v, float), np.asarray(o, float)); t = lerp(np.arctan2(RC, YC - .30), edge(a), v); d = np.stack([sin(a) * sin(t), cos(t), cos(a) * sin(t)], -1); body = np.linalg.norm(D(-a, t) - C0, axis=-1) + .016; h = C0 + d * body[..., None]; hr = np.linalg.norm(CU(a, np.minimum(h[..., 1], .45), .018) - C0, axis=-1); r = np.maximum(body, np.where(h[..., 1] < .43, np.minimum(hr, body + .08), 0)); r = lerp(np.maximum(np.hypot(RC, YC - .30), body), r, ss(0, .45, v)) + o; return C0 + d * r[..., None]
     def cw(p): w = np.zeros((len(p.V), len(b.names))); k = ss(.17, .27, abs(p.V[:, 0])) * .5; w[:, b.ix['chest']] = 1 - k; w[:, b.ix['clL']] = k * (p.V[:, 0] > 0); w[:, b.ix['clR']] = k * (p.V[:, 0] <= 0); p.W = w; return p
     yoke = cw(panel('yoke', Y, -pi, pi, 1., .02, .0, .010, .006, 34, 5, 'enamel', CH, 'outfit', gap=.010)); S['cover'].append(yoke); a = circ(42); add(yoke, cw(K.rim('yokerim', Y(a, 0 * a + .985, .006), Y(a, 0 * a + .985, .05) - Y(a, 0 * a + .985, .006), .0088, 'gold', CH, k=5)))
+    # ───── 왼가슴의 금배지와 오른가슴의 훈장끈. 흉갑과 멍에, 금테의 겉에 얹는다
+    L_ = [p for p in P if p.name == 'cuir' or p.name[:4] in ('yoke', 'trim')]; of_ = np.cumsum([0] + [len(p.V) for p in L_]); skin_ = bvh(np.concatenate([p.V for p in L_]), np.concatenate([p.F + o for p, o in zip(L_, of_)])); O, R = seat(skin_, [.147, .318, .16], [.50, .10, 1.], BR); add(badge('badge', O + R[:, 2] * BR * .17, R, BR, CH, 'badge', back='black', dens=2.2))
+    def laid(pts, off, n, hide=0):                                                   # 겉면을 따라 늘어진 길. hide 면 끝을 흰 목장식 밑으로 넣는다
+        q = spline(np.asarray(pts, float), loop(n)); d = unit(q * [1, 0, 1] + [0, 0, .02]); X = np.array([(lambda h: np.array(h[0]) if h[0] is not None else x)(skin_.ray_cast(Vector(x + e * .5), Vector(-e), .6)) for x, e in zip(q, d)]); return blur(X, 0, 1.2) + d * (off * (1 - .9 * ss(.86, 1, loop(n)) * hide))[:, None]
+    up = np.array([0, 0, 1.]); K0, K1 = [-.186, .386, .12], [-.044, .392, .16]
+    for i, (dy, x, r, off, n) in enumerate(((.118, -.150, .0105, .013, 20), (.082, -.142, .0085, .016, 18), (.150, -.166, .0070, .013, 20))): add(loft(f'cord{i}', laid([K0, [-.196, .386 - dy * .55, .12], [x, .384 - dy, .15], [-.096, .384 - dy * .72, .16], K1], off, n, 1), r, 'bullion', CH, 'outfit', 6, n, up=up))
+    add(revolve('cordk', [(.0004, .016), (.012, .013), (.019, .004), (.019, -.006), (.012, -.014), (.0004, -.016)], laid([K0, K0, K0], .012, 3)[1], axes([-.5, .1, .8]), 'gold', CH, 'outfit', 9))
+    for i, (x, l, r) in enumerate(((-.176, .120, .0075), (-.196, .096, .0075))):      # 끈 끝의 쇠 꼭지
+        p = laid([[x + .006, .372, .12], [x, .372 - l * .5, .12], [x - .002, .372 - l, .12]], .020, 7); e = unit(p[-1] - p[-2]); add(loft(f'cordt{i}', p, r, 'bullion', CH, 'outfit', 5, 6, up=up), revolve(f'aglet{i}', [(.0110, -.004), (.0125, .004), (.0100, .010), (.0105, .036), (.0070, .046), (.0004, .054)], p[-1], axes(e), 'gold', CH, 'outfit', 8))
     CA = .62; cr = lambda v: .142 + .052 * v ** 1.6; ch = lambda u: .098 + .040 * ss(.0, .5, 1 - abs(2 * u - 1)); cf = lambda u, v, o=0.: (lambda a, r: np.stack([sin(a) * r, .458 + ch(u) * v, ZC - .004 + cos(a) * r], -1))(lerp(CA + .16 * v, 2 * pi - CA - .16 * v, u), cr(v) + o)
     q = sheet('collar', lambda u, v: cf(u, v), loop(27), loop(5), 'enamel', CH, 'outfit', .008); add(q); e = np.concatenate([[(0., v) for v in loop(4)[:-1]], [(u, 1.) for u in loop(23)], [(1., v) for v in loop(4)[::-1][1:]]]); p = cf(e[:, 0], e[:, 1]); c = np.array([0, .50, ZC]); add(K.rim('collarrim', p, (p - c) * [1, 0, 1] + [0, .02, 0], .0088, 'gold', CH, closed=False, k=5))
+    q = np.arange(10) * pi / 5 + pi / 2; star = np.stack([cos(q), sin(q)], -1) * np.where(np.arange(10) % 2, .45, 1.)[:, None] * .0215      # 옷깃의 별 셋
+    for i, u_ in enumerate((.062, .114, .166)):
+        for s_ in (1, -1): f_ = lambda u, v, o=.004: cf(np.array(u), np.array(v), o); u = u_ if s_ > 0 else 1 - u_; O = f_(u, .50); Y_ = unit(f_(u, .52) - f_(u, .48)); X_ = unit(np.cross(Y_, O * [1, 0, 1] - [0, 0, ZC])); add(bolt(f'star{i}{"LR"[s_ < 0]}', star, O, X_, Y_, .008, .006, CH, 'boltedge', 'boltedge'))
     add(revolve('gorget', [(.098, .430), (.104, .500), (.098, .555)], np.array([0, 0, .016]), I, 'robe', {'neck': .5, 'chest': .5}, 'outfit', 18))
     # ───── 머리: 금빛 얼굴, 은빛 가발, 피뢰침 관
     HC = np.array([0, .635, .035]); K_ = 1.16; big = lambda X: HC + (X - HC) * K_ + [0, 0, .004]
@@ -83,6 +97,10 @@ def build(b):
     lo_ = lambda a: 1.22 - .20 * sin(a); lim = lambda u: lo_(lerp(pi / 2 - 2 * pi, pi / 2, u))
     for nm, k0, k1, o, mt, w, nv in (('paulA', .05, .78, .012, 'enamel', SW, 4), ('paulB', .70, 1.02, .000, 'gold', {'shUL': 1}, 1), ('paulC', .95, 1.30, -.010, 'enamel', {'shUL': .8, 'shL': .2}, 1)): pair(shell(nm, SH, pi / 2 - 2 * pi, pi / 2, lambda u, k1=k1: lim(u) * k1, lambda u, k0=k0: lim(u) * k0, o, .010, .006, 20, nv, mt, w, 'outfit', relief=lambda u, v, x, z: .010 * ss(.028, .004, z)))
     a = circ(22); p = SH(a, .765 * lo_(a), .030); pair(K.rim('paulrim', p, up_(SH, a, .765 * lo_(a), .03), .0080, 'gold', SW, k=5))
+    # 청장의 견장: 금 테 아래로 늘어진 금술
+    a = np.array([x for x in circ(25) if SH(x, 1.03 * lo_(x))[0] > sc[0] - .050]); p = SH(a, 1.03 * lo_(a), .016); o_k = ss(-.01, .10, p[:, 0] - sc[0])[:, None]; t_ = unit(unit(SH(a, 1.16 * lo_(a), .028) - p) * lerp(.45, 1.2, o_k) + np.array([.10, -1., 0]) * (1 - .8 * o_k)); n_ = SH(a, 1.03 * lo_(a), .05) - p
+    fr = loft('fringe', [[0, .010, 0], [0, -.030, .003], [0, -.062, .002], [0, -.086, 0]], lambda v: .0105 * (.80 + .25 * bump(v, .08, .08) + .22 * v) * (1 - .55 * ss(.93, 1, v)), 'bullion', {'shUL': 1}, 'outfit', 5, 4, dens=1.2); pair(K.scatter('fringe', fr, [(O + unit(n) * .004, np.stack([np.cross(-t, unit(n - (n @ t) * t)), -t, unit(n - (n @ t) * t)], 1), 1.) for O, t, n in zip(p, t_, n_)]))
+    a = circ(24); p = SH(a, 1.02 * lo_(a), .012); pair(K.rim('fringer', p, SH(a, 1.02 * lo_(a), .04) - p, .0125, 'bullion', {'shUL': 1}, k=5))
     AX = axes([.50, .866, -.02], (0, 0, 1)); AO = sc + SB[:, 1] * .080 + [-.012, .020, 0]; shed = lambda r, y: [(.050, y - .014), (r * .97, y - .026), (r, y - .016), (r * .60, y + .008), (.046, y + .020)]      # 갓: 얇은 챙과 깊은 골
     prof = [(.070, -.03)] + sum((shed(r, y) for r, y in ((.164, .048), (.144, .124), (.120, .196))), []) + [(.036, .238)]; pair(revolve('insul', prof, AO, AX, 'ivory', SW, 'outfit', 28, dens=1.0), revolve('inscap', [(.050, .222), (.052, .246), (.038, .258), (.020, .264), (.016, .284), (.026, .294), (.032, .312), (.026, .330), (.0004, .338)], AO, AX, 'gold', SW, 'outfit', 14)); pair([ring(f'insarc{i}', AO + AX[:, 1] * y, np.stack([AX[:, 0], -AX[:, 2], AX[:, 1]], 1), r, .0085, 'arc', SW, 'outfit', 14, 4) for i, (y, r) in enumerate(((.086, .056), (.160, .055)))])
     # ───── 등: 가운데 방전구와 도는 고리 둘
@@ -122,7 +140,7 @@ def build(b):
     GX = axes(R[:, 2], R[:, 1]); add(revolve('gavel', [(.0004, -.112), (.046, -.112), (.056, -.104), (.057, -.072), (.047, -.064), (.044, -.040), (.052, -.032), (.052, .032), (.044, .040), (.047, .064), (.057, .072), (.056, .104), (.046, .112), (.0004, .112)], at(L0 - .020), GX, 'cover', HR, 'outfit', 16)); add([K.rim(f'gavr{i}', at(L0 - .020, 0, z) + .0545 * (np.outer(cos(circ(14)), R[:, 0]) + np.outer(sin(circ(14)), R[:, 1])), np.outer(cos(circ(14)), R[:, 0]) + np.outer(sin(circ(14)), R[:, 1]), .0070, 'gold', HR, k=4) for i, z in enumerate((-.088, 0., .088))])
     S['P'] = P; return K.one(P)
 
-MATS = K.MATS + ('enamel', 'robe', 'sleeve', 'stole', 'linen', 'wig', 'mask', 'eyes', 'ivory', 'copper', 'arc', 'orb', 'bolt', 'boltedge', 'scale', 'cover')
+MATS = K.MATS + ('enamel', 'robe', 'sleeve', 'stole', 'linen', 'wig', 'mask', 'eyes', 'ivory', 'copper', 'arc', 'orb', 'bolt', 'boltedge', 'scale', 'cover', 'badge', 'bullion')
 NAVY = np.array([.010, .020, .078]); HOT = np.array([1., .82, .17]); THREAD = K.rgb(.50, .29, .080)
 def seg(x, y, ax, ay, bx, by): t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)); return np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
 def zig(x, w, h): t = np.mod(x / w, 1); return np.where(t < .62, lerp(-h, h, t / .62), lerp(h, -h, (t - .62) / .38))      # 기울어진 톱니: 번개 띠무늬
@@ -133,6 +151,9 @@ def scales(x, y):
 def material(mt, c, m):
     P, z = c['P'], 0 * c['d']; n = lambda f, s=3, k=3: fbm(P, f, s, k)
     if mt == 'gold': return K.metal(c, base=.36, tint=(1, .60, .23), edge=.75, rough=.27, dent=.7, border=False)      # 발광과 갈리게 묵은 금빛
+    if mt == 'badge': return dict(col=K.rgb(.8, .5, .2) + 0 * P, rough=z + .3, metal=z + 1, h=z)      # 그림은 finish 의 badgeart
+    if mt == 'bullion':                                                     # 꼰 금실: 줄, 술, 테
+        t = np.mod((c['sv'] + c['su'] * .9) / .0135, 1); w = sin(pi * t); q = K.metal(c, base=.52, tint=(1, .63, .22), edge=.85, rough=.30, dent=.3, border=False, scr=0.); q['col'] = q['col'] * (.22 + .85 * w ** .7)[..., None]; q['h'] = .0030 * w; return q
     if mt == 'enamel':                                                      # 짙은 남색 법랑: 매끈하고 깊다. 가장자리는 금이 드러난다
         q = K.metal(c, base=.25, tint=(.80, .88, 1.10), edge=.22, rough=.20, paint=NAVY, chip=.04, dent=.8, border=False); e = ss(.0125, .0095, c['d']) * (np.minimum(c['L'], c['H']) > .06); g = np.exp(-((c['d'] - .0185) / .0016) ** 2) * (np.minimum(c['L'], c['H']) > .06); k = np.maximum(e, g); q['col'] = K.mix(q['col'], K.rgb(.52, .32, .11) * (.7 + .6 * n(30))[..., None], k); q['metal'] = np.maximum(q['metal'], k); q['rough'] = lerp(q['rough'], .26, k); q['h'] = q['h'] + .0016 * k; big = np.minimum(c['L'], c['H']) > .10; w = .5 + .5 * sin((c['sv'] + .0075 * abs(np.mod(c['su'] / .060, 2) - 1) * 2) / .0150 * 2 * pi); a, _, r = K.cells(P, 7, 4); s = ss(.030, .012, a) * ss(.45, .62, n(6)); g = big * ss(.022, .026, c['d']); q['col'] = q['col'] * (1 + (.75 * w - .25) * g * (1 - q['metal']))[..., None]; q['h'] = q['h'] + .0003 * w * g
         q['col'] = K.mix(q['col'], K.rgb(.005, .006, .012), .75 * s * (1 - k)); q['rough'] = q['rough'] + .25 * s * (1 - k) + .10 * ss(.45, .75, n(4)) * (1 - k); r, o = K.rivets(c, .070, .0300, .0068); q['col'] = K.mix(K.mix(q['col'], K.rgb(.004, .004, .008), o * .8), K.rgb(.56, .34, .12) * (.45 + .75 * r)[..., None], ss(.10, .35, r)); q['metal'] = np.maximum(q['metal'], ss(.10, .35, r)); q['h'] = q['h'] + .0034 * r; return q
@@ -167,7 +188,8 @@ def material(mt, c, m):
 
 def finish(out, c, pid, parts, m):
     """흉갑에 새긴 번개 회로: 심장에서 옆구리와 등으로 뻗는 빛나는 홈. 가발은 사본끼리 그늘을 나눠 쓰므로 바닥값을 올린다"""
-    name = np.array([p.name for p in parts]); sel = lambda *q: np.isin(pid, [i for i, x in enumerate(name) if x in q]); P = c['P']; k = sel('curls', 'curlo', 'halofl', 'halowd', 'innert'); c['ao'] = np.where(k, np.maximum(c['ao'], .70), c['ao'])
+    name = np.array([p.name for p in parts]); badgeart(out, {**c, 'px': np.nan_to_num(c['px']), 'py': np.nan_to_num(c['py'])}, pid == list(name).index('badge'), m, BR, (1., .53, .095), (.012, .016, .050), '0001', wear=.12); sel_b = pid == list(name).index('badge'); out['metal'] = np.where(sel_b, out['metal'] * .78, out['metal']); out['rough'] = np.where(sel_b, np.maximum(out['rough'], .33), out['rough']); out['emi'] += np.where(sel_b, .12, 0)[..., None] * out['col']      # 새로 닦은 도금: 갑옷의 낡은 금보다 밝다
+    sel = lambda *q: np.isin(pid, [i for i, x in enumerate(name) if x in q]); P = c['P']; k = sel('curls', 'curlo', 'halofl', 'halowd', 'innert', 'fringe'); c['ao'] = np.where(k, np.maximum(c['ao'], .70), c['ao'])
     def glow(k, g, e=.9): g = np.where(k, g, 0); out['emi'] += AMB * (e * g)[..., None]; out['col'] = K.mix(out['col'], K.rgb(.02, .012, .005), g); out['h'] -= .0025 * g
     k = sel('cuir'); a = abs(np.arctan2(P[..., 0], P[..., 2] - .016)); y = P[..., 1]; d = np.full(a.shape, 9.)
     for pts in (((.42, .250), (.62, .262), (.70, .238), (1.02, .262), (1.10, .236), (1.75, .285)), ((.36, .200), (.55, .172), (.63, .190), (.95, .140), (1.02, .158), (1.7, .128)), ((1.95, .30), (2.2, .27), (2.28, .29), (2.62, .24))):

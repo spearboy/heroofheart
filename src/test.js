@@ -12,12 +12,16 @@ import * as foes from './foes.js';
 import * as combat from './combat.js';
 import * as stats from './stats.js';
 import * as tag from './tag.js';
+import * as tale from './tale.js';
 import * as flyer from './flyer.js';
 import * as audio from './audio.js';
 import * as time from './time.js';
 import * as cityMod from './city.js';
 import * as carsMod from './cars.js';
 import * as orbsMod from './orbs.js';
+import * as circus from './circus.js';
+import * as ride from './ride.js';
+import * as toys from './toys.js';
 import { crowd, react, knock, dollCount } from './people.js';
 import { PEOPLE } from './peopleParts.js';
 import { physStats, world } from './physics.js';
@@ -96,7 +100,7 @@ export function selfTest(n = 9000) {
   return { bad, stat };
 }
 window.__game = {
-  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, foes, combat, flyer, audio, stats, tag, time, input, game, cityMod, carsMod, orbsMod },
+  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, foes, combat, flyer, audio, stats, tag, tale, time, input, game, cityMod, carsMod, orbsMod, circus, ride, toys },
   conf: events.conf,
   classic: (v) => (G.classic = v), // 예전 도형 모델과 비교
   dark: () => G.dark || 0,

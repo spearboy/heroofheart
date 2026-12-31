@@ -24,13 +24,19 @@ ok('기지 안내', E('hint').textContent.startsWith('F')); {
   ok('기술 강화 탭', html().includes('class="on">기술 강화') && html().split('class="pip"').length === 6 && C2.MAT.every((m) => html().includes(m[0])));
   T.me().mat.fill(0); tap('Digit1'); run(2); ok('모자란 재료와 얻는 곳을 알려 줌', html().includes('부족한 재료') && T.me().up[0] === 0);
   T.me().mat.fill(99); tap('Digit1'); run(2); ok('강화', T.me().up[0] === 1 && html().includes('강화 1단계')); T.me().up.fill(0);
-  tap('ArrowRight'); run(2); ok('레이드 탭에 다섯 명', html().split('class="foe"').length === 6 && html().includes(Q2.BOSS[0].ko)); tap('KeyS'); run(2); ok('다음 다섯 명', html().includes(Q2.BOSS[9].ko) && !html().includes(Q2.BOSS[0].ko));
-  tap('Digit5'); run(2); ok('빌런 소개', html().includes(Q2.BOSS[9].text) && html().includes('바로 시작') && !html().includes('함께할 사람 모으기'));
-  G.net.live = true; run(1); ok('방에서는 모으기도 보임', html().includes('함께할 사람 모으기')); G.net.live = false; tap('KeyA'); tap('KeyS'); tap('Digit2'); tap('Digit1'); run(3); ok('바로 시작', E('panel').hidden && R2.RAID.st === 'intro' && R2.RAID.k === 1);
+  tap('ArrowRight'); run(2); ok('레이드 탭은 1장부터, 첫 간부만 이름이 보인다', html().split('class="foe').length === 4 && html().includes(Q2.BOSS[0].ko) && !html().includes(Q2.BOSS[1].ko) && html().includes('단서'));
+  tap('Digit2'); run(1); ok('모르는 이름은 고를 수 없음', html().includes('앞선 간부')); tap('Digit1'); run(1); tap('Digit1'); run(1); ok('단서가 모자라면 시작할 수 없음', R2.RAID.st === 'off' && !E('panel').hidden && !html().includes('바로 시작')); tap('KeyA');
+  T.me().won.fill(1); tap('KeyS'); tap('KeyS'); tap('KeyS'); run(2); ok('4장은 네크로스 한 명', html().includes(Q2.BOSS[9].ko) && html().split('class="foe').length === 2);
+  tap('Digit1'); run(2); ok('빌런 소개', html().includes(Q2.BOSS[9].text) && html().includes('바로 시작') && !html().includes('함께할 사람 모으기'));
+  G.net.live = true; run(1); ok('방에서는 모으기도 보임', html().includes('함께할 사람 모으기')); G.net.live = false; tap('KeyA'); tap('KeyS'); tap('Digit2'); tap('Digit1'); run(3); T.me().won.fill(0); ok('바로 시작', E('panel').hidden && R2.RAID.st === 'intro' && R2.RAID.k === 1);
   run(60 * 7); ok('빌런 체력 막대', !E('boss').hidden && E('bn').textContent.includes(Q2.BOSS[1].ko)); R2.stopRaid(); run(2); ok('끝나면 막대도 사라짐', E('boss').hidden);
   S.hp = S.hpMax; S.down = 0; S.p.set(b.x, 1.1, b.z + 9.4); S.v.set(0, 0, 0); S.prev.copy(S.p); run(40); tap('KeyF'); tap('KeyA'); tap('KeyF'); tap('KeyF'); while (!html().includes('class="on">임무')) { tap('KeyD'); run(1); } tap('KeyF');
 }
-tap('KeyF'); ok('임무 창', !E('panel').hidden && E('panel').innerHTML.includes('기지')); tap('Digit1');
+tap('KeyF'); ok('임무 창', !E('panel').hidden && E('panel').innerHTML.includes('기지') && E('panel').innerHTML.includes('class="goal"')); tap('Digit1');
+ok('첫 줄은 단서 임무', V.EV.length === 1 && V.EV[0].cl?.join() === '0,0' && V.EV[0].k === 'chase'); { const A = G.mods.tale, e = V.EV[0], k = () => T.me().clue[0];
+  V.note('end', e, true); ok('마치면 조각 하나와 문서', k() === 1 && E('doc').innerHTML.includes('단서 1/3') && !A.opened(0)); V.note('end', e, true); V.note('end', e, true); ok('조각 셋이면 레이드가 열림', k() === 3 && A.opened(0) && !A.opened(1) && A.lead() === null && E('doc').innerHTML.includes('볼가 레이드가 열렸습니다')); V.note('end', e, true); ok('넷째 조각은 없음', k() === 3);
+  V.note('end', { ...e, cl: [4, 0] }, true); ok('다른 간부의 단서는 얻지 않음', T.me().clue[4] === 0); T.me().won[0] = 1; ok('쓰러뜨리면 다음 간부', A.next() === 1 && A.lead().k === 1 && A.lead().s === 0); T.me().won[0] = 0; T.me().clue.fill(0); }
+V.resetEvents(); tap('KeyF'); tap('Digit2');
 ok('임무 수락', E('panel').hidden && V.EV.length === 1 && V.EV[0].quest); run(20); ok('추적 표시', E('track').textContent.startsWith('임무'));
 S.hp = S.hpMax * 0.1; run(2); ok('저체력 가장자리', +E('red').style.opacity > 0.3); tap('KeyM'); run(2); tap('KeyM');
 G.toMenu();
@@ -48,6 +54,7 @@ ok('겹치면 맞바꿈, Esc 는 취소', S.cast?.i === 1 && E('kc1').textConten
 E('sens').value = '2'; E('sens').oninput(); const save = localStorage.neonhartKeys; E('keyreset').onclick(); ok('기본값으로', JSON.parse(localStorage.neonhartKeys).bind.KeyT === 'KeyT');
 localStorage.neonhartKeys = save; G.mods.input.loadKeys(); ok('키 저장 복원', E('keys').innerHTML.includes('<kbd>P</kbd>') && E('sens').value === 2);
 localStorage.neonhartKeys = '{"bind":{"KeyT":"Escape"},"sens":1e9}'; G.mods.input.loadKeys(); ok('망가진 키 저장 무시', E('keys').innerHTML.includes('<kbd>T</kbd>') && E('sens').value === 1);
+{ const old = Object.fromEntries(Object.keys(JSON.parse(save).bind).filter((k) => k !== 'KeyZ').map((k) => [k, k])); localStorage.neonhartKeys = JSON.stringify({ bind: { ...old, KeyT: 'KeyZ', KeyM: 'KeyP' }, sens: 1 }); G.mods.input.loadKeys(); const n = G.mods.input.keyName; ok(`급정지 전에 저장한 키 유지: 모드 ${n('KeyT')}, 지도 ${n('KeyM')}, 급정지 ${n('KeyZ')}`, n('KeyT') === 'Z' && n('KeyM') === 'P' && !['Z', 'P'].includes(n('KeyZ'))); localStorage.neonhartKeys = '{}'; G.mods.input.loadKeys(); }
 // 캐릭터 칸
 G.toMenu(); T.wipe();
 const K = 'neonhartSlots', file = () => JSON.parse(localStorage[K]), card = (a, i) => E('cards').onclick({ target: { closest: () => ({ dataset: { a, i: '' + i } }) } }), hero = (c) => (E('q[name=ch]:checked').value = '' + c);
@@ -68,9 +75,15 @@ T.pick('solo', 1); ok('망가진 도시 값 무시', time.T.h === 20 && V.law.ev
 T.wipe(); delete localStorage[K]; const z = (lv, xp = 0) => ({ lv, xp, add: [0, 0, 0, 0, 0] }); localStorage.neonhartSave = JSON.stringify({ v: 1, h: 50, wx: 'rain', until: 52, white: 0, law: Array(16).fill(33), heroes: [z(3), z(1), z(9), z(1, 5), z(4)] });
 G.mods.game.boot(); ok('예전 저장 옮기기', T.slots('solo').map((h) => h.c + ':' + h.lv).join() === '2:9,4:4,0:3' && time.T.h === 50 && V.law[0] === 33 && G.me.ci === 2 && T.slots('solo')[1].city.h === undefined);
 { // 첫 화면: 전체 화면 권유와 버전
-  const d = E('full'), root = (document.documentElement = { style: { setProperty() {} }, n: 0, requestFullscreen() { this.n++; return Promise.resolve(); } }), go = () => { G.mods.ui.begin(true); }; d.shown = 0; d.showModal = () => d.shown++; document.fullscreenEnabled = true; localStorage.heartStory = 1;
+  const d = E('full'), root = (document.documentElement = { style: { setProperty() {} }, n: 0, requestFullscreen() { this.n++; return Promise.resolve(); } }), go = () => { G.mods.ui.begin(true); }; d.shown = 0; d.showModal = () => d.shown++; document.fullscreenEnabled = true;
   G.toMenu(); go(); ok('들어오면 전체 화면을 권함', d.shown === 1); E('fully').onclick(); ok('확인하면 전체 화면', root.n === 1); d.onclose(); ok('취소하면 그냥 시작', root.n === 1 && typeof d.onclose === 'function');
   document.fullscreenElement = root; go(); ok('이미 전체 화면이면 묻지 않음', d.shown === 1); document.fullscreenElement = null;
   const page = (await import('fs')).readFileSync(process.env.HTML === 'web' ? 'web/index.html' : process.env.OUT ? `test/out/${process.env.OUT}/index.html` : '네온하르트시티.html', 'utf8'); ok('첫 화면에 버전 표시', page.includes('버전 ' + JSON.parse((await import('fs')).readFileSync('package.json', 'utf8')).version)); }
+{ // 이야기: 처음 한 번만, 어느 때 끊어도 게임 상태가 돌아온다
+  const A = G.mods.tale, wait = (ms) => new Promise((r) => setTimeout(r, ms)); E('q[name=gm]:checked').value = 'city'; G.toMenu(); G.setChar(1); delete localStorage.heartTale; G.start(); await A.prep('hero1'); await wait(20); for (let i = 0; i < 60; i++) G.frame(1 / 30);
+  ok('처음 나서는 영웅은 과거 장면을 본다', A.at()?.[0] === 0); const y = S.p.y; key('KeyW'); run(20); ok('보는 동안 몸은 멈춤', S.p.y === y && !G.keys?.KeyW); tap('Enter'); run(2); ok('건너뛰면 바로 놀이로', !A.at() && S.mode === 'play'); key('KeyW', false);
+  G.toMenu(); G.start(); run(2); ok('두 번째에는 틀지 않음', !A.at()); A.play('c0'); await A.prep('c0'); await wait(20); run(60); G.toMenu(); ok('메뉴로 나가면 장면도 끝', !A.at());
+  for (const [n, L] of Object.entries(A.SCENE)) for (const c of L) if (!(c.t > 0) || (c.say || []).some(([t, w, x]) => t >= c.t || !x) || (c.fx || []).some(([t, f]) => t >= c.t || typeof f !== 'function') || (!c.cam && !c.black)) ok('장면표 오류 ' + n, false);
+  localStorage.heartTale = 'open hero0 hero1 hero2 hero3 hero4'; }
 let sum = 0; for (let i = 0; i < 100; i++) sum += T.trickXp(3); ok('곡예 경험치 상한', sum <= 12);
 process.exit();

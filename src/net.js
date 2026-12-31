@@ -6,10 +6,11 @@ import { msg } from './hud.js';
 import { CHARS, makeRig } from './rig.js';
 import { modelOf } from './models.js';
 import { TRICKS, newTrick } from './moves.js';
-import { COMBO, SK, hitFx, hurl, hurt, loose, seize, shoot, windup } from './combat.js';
-import { EV, KIND, accept, boom, law, levelUp, note, resetEvents, tugBy } from './events.js';
-import { alive, foes, harm } from './foes.js';
-import { COUNT, carry, crowd, dollOff, holder, knock } from './people.js';
+import { COMBO, SK, hitFx, hurt, loose, seize, shoot, windup } from './combat.js';
+import { EV, KIND, accept, boom, clueOk, law, levelUp, note, resetEvents, tugBy } from './events.js';
+import { FRESH, alive, foes, harm, okFoe, packFoe, unpackFoe } from './foes.js';
+import { FOE, lob } from './foeKinds.js';
+import { COUNT, crowd, dollOff, holder, knock } from './people.js';
 import { callCar, evCar, freeCar } from './cars.js';
 import { BASES, ZONES } from './city.js';
 import { T, WX } from './time.js';
@@ -20,12 +21,14 @@ import { skillFx, updateFx } from './heroFx.js';
 import { ELEM, initAudio, sfx } from './audio.js';
 import { forFoe, loot } from './craft.js';
 import { EVID, bossWire, gotAct, gotBoss, gotRaid, kneel, mine, raidHi, rage, request, takeHit, raidFall, RAID } from './raid.js';
+import { gimDo, gotGim } from './gimmick.js';
+import { rideIn, rideNo, rideOut, rideTaken, roofIn, roofLead, roofOut } from './ride.js';
 
 const _a = new THREE.Vector3();
 
 // ponytail: 레벨과 위치는 서로 믿는다. 경쟁 순위가 필요해지면 서버 판정으로 교체
 export const MAXP = 5,
-  PRE = 'heartofhero-v9-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
+  PRE = 'heartofhero-v10-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
   net = { peer: null, up: null, host: false, id: 0, code: '', live: false, conns: new Map(), players: new Map(), fast: new Map(), fastUp: null, now: 0, ping: 0, again: null }; // now: 이 화면의 시계(초), fast: 순서를 기다리지 않는 두 번째 통로
 export const stat = (t) => ($('nstat').textContent = t),
   myName = () => ($('nick').value.trim() || '플레이어').slice(0, 10);
@@ -64,6 +67,8 @@ const extra = () => {
   const hp = clamp(Math.round((S.hp / S.hpMax) * 100), 0, 100);
   if (hp < 100) o.hp = hp;
   for (const k in TIMER) if (S[k] > 0) o[k] = f2(Math.min(S[k], TIMER[k]));
+  if (S.ride) o.rd = rideOut();
+  if (S.roof) (o.rf = roofOut()), (o.v = r2(roofLead(V().copy(S.v), 1)));
   if (S.wall) o.w = [Math.round(S.wall.n.x), Math.round(S.wall.n.z), S.wall.dir < 0 ? -1 : 1];
   if (S.hook.on) o.hk = [...r2(S.hook.a), +(S.hook.hand === 'L')];
   if (S.tug) o.tg = 1;
@@ -71,7 +76,7 @@ const extra = () => {
   if (S.gun > 0) o.gn = 1;
   if (S.fly || S.gun > 0) o.ap = f2(S.ap);
   if (S.mslN) o.mn = S.mslN;
-  if (S.hold) o.hd = [S.hold.p.i, f2(S.hold.spin)]; // 사슬로 잡은 사람의 번호와 돌리기
+  if (S.hold) o.hd = [S.hold.p.i, f2(S.hold.spin)]; // 사슬로 잡은 사람의 번호와 돌리며 모은 힘
   else if (S.tossT > 0) o.th = S.tossed; // 던진 자리와 속도. 하나를 놓쳐도 되게 0.5초 동안 되풀이해 보낸다
   if (S.atk) o.at = [S.atk.n, f2(S.atk.t), f2(S.atk.dur), f2(S.face || 0)];
   if (S.cast) o.ca = [S.cast.i, f2(S.cast.t), f2(S.cast.dur), f2(S.face || 0)];
@@ -287,6 +292,8 @@ function gotMoves(s, m) {
   s.hp = num(m.hp) ? clamp(m.hp, 0, 100) : 100;
   s.hpMax = 100;
   s.tug = +!!m.tg;
+  rideIn(s, m.rd);
+  roofIn(s, m.rf, m.v);
   for (const k in TIMER) s[k] = num(m[k]) ? clamp(m[k], 0, TIMER[k]) : 0;
   const w = m.w;
   if (Array.isArray(w) && w.length === 3 && w.every((x) => int(x, -1, 1)) && Math.abs(w[0]) + Math.abs(w[1]) === 1 && w[2]) {
@@ -329,17 +336,24 @@ function gotHold(s, m, ci) {
   if (h && h.p !== p) {
     const q = m.th;
     if (!p && Array.isArray(q) && q.length === 7 && q[0] === h.p.i && q.every((x) => num(x)) && Math.hypot(q[4], q[5], q[6]) < 70 && Math.hypot(q[1] - s.p.x, q[2] - s.p.y, q[3] - s.p.z) < 25 && h.p.B) {
-      carry(h.p, { x: q[1], y: q[2], z: q[3] });
-      hurl(s, h.p, V(q[4], q[5], q[6]), ci);
-      s.tossT = 0.5;
-    } else loose(s);
+      windup(s, s.yaw, ci); // 돌린다는 소식을 놓쳤을 때
+      h.out = q; // 이 화면에서 도는 몸이 그 자리를 지날 때 던진다(combat.js holdStep). 바로 던지면 원 반대편에서 순간이동한다
+    }
+    if (h.out && !p) s.hook.on = true;
+    else loose(s);
   }
   if (!p || (!p.r.foe && (p.r.gentle || Math.hypot(s.p.x - S.p.x, s.p.z - S.p.z) > 85))) return; // 멀리 있는 시민은 그리지 않는다
   if (!s.hold && !seize(s, p)) return;
   const spin = m.hd[1];
   if (!spin || s.hold.p !== p) return;
-  windup(s, s.yaw);
-  if (Math.abs(s.hold.spin - spin) > 0.15) s.hold.spin = Math.max(spin, 0.001);
+  windup(s, s.yaw, ci);
+  const o = s.hold;
+  if (!o.spin || !p.B) return;
+  o.spin = spin;
+  if (!s.hook.on) return;
+  // 도는 자리를 보낸 화면의 사슬 끝에 맞춘다. 어긋날수록 놓는 순간이 늦게 보인다
+  const c = p.B.chest.translation();
+  o.a += 0.6 * wrap(Math.atan2(m.hk[0] - m.p[0], m.hk[2] - m.p[2]) - Math.atan2(c.x - s.p.x, c.z - s.p.z));
 }
 // 방장: 두 사람이 같은 사람을 잡으면 먼저 잡은 쪽만 인정한다
 const refuse = (id, m) => {
@@ -390,6 +404,7 @@ export function updateRemote(q, dt) {
     q.err.multiplyScalar(Math.exp(-9 * dt));
   }
   s.p.copy(_a).add(q.err);
+  if (s.roof) s.v.set(0, s.v.y, 0); // 차에 실려 가는 동안 다리는 서 있다
   const dy = wrap(q.ty - s.yaw) * (1 - Math.exp(-12 * dt));
   s.yaw += dy;
   s.yawRate = damp(s.yawRate, dy / Math.max(dt, 0.001), 10, dt);
@@ -559,6 +574,10 @@ export function fromGuest(id, m) {
       send(net.conns.get(id), { t: 'hx', i: m.hd[0] });
       delete m.hd;
     }
+    if (rideTaken(net.players.get(id)?.R.S, m.rd)) {
+      send(net.conns.get(id), { t: 'rx', i: m.rd[0] });
+      delete m.rd;
+    }
     if (gotState(id, m)) toAll(m, id);
   } else if (m.t === 'c' && int(m.i, 0, orbs.length - 1)) {
     placeOrb(orbs[m.i], net.players.get(id)?.R.S.p || S.p);
@@ -566,7 +585,7 @@ export function fromGuest(id, m) {
   } else if (m.t === 'hit') {
     // 피해량은 참가자를 믿되 터무니없는 값과 먼 적은 버린다
     if (!int(m.i, 0, foes.length - 1) || !num(m.d, 4000) || m.d <= 0 || !vec(m.k) || far(id, foes[m.i].p, 110)) return; // 유도탄은 85m 까지 간다
-    harm(foes[m.i], m.d, ...m.k.map((x) => clamp(x, -60, 60)), +!!m.w, num(m.s) ? clamp(m.s, 0, 3) : 0.25);
+    harm(foes[m.i], m.d, ...m.k.map((x) => clamp(x, -60, 60)), +!!m.w, num(m.s) ? clamp(m.s, 0, 3) : 0.25, int(m.j, 1, 2) ? m.j : 0, int(m.b, 1, 2) ? m.b : 0);
   } else if (m.t === 'tug') {
     if (num(m.a, 20) && m.a > 0) tugBy(m.a);
   } else if (m.t === 'pi') {
@@ -576,25 +595,27 @@ export function fromGuest(id, m) {
   } else if (m.t === 'rq') {
     if (typeof m.w === 'string') request(id, m.w, m.k);
   } else if (m.t === 'bh') {
-    if (RAID.who.has(id) && num(m.d, 4000) && m.d > 0) takeHit(m.d);
+    if (RAID.who.has(id) && num(m.d, 4000) && m.d > 0) takeHit(m.d, id);
+  } else if (m.t === 'bg') {
+    gimDo(id, m); // 레이드 기믹에서 그 사람이 한 일
   } else if (m.t === 'bf') {
     raidFall(id);
   } else if (m.t === 'q') {
-    if (int(m.z, 0, BASES.length - 1) && int(m.i, 0, 2) && G.mode !== 'tag' && !far(id, BASES[m.z], 30) && !EV.some((e) => e.quest))
-      accept(BASES[m.z], m.i);
+    if (int(m.z, 0, BASES.length - 1) && int(m.i, 0, 2) && (!m.c || clueOk(m.c)) && G.mode !== 'tag' && !far(id, BASES[m.z], 30) && !EV.some((e) => e.quest))
+      accept(BASES[m.z], m.i, m.c || null);
   }
 }
-const FST = ['guard', 'chase', 'aim', 'swing', 'stun', 'getup', 'doll'];
+const FST = ['guard', 'chase', 'aim', 'swing', 'stun', 'getup', 'doll', 'block', 'dodge'];
 // 방장이 0.1초마다 보내는 세계 상태
 export function world() {
   const m = { t: 'w', h: +T.h.toFixed(4), x: T.wx, u: f2(T.until), wh: f2(T.white), we: f2(T.wet), l: law.map(Math.round) };
   if (G.mode === 'tag') return m;
   const rb = bossWire();
   if (rb) m.b = rb;
-  if (EV.length) m.e = EV.map((e) => [e.id, e.k, e.z, e.lv, +e.quest, f2(e.T), f2(e.t), e.st, e.n, e.pts.map(r2), f2(e.grip), r2(e.p), +e.car]);
+  if (EV.length) m.e = EV.map((e) => [e.id, e.k, e.z, e.lv, +e.quest, f2(e.T), f2(e.t), e.st, e.n, e.pts.map(r2), f2(e.grip), r2(e.p), +e.car, e.cl || 0]);
   const F = foes.filter((f) => FST.includes(f.st));
   if (F.length)
-    m.f = F.map((f) => [f.fi, FST.indexOf(f.st), Math.ceil(f.hp), f.max, ...r2(f.p), f2(wrap(f.yaw)), f2(f.v.x), f2(f.v.z), f.ev || 0, f.lv || 1]);
+    m.f = F.map((f) => [f.fi, packFoe(f, FST.indexOf(f.st)), Math.ceil(f.hp), f.max, ...r2(f.p), f2(wrap(f.yaw)), f2(f.v.x), f2(f.v.z), f.ev || 0, Math.round(f.lv || 1)]);
   const c = evCar();
   if (c.ev) {
     const t = c.b.translation(),
@@ -638,6 +659,7 @@ export function gotWorld(m) {
       n: a[8],
       grip: a[10],
       car: !!a[12],
+      cl: clueOk(a[13]),
     });
     e.pts = a[9]
       .slice(0, 8)
@@ -648,7 +670,7 @@ export function gotWorld(m) {
   }
   const seen = new Set();
   for (const a of Array.isArray(m.f) ? m.f.slice(0, foes.length) : []) {
-    if (!Array.isArray(a) || a.length !== 12 || !a.every((x) => num(x, 1e9)) || !foes[a[0]] || !FST[a[1]] || !vec(a.slice(4, 7)) || a[3] <= 0)
+    if (!Array.isArray(a) || a.length !== 12 || !a.every((x) => num(x, 1e9)) || !foes[a[0]] || !okFoe(a[1]) || !FST[a[1] & 15] || !vec(a.slice(4, 7)) || a[3] <= 0)
       continue;
     seen.add(a[0]);
     gotFoe(foes[a[0]], a);
@@ -673,32 +695,19 @@ export function gotWorld(m) {
   } else freeCar();
 }
 function gotFoe(f, [, sti, hp, max, x, y, z, yaw, vx, vz, ev, lv]) {
-  const st = FST[sti],
+  const st = FST[sti & 15],
     fresh = f.st === 'off';
   if (fresh && hp <= 0) return; // 여기서는 이미 사라진 적
   if (fresh) {
-    Object.assign(f, {
-      st: 'chase',
-      t: 0,
-      cool: 1,
-      stun: 0,
-      mark: 0,
-      scared: 0,
-      hop: 0,
-      hv: 0,
-      todo: null,
-      cross: null,
-      umb: false,
-      from: null,
-      aimAt: null,
-      fell: false,
-    });
+    Object.assign(f, FRESH, { st: 'chase' });
     f.C.fill(0);
     f.p.set(x, y, z);
     f.y = y;
     f.yaw = yaw;
   }
   Object.assign(f, { hp: Math.max(0, hp), max, ev, lv, ty: yaw });
+  const mv = f.mv;
+  unpackFoe(f, sti);
   f.tp.set(x + vx * 0.1, y, z + vz * 0.1);
   if (holder(f)) {
     // 사슬에 묶인 적은 방장의 자리가 아니라 잡은 사람을 따라간다
@@ -719,9 +728,10 @@ function gotFoe(f, [, sti, hp, max, x, y, z, yaw, vx, vz, ev, lv]) {
     dollOff(f);
   }
   const s = st === 'getup' ? 'stun' : st;
-  if (f.st !== s) {
+  if (f.st !== s || f.mv !== mv) {
     f.st = s;
     f.t = 0;
+    f.aimAt = null;
   }
 }
 export function fromHost(m, code = '') {
@@ -755,6 +765,9 @@ export function fromHost(m, code = '') {
     case 'ba':
       gotAct(m);
       break;
+    case 'bg':
+      gotGim(m);
+      break;
     case 'bd':
       if (RAID.st === 'fight') kneel();
       break;
@@ -766,19 +779,23 @@ export function fromHost(m, code = '') {
       break;
     case 'ev':
       if (
-        (m.w === 'new' || m.w === 'end') &&
+        ['new', 'more', 'end'].includes(m.w) &&
         typeof m.k === 'string' &&
         Object.hasOwn(KIND, m.k) &&
         int(m.z, 0, ZONES.length - 1) &&
         int(m.lv, 1, 99)
       )
-        note(m.w, { k: m.k, z: m.z, lv: m.lv, quest: !!m.q }, !!m.ok);
+        note(m.w, { k: m.k, z: m.z, lv: m.lv, quest: !!m.q, cl: clueOk(m.c) }, !!m.ok);
       break;
     case 'hurt':
-      if (num(m.d, 200) && vec(m.p)) hurt(m.d, V(...m.p), { kb: num(m.k) ? clamp(m.k, 0, 20) : 0 });
+      // 방장이 본 자리는 조금 늦다. 그새 닿지 않는 곳으로 벗어났으면 맞지 않는다
+      if (num(m.d, 200) && vec(m.p) && !(num(m.r, 20) && Math.hypot(S.p.x - m.p[0], S.p.z - m.p[2]) > m.r + 0.4)) hurt(m.d, V(...m.p), { kb: num(m.k) ? clamp(m.k, 0, 20) : 0 });
       break;
     case 'sh':
-      if (vec(m.p) && vec(m.v) && num(m.d, 200) && m.d > 0 && Math.hypot(...m.v) < 90 && Math.hypot(...m.v) > 1) shoot(V(...m.p), V(...m.v), 0, m.d);
+      if (vec(m.p) && vec(m.v) && num(m.d, 200) && m.d > 0 && Math.hypot(...m.v) < 90 && Math.hypot(...m.v) > 1) shoot(V(...m.p), V(...m.v), +(m.k === 1), m.d);
+      break;
+    case 'mo': // 화염병
+      if (vec(m.a) && vec(m.b) && num(m.T, 3) && m.T > 0.3 && num(m.d, 200) && m.d > 0) lob(V(...m.a), V(...m.b), m.T, 2.4, m.d);
       break;
     case 'fx':
       if (int(m.i, 0, foes.length - 1) && m.k === 'slam' && foes[m.i].st !== 'off') G.slamFx(foes[m.i]);
@@ -788,10 +805,13 @@ export function fromHost(m, code = '') {
       break;
     case 'xp':
       if (num(m.x, 2000) && m.x > 0 && gain(m.x)) levelUp();
-      if (int(m.y, 0, 2)) loot(forFoe(m.y));
+      if (int(m.y, 0, FOE.length - 1)) loot(forFoe(m.y));
       break;
     case 'stop':
       S.tug = 0;
+      break;
+    case 'rx':
+      rideNo(m.i);
       break;
     case 'hx':
       if (S.hold && S.hold.p.i === m.i) {

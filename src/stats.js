@@ -19,7 +19,7 @@ const BASE = [
   [4, 5, 5, 9, 7],
 ];
 export const MAXLV = 50;
-const fresh = (c) => ({ c, lv: 1, xp: 0, add: [0, 0, 0, 0, 0], mat: Array(10).fill(0), up: [0, 0, 0, 0, 0], won: Array(10).fill(0), made: Date.now(), play: 0 }); // mat: 재료, up: 기술 강화(다섯째는 고유 스킬), won: 레이드 격파
+const fresh = (c) => ({ c, lv: 1, xp: 0, add: [0, 0, 0, 0, 0], mat: Array(10).fill(0), up: [0, 0, 0, 0, 0], won: Array(10).fill(0), clue: Array(10).fill(0), made: Date.now(), play: 0 }); // mat: 재료, up: 기술 강화(다섯째는 고유 스킬), won: 레이드 격파, clue: 간부마다 모은 단서 조각 0~3
 let hero = fresh(0), // 지금 쓰는 캐릭터. 칸을 고르지 않았으면 저장하지 않는 임시 캐릭터
   cur = null; // 고른 칸 { k: 'solo' | 'multi', i }
 export const me = () => hero,
@@ -100,6 +100,7 @@ const goodHero = (q, c = q?.c) => {
     mat: Array.from({ length: 10 }, (_, i) => (int(q.mat?.[i], 0, 9999) ? q.mat[i] : 0)),
     up: Array.from({ length: 5 }, (_, i) => (int(q.up?.[i], 0, 10) ? q.up[i] : 0)),
     won: Array.from({ length: 10 }, (_, i) => (int(q.won?.[i], 0, 1e6) ? q.won[i] : 0)),
+    clue: Array.from({ length: 10 }, (_, i) => (int(q.clue?.[i], 0, 3) ? q.clue[i] : 0)),
     made: n(q.made, 1, 8e15) ? q.made : Date.now(),
     play: n(q.play, 0, 1e10) ? q.play : 0,
   };

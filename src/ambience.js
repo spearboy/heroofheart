@@ -3,6 +3,7 @@ import { G, S, V, clamp, damp } from './core.js';
 import { hum, sfx } from './audio.js';
 import { T, night } from './time.js';
 import { SEA, kindAt, wet } from './city.js';
+import { engine } from './ride.js';
 const FAR = [['siren', 'heli', 'siren'], ['siren', 'train'], ['siren', 'twohorn'], ['foghorn', 'buoy', 'twohorn', 'train']]; // 도심, 주거, 구시가, 항만
 let next = 12,
   sea = 0,
@@ -31,7 +32,9 @@ export function ambience(dt, sp) {
   };
   for (const k in want) hum(k, (m[k] = damp(m[k] || 0, want[k] * play, k === 'wind' ? 6 : 1.2, dt)), k === 'wind' ? 0.85 + clamp(sp / 60, 0, 1) * 0.5 : 1);
   const s = G.me?.S;
-  hum('jet', G.me?.ch.fly ? (G.me.jetK || 0) * 0.55 : 0, 0.75 + (G.me?.jetK || 0) * 0.5);
+  const [e, er] = engine(),
+    j = G.me?.ch.fly ? (G.me.jetK || 0) * 0.55 : 0;
+  hum('jet', Math.max(e * play, j), e > j ? er : 0.75 + (G.me?.jetK || 0) * 0.5);
   hum('flame', s && G.me.ci === 0 && s.boost ? 0.7 : 0, 1.2);
   if (S.mode !== 'play' || G.raidP || (next -= dt) > 0) return;
   next = 28 + Math.random() * 40;

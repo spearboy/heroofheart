@@ -1,6 +1,6 @@
 import { $, CALM, G, S, cam, clamp, sin } from './core.js';
 import { D, MAXLV, STAT, me, need, points, save, spend, total } from './stats.js';
-import { EV, KIND, accept, atBase, jackCar, lawHere, offers } from './events.js';
+import { EV, KIND, accept, atBase, evName, jackCar, lawHere, offers } from './events.js';
 import { ZONES, zoneAt } from './city.js';
 import { SK } from './combat.js';
 import { alive, foes } from './foes.js';
@@ -9,9 +9,13 @@ import { keyName as key } from './input.js';
 import { SNARE_CD, TAG, seat, snareAt, tagger, watched } from './tag.js';
 import { MAT, MAXUP, cost, gain5, lack, matIcon, skillAt, upgrade } from './craft.js';
 import { B, LIVES, RAID, ask, lobbyText, raidLv } from './raid.js';
+import { M, MT, board, gimText } from './gimmick.js';
 import { BOSS } from './boss.js';
 import { HOOK, icon, skillIcons } from './ui.js';
 import { net } from './net.js';
+import { CLUE, PART, partOf } from './story.js';
+import { docHtml, lead, next, opened } from './tale.js';
+import { canRide, nearBike } from './ride.js';
 
 export function msg(t) {
   $('msg').textContent = t;
@@ -31,6 +35,8 @@ const txt = (id, t) => once('t' + id, t, () => ($(id).textContent = t)),
   see = (id, u) => once('o' + id, u.toFixed(2), (v) => ($(id).style.opacity = v)),
   cover = (id, u) => once('c' + id, u.toFixed(2), (v) => ($(id).style.transform = `scaleY(${v})`)), // 재사용 대기: 아래부터 차오른 그늘이 걷힌다
   show = (id, on) => once('h' + id, !!on, (v) => ($(id).hidden = !v));
+const big = (n) => (n < 1e4 ? String(Math.round(n)) : (n / 1e4).toFixed(1) + '만');
+let dpsT = 0;
 const clock = (s) => `${(s / 60) | 0}:${String(Math.max(0, s | 0) % 60).padStart(2, '0')}`;
 
 /* ───── 상태창과 임무 창 ───── */
@@ -42,6 +48,7 @@ let base = null,
 export function openPanel(k, b = null) {
   base = b;
   pick = -1;
+  page = Math.max(0, partOf(Math.min(9, next())));
   note = '';
   G.panel = k;
   drawPanel();
@@ -57,7 +64,12 @@ export const panelTab = (d) => {
   else tab = (tab + d + 3) % 3;
   note = '';
 };
-export const panelPage = () => G.panel === 'base' && tab === 2 && pick < 0 && (page ^= 1);
+export const panelPage = (d) => {
+  if (G.panel !== 'base' || tab !== 2 || pick >= 0) return;
+  page = (page + d + PART.length) % PART.length;
+  note = '';
+};
+const goal = () => (next() < 10 ? 1 : 0); // 임무 탭 첫 줄은 이야기다. 이야기를 마치면 날마다 바뀌는 임무만 남는다
 export function panelKey(n) {
   if (G.panel === 'base') {
     if (tab === 1) {
@@ -66,15 +78,30 @@ export function panelKey(n) {
       else if (upgrade(n)) note = `${name} 강화 ${me().up[n]}단계`;
       else note = '부족한 재료  ' + lack(n).map(([m, k]) => `${MAT[m][0]} ${k - me().mat[m]}개 (${MAT[m][2]})`).join('   ');
     } else if (tab === 2) {
-      if (pick < 0) pick = page * 5 + n;
+      const [, a, b] = PART[page];
+      note = '';
+      if (pick < 0) {
+        if (a + n >= b) return;
+        if (opened(a + n) || a + n === next()) pick = a + n;
+        else note = '앞선 간부를 쓰러뜨려야 다음 이름을 알 수 있습니다';
+      } else if (!opened(pick)) note = '임무 탭에서 단서 임무를 마쳐 문서를 맞추세요';
       else if (n === 0 || (n === 1 && net.live)) {
         const k = pick;
         closePanel();
         ask(n ? 'open' : 'now', k);
       }
-    } else if (n < 3) {
+    } else if (goal() && n === 0) {
+      const c = lead();
+      if (c) {
+        closePanel();
+        accept(base, 0, [c.k, c.s]);
+      } else {
+        tab = 2;
+        pick = next();
+      }
+    } else if (n - goal() < 3) {
       closePanel();
-      accept(base, n);
+      accept(base, n - goal());
     }
   } else if (STAT[n] && !spend(n)) msg('남은 스탯 점수가 없습니다');
 }
@@ -90,15 +117,32 @@ function craftPage() {
     })
     .join('')}${bag()}<p class="note">${note || '재료는 임무, 사건, 범죄자, 등불, 레이드에서 얻습니다'}</p>`;
 }
+const tint = (k) => `--b:#${BOSS[k].c.toString(16).padStart(6, '0')};--pic:var(--b${k})`,
+  pips = (n) => `<i class="clue" aria-label="단서 ${n}/3">${[0, 1, 2].map((i) => `<s${i < n ? ' class="on"' : ''}></s>`).join('')}</i>`;
 function raidPage() {
   if (pick >= 0) {
     const q = BOSS[pick],
-      lv = raidLv(pick);
-    return `<div class="boss" style="--b:#${q.c.toString(16).padStart(6, '0')};--pic:var(--b${pick})"><i></i><span><small>${q.sub}</small><b>${q.ko}</b><small>레벨 ${lv}   격파 ${me().won[pick]}번</small></span></div><p>${q.text}</p><p>공격  ${q.atk.map((a) => a.ko).join(', ')}\n체력이 절반 아래로 내려가면  ${q.last.ko}</p><p>보상  ${matIcon(8)} ${MAT[8][0]}${lv >= 10 ? `  ${matIcon(9)} ${MAT[9][0]}` : ''}  ${q.fav.filter((m) => m < 8).map((m) => `${matIcon(m)} ${MAT[m][0]}`).join('  ')}</p><div><kbd>${key('Digit1')}</kbd><b>바로 시작</b><span>혼자 싸웁니다</span></div>${net.live ? `<div><kbd>${key('Digit2')}</kbd><b>함께할 사람 모으기</b><span>방 사람들이 ${key('KeyJ')} 키로 참가합니다. 최대 5명</span></div>` : '<p>함께 하기 방에서는 최대 5명까지 모아 시작할 수 있습니다</p>'}<p><kbd>${key('KeyA')}</kbd> 목록으로</p>`;
+      lv = raidLv(pick),
+      n = opened(pick) ? 3 : me().clue[pick],
+      say = n > 2 ? `<p>${q.text}</p><p>공격  ${q.atk.map((a) => a.ko).join(', ')}\n체력이 절반 아래로 내려가면  ${q.last.ko}</p><p>보상  ${matIcon(8)} ${MAT[8][0]}${lv >= 10 ? `  ${matIcon(9)} ${MAT[9][0]}` : ''}  ${q.fav.filter((m) => m < 8).map((m) => `${matIcon(m)} ${MAT[m][0]}`).join('  ')}</p>` : `<p>문서가 모두 맞춰지면 싸울 수 있습니다. 임무 탭에서 단서 임무를 맡으세요.</p>`;
+    return `<section><div>${docHtml(pick, n)}</div><div><div class="boss" style="${tint(pick)}"><i></i><span><small>${q.sub}</small><b>${q.ko}</b><small>레벨 ${lv}${me().won[pick] ? `   격파 ${me().won[pick]}번` : ''}</small></span></div>${say}</div></section>${n ? `<ul class="facts">${CLUE[pick].q.slice(0, n).map((c) => `<li>${c[2]}</li>`).join('')}${n > 2 ? `<li><b>${CLUE[pick].lead}</b></li>` : ''}</ul>` : ''}${n < 3 ? '' : `<div><kbd>${key('Digit1')}</kbd><b>바로 시작</b><span>혼자 싸웁니다</span></div>${net.live ? `<div><kbd>${key('Digit2')}</kbd><b>함께할 사람 모으기</b><span>방 사람들이 ${key('KeyJ')} 키로 참가합니다. 최대 5명</span></div>` : '<p>함께 하기 방에서는 최대 5명까지 모아 시작할 수 있습니다</p>'}`}<p class="note">${note}</p><p><kbd>${key('KeyA')}</kbd> 목록으로</p>`;
   }
-  return `<p>대교가 무너진 밤, 장부에 서명한 열 명입니다. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다</p>${BOSS.slice(page * 5, page * 5 + 5)
-    .map((q, i) => `<div class="foe" style="--b:#${q.c.toString(16).padStart(6, '0')};--pic:var(--b${page * 5 + i})"><kbd>${key('Digit' + (i + 1))}</kbd><i></i><b>${q.ko}</b><span>${q.sub}</span><em>${me().won[page * 5 + i] ? '격파  ' : ''}레벨 ${raidLv(page * 5 + i)}</em></div>`)
-    .join('')}<p><kbd>${key('KeyW')}</kbd><kbd>${key('KeyS')}</kbd> ${page ? '앞' : '다음'} 다섯 명 (${page + 1}/2)</p>`;
+  const [t, a, b, ask1] = PART[page],
+    now = next();
+  return `<p><b>${page + 1}장  ${t}</b>   ${ask1}</p>${BOSS.slice(a, b)
+    .map((q, i) => {
+      const k = a + i,
+        known = opened(k) || k <= now;
+      return `<div class="foe${known ? '' : ' dark'}" style="${tint(k)}"><kbd>${key('Digit' + (i + 1))}</kbd><i></i><b>${known ? q.ko : '모르는 이름'}</b><span>${known ? q.sub : ''}</span><em>${me().won[k] ? '격파  ' : ''}${opened(k) ? `레벨 ${raidLv(k)}` : k === now ? `단서 ${pips(me().clue[k])}` : '잠김'}</em></div>`;
+    })
+    .join('')}<p class="note">${note || '단서 임무 세 개로 문서 한 장을 맞추면 레이드가 열립니다. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다'}</p><p><kbd>${key('KeyW')}</kbd><kbd>${key('KeyS')}</kbd> 다른 장 보기 (${page + 1}/${PART.length})</p>`;
+}
+// 임무 탭의 첫 줄: 지금 쫓는 간부의 단서, 다 모았으면 레이드
+function goalRow() {
+  if (!goal()) return '';
+  const c = lead(),
+    k = next();
+  return `<div class="goal" style="${tint(k)}"><kbd>${key('Digit1')}</kbd>${c ? `<b>${CLUE[c.k].q[c.s][1]}</b><span>${BOSS[k].ko}의 단서 ${pips(c.s)}<small>${KIND[CLUE[c.k].q[c.s][0]].ko}, 제한 ${clock(KIND[CLUE[c.k].q[c.s][0]].T)}</small></span>` : `<b>${BOSS[k].ko} 레이드</b><span>${CLUE[k].lead}</span>`}<em>${partOf(k) + 1}장</em></div>`;
 }
 function drawPanel() {
   let h;
@@ -107,10 +151,10 @@ function drawPanel() {
     if (tab === 1) h += craftPage();
     else if (tab === 2) h += raidPage();
     else
-      h += `<p>치안 ${Math.round(lawHere())}   왼쪽 키로 임무를 고르세요</p>${offers(base.zone)
+      h += `<p>치안 ${Math.round(lawHere())}   왼쪽 키로 임무를 고르세요</p>${goalRow()}${offers(base.zone)
       .map(
         (o, i) =>
-          `<div><kbd>${key('Digit' + (i + 1))}</kbd><b>${KIND[o.k].ko}</b><span>난이도 ${o.lv}, 제한 ${clock(KIND[o.k].T)}</span><em>경험치 ${o.xp}</em></div>`,
+          `<div><kbd>${key('Digit' + (i + 1 + goal()))}</kbd><b>${KIND[o.k].ko}</b><span>난이도 ${o.lv}, 제한 ${clock(KIND[o.k].T)}</span><em>경험치 ${o.xp}</em></div>`,
       )
       .join('')}`;
     h += `<p>${key('KeyF')} 또는 Esc로 닫기</p>`;
@@ -127,6 +171,12 @@ function drawPanel() {
   once('panel', h, () => ($('panel').innerHTML = h));
 }
 
+// 맡은 일이 없을 때 오른쪽 위에 보이는 이야기의 목표
+const aim = () => {
+  const k = next(),
+    c = lead();
+  return k > 9 ? '' : `${partOf(k) + 1}장  ${PART[partOf(k)][0]}\n${c ? `단서 ${c.s}/3   ${CLUE[k].q[c.s][1]}\n기지에서 임무를 받으세요` : `${BOSS[k].ko} 레이드가 열렸습니다\n기지에서 시작하세요`}`;
+};
 /* ───── 매 프레임 ───── */
 let slow = 0,
   tipT = 0,
@@ -139,8 +189,10 @@ export function updateHud(dt) {
   bar('hp', hp);
   bar('hpg', hp);
   once('beat', hp < 0.3 ? 0.5 : hp < 0.6 ? 0.85 : 1.25, (v) => $('core').style.setProperty?.('--beat', v + 's')); // 다칠수록 심장이 빨리 뛴다
-  bar('bari', S.jc > 0.1 ? S.jc : S.energy / 100);
-  once('chg', S.jc > 0.1, (v) => $('bar').classList.toggle('charge', v));
+  const wind = S.hold?.spin || 0; // 돌려 던지기로 모은 힘
+  bar('bari', wind || (S.jc > 0.1 ? S.jc : S.energy / 100));
+  once('full', wind >= 1, (v) => v && !CALM && $('bar').animate?.([{ filter: 'brightness(4)' }, { filter: 'none' }], 450)); // 한계에 닿은 순간 한 번
+  once('chg', wind > 0 || S.jc > 0.1, (v) => $('bar').classList.toggle('charge', v));
   once('low', hp < 0.3, (v) => $('hpb').classList.toggle('low', v));
   txt('hpt', `${Math.ceil(S.hp)} / ${S.hpMax}`);
   bar('xp', q.lv >= MAXLV ? 1 : q.xp / need(q.lv));
@@ -187,6 +239,38 @@ export function updateHud(dt) {
     once('bf', LIVES - RAID.falls, (n) => ($('bf').innerHTML = Array.from({ length: LIVES }, (_, i) => `<svg viewBox="0 0 24 24"${i < n ? '' : ' class="off"'}><path d="M12 21 3 12V6l4-3 5 4 5-4 4 3v6z"/></svg>`).join('')));
     once('bwn', RAID.wreck > 70, (v) => $('bw').classList.toggle('low', v));
     txt('bp', B.down > 0 ? '빈틈' : B.ph > 1 ? '폭주' : '');
+    // 기믹: 지금 무엇을 하면 되는지 한 줄과 막대
+    const g = gimText();
+    show('gim', g);
+    if (g) {
+      txt('gimt', g[0]);
+      show('gimb', g[1] != null);
+      if (g[1] != null) bar('gimi', clamp(g[1], 0, 1));
+    }
+  }
+  // 딜량 미터기: 끝난 뒤에는 결과로 남는다
+  show('dps', rf);
+  if (rf && (dpsT -= dt) <= 0) {
+    dpsT = 0.25;
+    const L = board(),
+      sum = L.reduce((a, r) => a + r.d, 0) || 1,
+      end = RAID.st === 'end',
+      hurt = L.reduce((a, r) => (r.h > a.h ? r : a), { h: 0 });
+    txt('dpsh', end ? '전투 결과' : '딜량');
+    txt('dpst', clock(MT.t));
+    for (let i = 0; i < 5; i++) {
+      const r = L[i];
+      show('dp' + i, r);
+      if (!r) continue;
+      const e = $('dp' + i);
+      once('dpc' + i, r.ci ?? 0, (c) => e.style.setProperty?.('--c', '#' + CHARS[c].col[4].toString(16).padStart(6, '0')));
+      once('dpm' + i, r.id === net.id, (v) => e.classList.toggle('me', v));
+      txt('dpn' + i, r.name || '참가자'); // 이름은 남이 정한 글이라 글자로만 넣는다
+      txt('dpd' + i, big(r.d));
+      txt('dpv' + i, `${big(r.d / Math.max(1, MT.t))}/초   ${Math.round((r.d / sum) * 100)}%`);
+      bar('dpi' + i, r.d / (L[0].d || 1));
+    }
+    txt('dpsf', end ? `가장 많이 준 사람  ${L[0]?.name || '없음'}\n가장 많이 맞은 사람  ${hurt.h ? `${hurt.name || '참가자'} ${big(hurt.h)}` : '없음'}\n풀어낸 기믹 ${M.g}번, 놓친 기믹 ${M.f}번` : '');
   }
   show('tug', e);
   if (e) bar('grip', clamp(e.grip / 100, 0, 1));
@@ -230,8 +314,9 @@ export function updateHud(dt) {
         EV.map((x) => {
           const n = foes.filter((f) => f.ev === x.id && alive(f)).length,
             how = x.pts?.length ? `지점 ${x.n}/${x.pts.length}` : n ? `적 ${n}명` : x.car ? '사슬로 차를 잡으세요' : '';
-          return `${x.quest ? '임무' : '사건'}  ${KIND[x.k].ko}\n${Math.round(Math.hypot(x.p.x - S.p.x, x.p.z - S.p.z))}m   ${clock(x.T - x.t)}   ${how}`;
-        }).join('\n'),
+          return `${x.cl ? '단서' : x.quest ? '임무' : '사건'}  ${evName(x)}\n${Math.round(Math.hypot(x.p.x - S.p.x, x.p.z - S.p.z))}m   ${clock(x.T - x.t)}   ${how}`;
+        }).join('\n') ||
+        (RAID.st === 'off' ? aim() : ''),
   );
   const near = !tag && !G.panel && atBase();
   txt(
@@ -247,8 +332,10 @@ export function updateHud(dt) {
               ? `왼쪽 버튼 기관포   오른쪽 버튼 유도탄   ${key('Space')} 상승   ${key('KeyC')} 하강   ${key('ShiftLeft')} 가속`
               : `왼쪽 버튼 ${gun ? '기관포' : '연속 공격'}   오른쪽 버튼 ${jackCar() ? '사슬로 차 잡기' : '사슬 잡기'}   ${key('KeyQ')} 회피`
           : S.hold && S.hold.t < 6 && !G.panel
-            ? `오른쪽 버튼 돌려 던지기   ${S.swing ? '왼쪽 버튼 왼손 줄' : `${key('KeyT')} 잡은 채 모드 전환`}`
-            : S.wall
+            ? `오른쪽 버튼을 누르는 만큼 돌려 멀리 던지기   ${S.swing ? '왼쪽 버튼 왼손 줄' : `${key('KeyT')} 잡은 채 모드 전환`}`
+            : !S.ride && S.ground && !tag && canRide() && nearBike()
+              ? `${key('KeyF')}  오토바이 타기`
+              : S.wall
               ? `${key('Space')}  벽 차고 튀어 오르기`
               : '',
   );

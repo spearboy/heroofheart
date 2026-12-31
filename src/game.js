@@ -13,6 +13,7 @@ import { create, derive, detach, erase, load, me, pick, picked, save, sel, setTa
 import { leaveNet, net } from './net.js';
 import { lettering } from './letters.js';
 import { go, showHero } from './ui.js';
+import { firstTime, stopTale } from './tale.js';
 
 const $q = (s) => document.querySelector(s);
 
@@ -42,6 +43,7 @@ const dropFight = (keep) => {
 };
 export function toMenu() {
   if (S.mode !== 'play') return;
+  stopTale();
   S.mode = 'menu';
   releaseAll();
   dropFight();
@@ -78,6 +80,7 @@ export function reset() {
 export function start(keep) {
   // 참가자(keep)는 방장이 알려 주는 방식과 시간, 사건을 따른다
   closePanel();
+  stopTale();
   stopTag();
   resetEvents();
   clearFight();
@@ -95,6 +98,7 @@ export function start(keep) {
   document.activeElement?.blur();
   if (keep !== true && $q('[name=gm]:checked')?.value === 'tag') startTag();
   else msg(G.me.ch.fly ? '뛰어오르면 추진기가 켜집니다' : '건물 사이로 뛰어내려 줄을 거세요');
+  if (G.mode === 'city') firstTime('hero' + G.me.ci); // 처음 나서는 영웅은 자기 과거를 본다
 }
 // 키 이름이 바뀌면 다시 쓴다
 export function setCharText() {
@@ -127,7 +131,7 @@ export function renderMenu() {
   }
   $('maker').hidden = making < 0;
   $('leave').hidden = !net.live;
-  $('tale').hidden = net.live || !$('back').hidden;
+  $('btale').hidden = net.live || !$('back').hidden;
   if (making >= 0) go('make');
   else if (G.scr === 'make') go('play');
   if (G.me) setCharText();

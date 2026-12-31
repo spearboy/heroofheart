@@ -24,8 +24,9 @@ export function tie(ci) {
     m = new THREE.MeshStandardMaterial({ color: d.color, emissive: d.glow, emissiveIntensity: d.gi, roughness: 0.4, metalness: ci < 2 ? 0.7 : 0.1, side: THREE.DoubleSide }),
     r = Math.max(d.core, ci === 0 || ci === 2 ? 0 : 0.012),
     core = new THREE.InstancedMesh(new THREE.CylinderGeometry(r || 0.01, r || 0.01, 1, 6), m, SEG),
-    lm = d.hot ? linkMat(d, m.clone()) : m,
-    links = new THREE.InstancedMesh(d.link(), lm, SEG);
+    geo = d.link(),
+    lm = d.hot ? linkMat(d, m.clone()) : geo.attributes.color ? Object.assign(m.clone(), { vertexColors: true, roughness: 0.5 }) : m, // 제피라의 줄무늬 천은 꼭짓점 색으로 칠한다
+    links = new THREE.InstancedMesh(geo, lm, SEG);
   core.visible = r > 0;
   for (const o of [core, links]) {
     o.frustumCulled = false;

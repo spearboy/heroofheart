@@ -8,6 +8,7 @@ import { Q as GQ, hemi, onGfx, renderer, scene, sky, sun } from './view.js';
 import { U, crown, leafMaterial, surf } from './surface.js';
 import { BANKS, BRIDGES, DECKS, EDGE, LAND, N, PITCH, SEA, SIDE, cellOf, land, wet } from './land.js';
 import { buildBridges } from './bridge.js';
+import { circusLot } from './circus.js';
 export { EDGE, LAND, DECKS, N, PITCH, SEA, SIDE, cellOf, drivable, land, shore, wet } from './land.js';
 
 export const boxes = [],
@@ -225,6 +226,7 @@ function walkups(x, z) {
   P(building, rnd() < 0.5 ? -9.5 : 9.5, 0, 9, 8, h - 4);
 }
 // 성당: 버팀벽이 늘어선 몸채와 종탑
+export const BELLS = []; // 종탑 가운데 {x, z}. toys.js 가 종을 울린다
 const STAIN = '#3b2a55'; // 색유리. 표면 셰이더가 이 색을 찾아 밤에 빛나게 한다
 function church(x, z) {
   const turn = rnd() < 0.5,
@@ -250,6 +252,7 @@ function church(x, z) {
     P(spire, 13.8, v, 1.3, 1, 11, 2.6, SLATE);
   }
   P(box, -10.5, 0, 8, 8, 0, 30, c, true, false, true);
+  P((X, Z) => BELLS.push({ x: X, z: Z }), -10.5, 0);
   for (const y of [10, 20, 29.4]) P(box, -10.5, 0, 8.6, 8.6, y, 0.6, TRIM, false);
   for (const e of [-1, 1]) {
     P(box, -10.5, e * 4.02, 2.2, 0.12, 22, 5.6, STAIN, false);
@@ -533,7 +536,7 @@ export function buildCity() {
     raw = THREE.LinearSRGBColorSpace,
     u = sky.material.uniforms;
   TINT = m.tint;
-  boxes.length = 0;
+  boxes.length = BELLS.length = 0;
   treeAt = '';
   for (let i = 0; i < SIDE * SIDE; i++) {
     blocks[i] = [];
@@ -576,7 +579,8 @@ export function buildCity() {
         box(x, z, 33, 33, 0, 0.14, '#8f8a96', false);
         box(x, z, 12, 12, 0, 7, '#6d7690', true, true, false);
         box(x, z + 8.9, 1.5, 0.7, 0, 1.2, '#23252f');
-      } else if (i || j) cityBlock(x, z);
+      } else if (!i && j === -1) circusLot(); // 시작 옥상 앞의 서커스 터
+      else if (i || j) cityBlock(x, z);
       else building(x, z, 28, 28, 32);
       cells[(i + N) * SIDE + j + N].push({ x0: x - 17, x1: x + 17, z0: z - 17, z1: z + 17, y0: -0.2, y1: 0.12, hook: false });
     }

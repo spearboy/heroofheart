@@ -38,7 +38,7 @@ function chips(p, n, sp, c, d, size = 0.13) {
     emit(p, _e, { k: K.shard, c, size, life: 1, g: 17, drag: 0.5, a: 1, swirl: 0 });
   }
 }
-// 무대에서 흩날리는 꽃잎과 금종이
+// 서커스 무대에서 흩날리는 꽃잎과 금종이
 function leaves(p, n, sp, d) {
   for (let i = 0; i < n; i++) {
     _e.set(rv(), rv() * 0.6 + 0.4, rv()).multiplyScalar(sp);

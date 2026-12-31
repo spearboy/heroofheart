@@ -1,4 +1,4 @@
-"""그라흐 '만년설의 폭군': 얼어붙은 항로에서 돌아온 밀수선 선장. 털 망토와 짙은 남색 외투, 얼음에 덮인 삼각모와 고드름 수염, 왼쪽 어깨 뒤로 솟은 빙산, 등에 얼어붙은 타륜, 얼음이 자란 도끼.
+"""그라흐 '만년설의 폭군': 얼어붙은 감옥선의 선장이자 간수장. 입을 열 사람은 모두 이 배에 갇혔다. 허리에 감방 열쇠 꾸러미와 끊어진 족쇄. 털 망토와 짙은 남색 외투, 얼음에 덮인 삼각모와 고드름 수염, 왼쪽 어깨 뒤로 솟은 빙산, 등에 얼어붙은 타륜, 얼음이 자란 도끼.
 얼음은 berg(면마다 각이 선 조각), 털은 fur(잎 모양 털뭉치를 줄지어 심기)로 만든다"""
 import numpy as np
 import bosskit as K
@@ -8,7 +8,7 @@ from kit import _h
 import skin as skinlib
 spec, W, BONES = K.shape('brute')
 SIZE, SKINSIZE, HALF, WEBP = 1536, 64, ('orm',), 71
-ACC = lin(0x9fe4ff); DEEP = lin(0x2a9cf0); TAILS = []; HAIR = (.02, .02, .02); IRIS = (.3, .6, .8); EMIT = {'outfit': 2., 'skin': 1}; LOOSE = ('cloth_', 'lamp', 'hem', 'trim'); FAR = .17; PORTRAIT = (.66, 20, -.10, 21, .6)
+ACC = lin(0x9fe4ff); DEEP = lin(0x2a9cf0); TAILS = []; HAIR = (.02, .02, .02); IRIS = (.3, .6, .8); EMIT = {'outfit': 2., 'skin': 1}; LOOSE = ('cloth_', 'lamp', 'key', 'shk', 'hem', 'trim'); FAR = .17; PORTRAIT = (.66, 20, -.10, 21, .6)
 S = {}
 FROST = np.array([.60, .72, .82])
 
@@ -51,7 +51,7 @@ def furband(name, P, N, down, W, rng, l=.07, w=.05, tilt=.35, jit=.18, rows=1, d
     return fur(name, it, W)
 
 def build(b):
-    K.tailbones(b, 5); M, B = b.M, b.B; TAILS.clear(); P, add, pair = K.bag(); rng = np.random.default_rng(12); S['b'] = b; I = np.eye(3); o_ = pi / 2; T = M['torso2']; CH, HD, PV, HR = {'chest': 1}, {'head': 1}, {'pelvis': 1}, {'wrR': 1}
+    K.tailbones(b, 6); M, B = b.M, b.B; TAILS.clear(); P, add, pair = K.bag(); rng = np.random.default_rng(12); S['b'] = b; I = np.eye(3); o_ = pi / 2; T = M['torso2']; CH, HD, PV, HR = {'chest': 1}, {'head': 1}, {'pelvis': 1}, {'wrR': 1}
     mid = lambda u: (2 * u - 1) ** 2; circ = lambda n: np.linspace(0, 2 * pi, n, endpoint=False); up_ = lambda f, a, y, o: f(a, y, o + .03) - f(a, y, o)
     # ───── 몸통: 흉갑과 앞이 열린 외투
     CU = oval([(-.12, .232, .232, .175, .165), (-.05, .230, .230, .180, .172), (.02, .228, .228, .190, .178), (.09, .232, .232, .204, .186), (.17, .246, .246, .222, .200), (.25, .262, .262, .234, .212), (.32, .268, .268, .228, .214), (.38, .256, .256, .204, .204), (.44, .226, .226, .170, .185), (.50, .19, .19, .14, .16)], 2.4, c=T.c, body=T, pad=.022); S['CU'] = CU
@@ -125,8 +125,18 @@ def build(b):
     for nm, n in (('t0', 24), ('t1', 18), ('t2', 18), ('t3', 9)):            # 밑단에는 털과 고드름
         q = skirt[nm]; m = q.A['v'] > .999; X_, N_ = q.V[m], q.N[m]; s = np.linspace(0, len(X_) - 1.001, n); i = s.astype(int); f = (s - i)[:, None]; p = X_[i] * (1 - f) + X_[i + 1] * f; nn = N_[i]; nn = nn * np.sign(np.sum(nn * (p * [1, 0, 1]), 1))[:, None]; add(legs(nm, furband('hem' + nm, p + [0, .040, 0], nn, np.array([[0, -1., 0]]), 'tail:' + nm, rng, .092, .066, .16, .16, close=False)))
         if nm != 't3': add(legs(nm, icic('trim' + nm, [(x + [0, -.004, 0] - y * .006, np.array([0, -l, 0]), r) for x, y, l, r in zip(p[2::4], nn[2::4], rng.uniform(.06, .14, 9), rng.uniform(.020, .030, 9))], 'tail:' + nm)))
-    # 허리의 밀수 등불 t4
+    # 허리의 등불 t4
     O = CU(1.02, -.050, .062); TAILS.append(('t4', 'pelvis', O, O - [0, .30, 0])); LW = 'tail:t4'; C = O - [0, .185, 0]; add(loft('lampr', [O + [0, .02, -.01], O - [0, .04, 0], O - [0, .085, 0]], .0075, 'ropef', LW, 'outfit', 6, 3), revolve('lampt', [(.0004, .100), (.012, .096), (.016, .078), (.046, .058), (.058, .046), (.056, .038)], C, I, 'brass', LW, 'outfit', 12), revolve('lampb', [(.054, -.052), (.062, -.060), (.062, -.078), (.0004, -.080)], C, I, 'brass', LW, 'outfit', 12), revolve('lampg', [(.040, -.056), (.047, -.02), (.047, .02), (.040, .046)], C, I, 'glow', LW, 'outfit', 12, dens=1.2)); add([loft(f'lampc{i}', [C + [sin(a) * .055, -.056, cos(a) * .055], C + [sin(a) * .062, 0, cos(a) * .062], C + [sin(a) * .053, .044, cos(a) * .053]], .0062, 'brass', LW, 'outfit', 5, 3, up=(sin(a), 0, cos(a))) for i, a in enumerate(circ(5))])
+    # 오른쪽 앞허리의 감방 열쇠 꾸러미와 끊어진 족쇄 t5
+    O, R = frame(CU, -.80, -.052, .046); X, n_ = R[:, 0], unit(R[:, 2] * [1, 0, 1]); Y = np.array([0, 1., 0]); TAILS.append(('t5', 'pelvis', O, O - [0, .36, 0])); KW = 'tail:t5'; KR = .066; C = O - Y * (KR + .030) + n_ * .014; F3 = np.stack([X, Y, np.cross(X, Y)], 1)
+    add(K.bricks('keyh', [(O - Y * .010 - n_ * .004, R, (.040, .062, .020))], 'steelf', PV, bev=.25), K.studs('keyhn', np.array([O + n_ * .015 + Y * .008]), n_[None], .0100, 'brass', PV), ring('keyloop', C + Y * KR + Y * .010, np.stack([n_, Y, np.cross(n_, Y)], 1), .020, .0062, 'steelf', KW, 'outfit', 12, 5), ring('keyring', C, F3, KR, .0088, 'steelf', KW, 'outfit', 22, 6)); I0 = np.eye(3)
+    for nm, mt, L in (('keya', 'brass', ((-1.02, 1.0, .010), (.12, 1.16, .017), (1.05, .92, .010))), ('keyb', 'steelf', ((-.45, 1.08, -.004), (.62, 1.06, -.003)))):      # (고리 위의 각, 크기, 앞뒤). 활, 대, 이빨
+        it = []
+        for a_, k, z in L: q = C + (X * sin(a_) - Y * cos(a_)) * KR + n_ * z; dn = unit(X * sin(a_) * .42 - Y); s_ = np.cross(-dn, n_); it.append((q, np.stack([unit(s_), -dn, np.cross(unit(s_), -dn)], 1), k))
+        add(K.scatter(nm + 'r', ring('kr', np.array([0, -.022, 0]), I0, .0230, .0062, mt, KW, 'outfit', 10, 5), it), K.scatter(nm + 's', revolve('ks', [(.0004, -.160), (.0088, -.158), (.0088, -.066), (.0135, -.062), (.0135, -.054), (.0088, -.050), (.0088, -.042)], np.zeros(3), I0, mt, KW, 'outfit', 7), it), K.scatter(nm + 't', K.bricks('kt', [(np.array([.022, y, -.0055]), I0, (.034, h, .011)) for y, h in ((-.146, .014), (-.120, .018))], mt, KW, bev=.15), it))
+    A = CU(-1.08, -.058, .066); m_ = unit(A * [1, 0, 1]); E = A - [0, .215, 0] + m_ * .012; add(K.studs('shkn', A[None] + Y * .012, m_[None], .0170, 'steelf', PV, 'nut'), K.links('shkc', lambda t: A + np.outer(t, E - A), lambda t: np.repeat(m_[None], len(t), 0), .046, KW, 2.45, mat='steelf'))
+    f = np.stack([unit(np.cross(Y, m_)), Y, m_], 1); H = E - Y * .016; arc = lambda c, a: c + np.multiply.outer(cos(a), f[:, 0]) * .050 + np.multiply.outer(sin(a), f[:, 1]) * .050; c1 = H - Y * .050; a1, a2 = np.linspace(1.75, 4.55, 10), np.linspace(-1.55, 1.15, 10); c2 = c1 + f[:, 0] * .034 - Y * .014      # 벌어진 두 쪽
+    for i, (c, a) in enumerate(((c1, a1), (c2, a2))): p = arc(c, a); add(sweep(f'shkb{i}', p, [(-.017, -.006), (.017, -.006), (.017, .004), (.013, .007), (-.013, .007), (-.017, .004)], 'steelf', KW, 'outfit', up=p - c, dens=.9), K.bricks(f'shkl{i}', [(p[k] - m_ * .021, (lambda t: np.stack([t, np.cross(m_, t), m_], 1))(unit(p[k] - c)), (.030, .022, .042)) for k in (0, -1)], 'steelf', KW, bev=.2))
     # ───── 다리: 무릎판, 긴 장화, 털 목, 발등의 얼음
     TG, SK = M['thigh'], M['shin']; KN = {'knL': 1}
     pair(shell('knee', SK, -1.2, 1.2, lambda u: -.090 + .034 * mid(u), lambda u: .092 - .040 * mid(u), .032, .012, .008, 11, 6, 'steelf', {'knHL': 1}, 'outfit', crown=.026, relief=lambda u, v, x, z: .010 * bump(2 * u - 1, 0, .16)))

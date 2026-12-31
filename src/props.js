@@ -13,6 +13,7 @@ import { listeners, clang, shock } from './impact.js';
 import { emit, burst, rv } from './fx.js';
 import { sfx } from './audio.js';
 import { light } from './traffic.js';
+import { dress } from './models.js';
 
 const IRON = '#3a3d46',
   STEEL = '#8b9099',
@@ -362,7 +363,8 @@ const TYPES = {
     half: [0.42, 0.36, 0.42],
     mass: 95,
     leafy: true, // 잎 그림을 쓰는 재질로 그린다
-    geo: () => {
+    core: () => TYPES.planter.geo(true), // 블렌더 화분에는 잎만 얹는다
+    geo: (core) => {
       const solid = finish(
         join(
           cbox('#a89a92', 0.72, 0.05, 0.72, 0.01, 0, 0.025, 0),
@@ -382,7 +384,7 @@ const TYPES = {
         for (let i = 0; i < c.count; i++) (k.set(cs[((i / 6) | 0) % cs.length]), c.setXYZ(i, c.getX(i) * k.r, c.getY(i) * k.g, c.getZ(i) * k.b));
         return g;
       };
-      return mergeGeometries([solid, tint(crown(64, 0.27, [0.36, 0.17, 0.36], 0.6, 7), ['#4f7d45', '#6a9a55', '#3f6b3c']), tint(crown(30, 0.13, [0.34, 0.19, 0.34], 0.68), ['#d8697e', '#e9b64e', '#f2ece2', '#c85a8a'])]);
+      return mergeGeometries([...(core ? [] : [solid]), tint(crown(64, 0.27, [0.36, 0.17, 0.36], 0.6, 7), ['#4f7d45', '#6a9a55', '#3f6b3c']), tint(crown(30, 0.13, [0.34, 0.19, 0.34], 0.68), ['#d8697e', '#e9b64e', '#f2ece2', '#c85a8a'])]);
     },
   },
   crate: {
@@ -434,6 +436,58 @@ const TYPES = {
         ]),
       ),
   },
+  // 아래 넷은 블렌더 모델이 제 모습이고, 여기 도형은 모델을 못 읽었을 때 쓴다
+  drum: {
+    n: 3,
+    half: [0.29, 0.44, 0.29],
+    mass: 19,
+    geo: () => join(turn('#3f5a55', [[0, 0.29], [0.29, 0.287], [0.305, 0.298], [0.32, 0.287], [0.56, 0.287], [0.575, 0.298], [0.59, 0.287], [0.88, 0.292], [0.86, 0.28], [0.86, 0]], 1, 1, 16)),
+  },
+  booth: {
+    n: 2,
+    half: [0.47, 1.3, 0.47],
+    mass: 190,
+    snap: 18,
+    geo: () =>
+      join(
+        cbox(IRON, 0.96, 0.09, 0.96, 0.016, 0, 0.045, 0),
+        [-1, 1].flatMap((x) => [-1, 1].map((z) => cbox('#28406b', 0.075, 2.08, 0.075, 0.012, x * 0.42, 1.13, z * 0.42))),
+        cbox('#28406b', 0.98, 0.27, 0.98, 0.014, 0, 2.29, 0),
+        [0, 1, 2, 3].map((i) => box('#f4efe6', 0.79, 0.15, 0.01, 0, 2.29, 0.49).rotateY((i * PI) / 2)),
+        box(DARK, 0.8, 2.03, 0.035, 0, 1.11, -0.425),
+        [-1, 1].map((x) => box('#28406b', 0.035, 0.62, 0.78, x * 0.425, 0.42, 0)),
+        cbox(STEEL, 0.26, 0.44, 0.13, 0.014, 0, 1.36, -0.345),
+      ),
+  },
+  busstop: {
+    n: 1,
+    half: [1.35, 1.2, 0.07], // 뒷벽만 막는다. 지붕 아래로는 지나다닌다
+    mass: 240,
+    snap: 21,
+    geo: () =>
+      join(
+        [-1.28, 1.28].map((x) => cyl(IRON, 0.05, 0.04, 2.4, x, 1.2, 0, 8)),
+        cbox('#33684f', 3, 0.07, 1.22, 0.02, 0, 2.43, 0.48),
+        cbox('#33684f', 2.96, 0.24, 0.06, 0.014, 0, 2.55, 1.05),
+        box('#33684f', 2.5, 0.62, 0.03, 0, 0.55, 0),
+        box(DARK, 0.88, 1.14, 0.06, 0.72, 1.5, 0),
+        [0, 1, 2].map((i) => cbox(WOOD, 1.45, 0.035, 0.1, 0.01, -0.42, 0.46, 0.2 + i * 0.115)),
+        [-1, 0.16].map((x) => box(IRON, 0.04, 0.44, 0.04, x, 0.22, 0.32)),
+      ),
+  },
+  subway: {
+    n: 0.5,
+    half: [1.53, 1.3, 0.75],
+    mass: 5000,
+    still: true, // 땅에 박힌 건물이라 뽑히지도 흔들리지도 않는다
+    geo: () =>
+      join(
+        cbox('#a89a92', 3, 0.98, 1.42, 0.02, 0, 0.49, 0),
+        box('#d8c9a8', 2.86, 1.06, 1.24, 0, 1.55, 0),
+        cbox('#33684f', 3.12, 0.13, 1.54, 0.02, 0, 2.12, 0),
+        cyl('#3f5a55', 0.74, 0.74, 2.98, 0, 0, 0, 16).rotateZ(PI / 2).scale(1, 0.68, 1).translate(0, 2.18, 0),
+      ),
+  },
 };
 const glowTex = canvasTex(128, 128, (g) => {
   const d = g.createRadialGradient(64, 64, 2, 64, 64, 64);
@@ -459,19 +513,21 @@ const _m = new THREE.Matrix4(),
   _p = V(),
   _o = V(1, 1, 1),
   _t = V();
+export const jetList = () => jets; // 솟는 물기둥. 밟으면 떠오른다(toys.js)
 
 export function initProps() {
   for (const k in TYPES) {
     const t = TYPES[k],
       leafy = k === 'tree' || t.leafy,
       g = t.geo(),
-      m = new THREE.InstancedMesh((leafy ? g : finish(g, MATS)).translate(0, -t.half[1], 0), leafy ? leafMat : mat, t.n * BLOCKS);
+      m = new THREE.InstancedMesh((leafy ? g : finish(g, MATS)).translate(0, -t.half[1], 0), leafy ? leafMat : mat, Math.ceil(t.n * BLOCKS));
     m.castShadow = true;
     m.receiveShadow = true;
     scene.add(m);
     t.slots = new Slots(m);
     t.key = k;
   }
+  dress(Object.values(TYPES).map((t) => [t.slots.mesh, t.key, -t.half[1], t.core?.().translate(0, -t.half[1], 0)]));
   lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 4 * 2 * 2 * BLOCKS);
   lights.frustumCulled = false;
   lights.count = 0;
@@ -572,7 +628,7 @@ function add(b, key, x, z, yaw, seedK) {
   const t = TYPES[key],
     slot = t.slots.take();
   if (slot < 0) return;
-  const fixed = !!t.snap || key === 'tree',
+  const fixed = !!t.snap || t.still || key === 'tree',
     D = fixed ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic();
   const body = world.createRigidBody(
     D.setTranslation(b.x + x, 0.12 + t.half[1], b.z + z)
@@ -616,6 +672,13 @@ const drop = (o) => {
   o.t.slots.give(o.slot);
   props.delete(o);
 };
+// 비어 있던 자리에 새로 세우는 물건: [누적 확률, 종류]. LINE 의 배치는 그대로 둔다
+const EXTRA = [
+  [0.09, 'booth'],
+  [0.16, 'busstop'],
+  [0.19, 'subway'],
+  [0.27, 'drum'],
+];
 const LINE = ['bin', 'bench', 'hydrant', 'mailbox', 'sign', 'news', 'planter', 'crate', 'cone', 'cafe', 'barrier'];
 function enter(b) {
   // 보도 바깥쪽 한 줄에 놓는다. 사람은 안쪽으로 걷는다
@@ -653,8 +716,16 @@ function enter(b) {
       [1, 0],
       [2, 4],
     ]) {
-      if (h01(b.i, b.j, 80 + s * 5 + k) > 0.62) continue;
-      const kind = LINE[hash(b.i, b.j, 120 + s * 5 + k) % LINE.length],
+      const lot = !b.i && b.j === -1; // 서커스 터: 앞뒤 문은 비워 두고 양옆만 막는다
+      if (lot ? !(s & 1) : h01(b.i, b.j, 80 + s * 5 + k) > 0.62) {
+        const r = h01(b.i, b.j, 704 + s * 5 + k),
+          kind = !lot && EXTRA.find(([p]) => r < p)?.[1];
+        if (kind === 'drum')
+          for (const e of [-0.36, 0.3]) add(b, kind, ...at(s, t + e, 16.3 + e * 0.3), h01(b.i, b.j, s * 37 + e * 10) * 6);
+        else if (kind) add(b, kind, ...at(s, t, kind === 'busstop' ? 15.75 : kind === 'subway' ? 16.14 : 16.3), face[s] + (kind === 'busstop' ? PI : 0)); // 정류장은 차도를 본다
+        continue;
+      }
+      const kind = lot ? ['cone', 'barrier', 'cone'][k] : LINE[hash(b.i, b.j, 120 + s * 5 + k) % LINE.length],
         [x, z] = at(s, t),
         yaw = face[s];
       if (kind === 'cafe') {
@@ -732,6 +803,7 @@ function bump(o, v, k) {
       });
 }
 function shake(o, a) {
+  if (o.t.still) return;
   o.wob = Math.min(0.16, o.wob + a);
   o.wt = 0;
   if (o.t.key === 'tree' && a > 0.02)

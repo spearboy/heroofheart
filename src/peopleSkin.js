@@ -9,11 +9,11 @@ import { surf } from './surface.js';
 
 const PX = 96, // 한 사람이 쓰는 텍셀: 뼈 25 × 3줄, 체형 1, 입은 부품 1, 색 16
   PER = 16, // 텍스처 한 줄에 들어가는 사람. 줄 단위로만 부분 전송이 되므로 나란히 채운다
-  CAP = 224;
+  CAP = 240;
 const NEAR = 14,
   MID = 38; // 카메라에서 이만큼 멀어지면 단순한 메시로 바꾼다(m)
 const COL = { SKIN: 0, HAIR: 1, TOP: 2, LOW: 3, SHOE: 4, SHIRT: 5, HAT: 6, ITEM: 7, PACK: 8, TIE: 9, GLOVE: 10, DARK: 11, IRIS: 12, LIP: 13, WHITE: 14, METAL: 15 }; // people.py 와 같은 순서
-export const RIGID = /^(mark|item_(suitcase|tote|shopping|phone|coffee|guitar|cane|balloon|umbrella|board|flowers|parcel|umbo|bat|gun|hammer))$/; // 손에 드는 단단한 물건은 예전 방식 그대로
+export const RIGID = /^(mark|item_(suitcase|tote|shopping|phone|coffee|guitar|cane|balloon|umbrella|board|flowers|parcel|umbo|bat|gun|hammer|shield|knifeR|knifeL|bottle|rack|gasmask|rifle|stick|pistol|band|bandbig))$/; // 손에 드는 단단한 물건은 예전 방식 그대로
 
 let kit = null;
 export const people = () => (kit && !G.classic ? kit : null);
@@ -167,7 +167,7 @@ export function look(r) {
       _c.set(c);
       C.set([_c.r, _c.g, _c.b, clamp(rough, 0.05, 0.98) + flag], COL[n] * 4);
     };
-  const skin = foe ? ['#e6b48f', '#a56a45', '#cf9468'][r.type] : is.head,
+  const skin = foe ? (r.skin ?? r.face ?? ['#e6b48f', '#a56a45', '#cf9468'][r.type % 3]) : is.head,
     bare = is.shinL === is.head,
     hat = Object.keys(is).some((k) => k.startsWith('hat_')),
     low = Object.keys(is).find((k) => k.startsWith('low_'));
@@ -202,11 +202,10 @@ export function look(r) {
   if (is.top_tee || is.top_fem) on.add('arm');
   if ((is.top_coat || is.top_suit) && !on.has('vshirt')) (on.add('vshirt'), set('SHIRT', foe ? '#1d1e24' : '#cfc9bd')); // 코트 앞섶 사이로 보이는 셔츠
   if (foe) {
-    on.delete('head'); // 복면과 고글이 다 덮는다
-    // 0 복면 돌격수, 1 방탄조끼 총잡이, 2 갑옷 파괴자
-    for (const k of [['hood', 'bala', 'goggles'], ['tac', 'bala', 'goggles', 'plate'], ['heavy', 'helm', 'bala']][r.type]) on.add(k);
-    set('TIE', ['#1d1e24', '#24262c', '#1a1b20'][r.type], 0.9);
-    set('ITEM', is.item_plate ?? '#32353f', r.type === 2 ? 0.62 : 0.8, r.type === 2 ? 1 : 0);
+    if (!r.face) on.delete('head'); // 복면과 고글이 다 덮는다
+    for (const k of r.wear) on.add(k);
+    set('TIE', r.tie ?? '#1d1c22', r.face ? 0.5 : 0.9);
+    set('ITEM', r.item ?? '#32353f', r.metal ? 0.62 : 0.8, r.metal ?? 0);
     set('PACK', '#ff3414', 0.3, 2);
   }
   const bit = new Float32Array(4),

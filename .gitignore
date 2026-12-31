@@ -16,3 +16,6 @@ tools/char/blend/
 # 받아 둔 원본 녹음(77MB). 출처는 tools/sound/README.md
 tools/sound/raw/
 tools/char/.cache/
+# 유체 계산 중간 파일(1.6GB)
+tools/fx/cache/
+tools/props/.cache/

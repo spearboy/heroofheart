@@ -1,4 +1,4 @@
-// 재료, 기술 강화, 레이드. 묶음 이름을 주면 그것만: craft first5 last5 flow
+// 재료, 기술 강화, 레이드. 묶음 이름을 주면 그것만: craft first5 last5 gim0~gim9 dmg flow
 import { G, key } from './env.mjs';
 const S = G.S, { raid: R, craft: C, boss: Q, stats: X, combat: K, foes: F, events: E, tag: T } = G.mods, only = process.argv[2], on = (x) => !only || only === x;
 G.pause(true);
@@ -36,6 +36,85 @@ for (let k = 0; k < 10; k++) {
   const end = R.RAID.st; run(7);
   ok(`${nm}: 등장, 공격 ${R.B.seq}번, 폭주, 격파, 보상`, st === 'fight' && on1 === 'on' && R.B.seq - seq > 8 && ph === 2 && end === 'end' && R.RAID.st === 'off' && X.me().won[k] === won + 1 && X.me().mat[8] > core && !nan && !out && !G.boss, `${st} ${end} ${R.RAID.st} 이상값 ${nan} 건물 속 ${out}`);
 }
+// 기믹: 빌런마다 풀면 큰 빈틈, 놓치면 벌, 가만히 있어도 끝남. 다른 공격은 막아 두고 기믹만 본다
+const Gm = R.gimmick, M = Gm.M, B = R.B, sum = () => [...Gm.MT.m.values()].reduce((a, r) => a + r.d, 0);
+const go = (t, f) => run(t, () => { now += 1 / 30; B.cool = 99; return f?.(); }),
+  put = (x, z, y = 0.98) => { S.p.set(x, y, z); S.prev.copy(S.p); S.v.set(0, 0, 0); },
+  look = (p) => (G.cam.yaw = Math.atan2(p.x - S.p.x, p.z - S.p.z)),
+  tap = (k) => { key(k); G.frame(1 / 30); key(k, false); G.frame(1 / 30); },
+  hit = (p) => { look(p); G.frame(1e-4); F.strike(S.p, { x: Math.sin(G.cam.yaw), y: 0, z: Math.cos(G.cam.yaw) }, 1.5, 4, 10, {}); go(0.3); },
+  strike = (d) => F.strike(S.p, { x: Math.sin(G.cam.yaw), y: 0, z: Math.cos(G.cam.yaw) }, 3, 9, d, {}),
+  mash = () => { let n = 0; while (M.tie.has(0) && n < 40) { tap(n++ % 2 ? 'Space' : 'KeyA'); go(0.05); } return n; },
+  hide = () => { const p = M.p[0], l = Math.hypot(p.x - B.p.x, p.z - B.p.z); put(p.x + ((p.x - B.p.x) / l) * 2.6, p.z + ((p.z - B.p.z) / l) * 2.6); },
+  bare = () => { for (let a = 0; a < 6.3; a += 0.3) if (M.p.every((p) => Math.cos(Math.atan2(p.x - B.p.x, p.z - B.p.z) - a) < 0.6)) return put(B.p.x + Math.sin(a) * 9, B.p.z + Math.cos(a) * 9); }, // 아무것도 가리지 않는 자리
+  // 시작부터 끝까지. f 는 매 프레임 할 일. 돌려주는 값: 푼 수, 놓친 수, 잃은 체력, 빈틈, 걸린 시간
+  play = (w, f, z = 10, max = 45) => { go(8, () => !(B.down > 0)); put(B.p.x, B.p.z + z); S.hp = 1e6; S.iv = 0; look(B.p); const g = M.g, n = M.f, h0 = S.hp; B.at = 99; B.air = null; Gm.startGim(w); let low = S.hp; const t = go(max, () => { low = Math.min(low, S.hp); f?.(); low = Math.min(low, S.hp); return !M.s && !M.tie.size && !(M.got & 1); }); return { g: M.g - g, f: M.f - n, hurt: h0 - low, down: B.down, t }; };
+// 방장이 보낸 기믹 소식을 적어 두었다가, 참가자가 되어 같은 때에 받아 본다
+const N = G.mods.netMod, net = N.net;
+let now = 0, tape = null;
+const record = (f) => { tape = []; net.host = true; net.conns.set(4, { open: true, send: (m) => m.t === 'bg' && tape.push([now, JSON.parse(JSON.stringify(m))]) }); now = 0; const r = f(); net.conns.delete(4); net.host = false; return [r, tape]; },
+  replay = (L) => {
+    const sent = []; let i = 0, down = 0, tied = false, bad = 0; net.up = { open: true, send: (m) => m.t === 'bg' && sent.push(m) }; B.down = 0; B.tp.copy(B.p); B.air = null; Gm.openGim(); put(B.p.x, B.p.z + 10); look(B.p); S.hp = 1e6; now = L[0][0];
+    go(L.at(-1)[0] - now + 0.3, () => { while (L[i]?.[0] <= now) N.fromHost(L[i++][1]); down = Math.max(down, B.down); tied ||= M.tie.size > 0; if (![S.p.x, S.p.y, S.p.z, S.hp, B.p.x, B.p.y, B.p.z, B.yaw].every(Number.isFinite)) bad++; });
+    const end = L.filter(([, m]) => m.w !== 'd').at(-1)[1], r = { same: ['n', 's', 'g', 'f'].every((k) => M[k] === end[k]), down, tied, want: L.some(([, m]) => m.q?.length), bad, me: sent.some((m) => m.w === 'me'), sum: sum(), late: false };
+    // 도중에 들어온 사람: 진행 중인 상태 하나만 받는다
+    const mid = L.filter(([, m]) => m.s > 0); Gm.openGim(); const m = mid[mid.length >> 1][1]; Gm.gotGim(m); go(1); r.late = M.n === m.n && M.s === m.s && B.down < down + 0.01 && M.g === m.g;
+    // 첫 소식만 받고 가만히 있으면 내 몸이 맞은 것을 스스로 알린다
+    sent.length = 0; Gm.openGim(); put(B.p.x, B.p.z + 10); S.iv = 0; Gm.gotGim(mid[0][1]); go(1.8); r.told = sent.map((q) => q.w);
+    net.up = null; B.down = 0; Gm.openGim(); return r;
+  };
+const solve = [
+  () => { const a = play(0, () => M.tie.has(0) && mash()), b = play(1, () => put(B.p.x, B.p.z + 10, 9)); return [a, b]; },
+  () => [play(0, () => (M.s === 1 ? put(B.p.x, B.p.z + 16) : M.got & 1 ? (put(B.p.x, B.p.z + B.rad + 1.4), hit(B.p)) : M.p.some((p) => p.h) && put(M.p.find((p) => p.h).x, M.p.find((p) => p.h).z)))],
+  () => [play(0, () => { put(B.p.x - Math.sin(B.yaw) * 4, B.p.z - Math.cos(B.yaw) * 4); look(B.p); if (M.s === 2) strike(B.max * 0.004); })],
+  () => [play(0, () => { if (M.u > 0.9 && M.s) { const p = M.p[0]; put(p.x, p.z + B.rad + 1.4); hit(p); } })],
+  () => [play(0, () => M.s && hide())],
+  () => [play(0, () => { const p = M.p.find((q) => q.h); if (p) { put(p.x, p.z + 2); hit(p); } })],
+  () => [play(0, () => M.s === 2 && look(B.p))],
+  () => [0, 1, 2].map(() => play(undefined, () => { const p = M.p.find((q) => !q.h); if (M.s && p) put(p.x + 2, p.z); })),
+  () => [play(0, () => M.s === 2 && hide())],
+  () => [play(0, () => { const p = M.p.find((q) => q.h); if (p) put(p.x, p.z, 1.9); })],
+];
+for (let k = 0; k < 10; k++) {
+  if (!on('gim' + k)) continue;
+  G.setChar(0); G.start(); run(0.2); S.hpMax = S.hp = 1e6;
+  R.request(0, 'now', k); await R.ready(); run(6.6);
+  const nm = Q.BOSS[k].ko, [a, L1] = record(solve[k]), z = a.at(-1), [idle, L2] = record(() => play(k === 7 ? undefined : 0, () => (k === 4 || k === 8) && M.p.length ? bare() : k === 6 && M.s === 2 && !Gm.I.done && (G.cam.yaw = Math.atan2(S.p.x - B.p.x, S.p.z - B.p.z)), k === 7 ? 34 : 10)), T0 = `${z.t.toFixed(1)}초`;
+  ok(`${nm}: 풀면 큰 빈틈`, z.g === 1 && z.down > 4.5 && !M.s && a.every((x) => !x.f), `${T0} 빈틈 ${z.down.toFixed(1)}초 풂 ${z.g} 놓침 ${z.f} 단계 ${M.s}`);
+  ok(`${nm}: 가만히 있으면 다치고 빈틈이 없음`, idle.g === 0 && idle.f > 0 && idle.hurt > 5 && idle.t < 45 && !M.s && !M.tie.size && S.hp > 0, `${idle.t.toFixed(1)}초 피해 ${idle.hurt.toFixed(0)}`);
+  { go(8, () => !(B.down > 0)); const w = replay(L1), l = replay(L2); ok(`${nm}: 참가자 화면에서도 같은 기믹이 풀리고 놓쳐짐`, w.same && l.same && w.down > 4.5 && !(l.down > 0) && w.tied === w.want && l.tied === l.want && !w.bad && !l.bad && w.me && l.me && (k || l.told.includes('tie')), `빈틈 ${w.down.toFixed(1)}초, 소식 ${L1.length}+${L2.length}개, 묶임 ${w.tied}/${l.tied}, ${w.same}${l.same}`); ok(`${nm}: 기믹 도중에 들어와도 이어짐`, w.late && l.late); }
+  if (k === 4) { let hurt = false; const w = play(0, () => { bare(); if (M.u > 4 && !hurt) (hurt = true), (S.hp = 1); }); ok('그라흐: 눈보라에 쓰러지면 버틴 것이 아님', R.RAID.falls === 1 && w.g === 0 && w.f === 1, `${w.g} ${w.f}`); go(9); }
+  if (k === 0) { const w = play(1); ok('볼가: 해일을 넘지 못하면 맞음', w.g === 0 && w.hurt > 10, w.hurt.toFixed(0)); }
+  if (k === 1) { play(0, () => M.s === 2 && !(M.got & 1) ? put(M.p.find((p) => p.h)?.x ?? 0, M.p.find((p) => p.h)?.z ?? 0) : M.got & 1 && tap('KeyF')); ok('모르텐: 약병을 마시면 감염이 나음', !(Gm.I.v > 0) && !(M.inf & 1)); }
+  if (k === 2) { const d = () => { const h = B.hp; put(B.p.x, B.p.z + B.rad + 1.4); look(B.p); G.frame(1e-4); strike(100); return h - B.hp; }; go(8, () => !(B.down > 0)); const c = d(); ok('바르곤: 닫힌 갑옷은 피해를 크게 줄임', c > 20 && c < 60, c.toFixed(0)); }
+  if (k === 3) { let n = 0; const w = play(0, () => { if (M.u > 0.9 && M.p[1]?.h && !n) { put(M.p[1].x, M.p[1].z + B.rad + 1.4); hit(M.p[1]); n = M.tie.has(0) ? mash() : -1; } }); ok('벨라도르: 가짜를 치면 터지고 실에 묶이며 연타로 풀림', n > 5 && w.hurt > 10, `연타 ${n}번`); }
+  if (k === 5) { const h = (B.hp = B.max * 0.5); play(0); ok('로젤린: 회복은 한 번에 4%까지', B.hp > h && B.hp <= h + B.max * 0.0401, (((B.hp - h) / B.max) * 100).toFixed(1) + '%'); }
+  if (k === 0 || k === 4) {
+    // 묶인 동료를 때려서 풀어 준다
+    go(9, () => !M.s && !(B.down > 0)); const at = [B.p.x, 0.98, B.p.z + 13], N = G.mods.netMod, st = { ...N.pack(), id: 1, c: 1, n: '동료', p: at, v: [0, 0, 0] }; let ts = 1; const stay = () => N.gotState(1, { ...st, ts: (ts += 25) });
+    stay(); R.request(1, 'join', k); Gm.startGim(0); if (!k) M.id = 1; Gm.gimDo(1, { w: 'tie', n: M.n }); const tied = M.tie.has(1), g = M.g; let n = 0;
+    go(4, () => { stay(); put(B.p.x + (k ? 2 : 1.5), B.p.z + (k ? 13 : 7)); look(k ? { x: at[0], z: at[2] } : { x: B.p.x, z: S.p.z }); if (n++ % 10 === 0) strike(10); return !M.tie.has(1); });
+    ok(`${nm}: 묶인 동료를 때려서 풀어 줌`, tied && !M.tie.has(1) && n < 90 && (k || M.g === g + 1), `${(n / 30).toFixed(1)}초`); R.request(1, 'leave', k); N.drop(1);
+    go(12, () => !M.s);
+  }
+  // 싸움 중에 망가진 메시지가 와도 상태가 그대로다. 제대로 된 상태는 그대로 옮겨진다
+  go(8, () => !(B.down > 0)); put(B.p.x, B.p.z + 20); Gm.startGim(k ? undefined : 0); go(0.3);
+  const was = JSON.stringify(Gm.snap()), junk = [null, NaN, -1, 1e99, 'x', [], {}, [[1]], [[NaN, 1, 1]], true];
+  for (const x of junk) { for (const q of ['n', 's', 'u', 'i', 'v', 'w', 'g', 'f', 'p', 'q', 'b']) { const m = { ...JSON.parse(was), [q]: x }; if (!(q === 'i' && x === -1) && !(q === 'w' && x === 'd') && !(Array.isArray(x) && !x.length && 'pq'.includes(q))) Gm.gotGim(m); } Gm.gotGim(x); for (const w of ['me', 'tie', 'pull', 'cut', 'hit', 'bad', 'ok', 'use', 'inf']) { Gm.gimDo(3, { w, n: M.n, i: x, v: x, b: x }); Gm.gimDo(0, { w: x, n: x }); } Gm.gotGim({ t: 'bg', w: 'd', u: x, l: x }); }
+  ok(`${nm}: 망가진 기믹 메시지를 견딤`, JSON.stringify(Gm.snap()) === was); Gm.gotGim(JSON.parse(was)); ok(`${nm}: 받은 상태가 보낸 상태와 같음`, JSON.stringify(Gm.snap()) === was);
+  const $ = (id) => document.getElementById(id); run(0.4); const seen = !$('dps').hidden && $('dpsh').textContent === '딜량' && $('dpn0').textContent === G.CHARS[0].name && /^[\d.]+만?$/.test($('dpd0').textContent) && $('dp1').hidden === Gm.board().length < 2 && (!$('gim').hidden === !!Gm.gimText());
+  R.takeHit(1e9); run(0.4); ok(`${nm}: 미터기가 화면에 나오고 끝나면 결과로 남음`, seen && !$('dps').hidden && $('dpsh').textContent === '전투 결과' && /가장 많이 준 사람 {2}\S+\n가장 많이 맞은 사람 {2}.+\n풀어낸 기믹 \d+번, 놓친 기믹 \d+번/.test($('dpsf').textContent), $('dpsf').textContent.replaceAll('\n', ' / ')); ok(`${nm}: 기믹 도중에 쓰러져도 정리됨`, R.RAID.st === 'end' && !M.s && !M.tie.size && !M.p.length && Gm.board()[0]?.d > 0); R.stopRaid(); run(0.2); if (!$('dps').hidden) ok(`${nm}: 미터기가 치워짐`, false);
+}
+if (on('dmg')) {
+  // 피해의 갈래마다 미터기 합이 잃은 체력과 같다
+  G.setChar(1); G.start(); run(0.2); R.request(0, 'now', 0); await R.ready(); run(6.6); S.hpMax = S.hp = 1e6; const L = [];
+  const by = (n, t, d, f, y = 0.98) => { const h = B.hp, m = sum(); go(t, () => { put(B.p.x, B.p.z + d, y); look(B.p); S.energy = 100; f?.(); }); L.push([n, h - B.hp, sum() - m]); };
+  while (!S.swing) { key('KeyT'); key('KeyT', false); }
+  by('기관포', 1, 14, () => (S.trig = true)); S.trig = false; S.mcd = 0; look(B.p); G.mods.flyer.volley(); by('유도탄', 3, 14);
+  while (!S.fight) { key('KeyT'); key('KeyT', false); }
+  for (let i = 0; i < 4; i++) { S.sk[i] = 0; S.cast = null; K.useSkill(i); by('스킬 ' + (i + 1), 2.5, B.rad + 1.6); }
+  ok('기관포, 유도탄, 스킬이 모두 미터기에 잡힘', L.every(([n, h, m]) => (h > 0 || /스킬/.test(n)) && Math.abs(h - m) < 0.01) && L.filter((x) => x[1] > 0).length > 4, L.map(([n, h]) => `${n} ${h.toFixed(0)}`).join(', ')); R.stopRaid(); run(0.2);
+}
 if (on('flow')) {
   G.setChar(0); G.start(); run(0.2);
   R.request(0, 'now', 0); run(6.6); const m = R.B.max;
@@ -51,6 +130,7 @@ if (on('flow')) {
     for (const q of ['KeyW', 'KeyS', 'ShiftLeft']) key(q, false);
     tries.push({ ok: R.RAID.ok && R.RAID.falls < 3 && t > 60 && t < 420, s: `${t.toFixed(0)}초, 쓰러짐 ${R.RAID.falls}번, 파괴 ${R.RAID.wreck.toFixed(0)}%, 남은 체력 ${((R.B.hp / R.B.max) * 100).toFixed(0)}%` });
   }
+  ok('딜량 미터기의 합이 빌런이 잃은 체력과 같음', Math.abs(sum() - (R.B.max - Math.max(0, R.B.hp))) < 1 && Gm.board()[0].name === G.CHARS[0].name && Gm.MT.t > 60, `${sum().toFixed(0)} / ${R.B.max.toFixed(0)}, ${Gm.MT.t.toFixed(0)}초`);
   ok('레벨 1 혼자서 이길 수 있는 난이도(세 번 안에)', tries.some((x) => x.ok), tries.map((x) => x.s).join(' / '));
   run(7);
   R.request(0, 'now', 9); run(6.6); const law = E.law[R.RAID.z]; R.RAID.wreck = 99.99; run(1); ok('파괴도가 차면 실패하고 치안이 떨어짐', R.RAID.st === 'end' && !R.RAID.ok && E.law[R.RAID.z] < law - 20); run(7); ok('실패 뒤 정리', R.RAID.st === 'off' && !G.boss);

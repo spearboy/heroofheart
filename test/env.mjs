@@ -2,7 +2,7 @@
 import fs from 'fs';import{createCanvas}from'@napi-rs/canvas';import*as THREE from'three';
 const H={},els={};const el=id=>els[id]??=(()=>{const c=/mini|big/.test(id)?createCanvas(id==='mini'?360:1600,id==="mini"?360:1600):{};Object.assign(c,{style:{},dataset:{},hidden:id==='map',value:'',textContent:'',disabled:false,classList:{s:new Set,toggle(k,v){v?this.s.add(k):this.s.delete(k)},add(){},remove(){}},firstChild:{style:{}},children:[{},{}],focus(){},click(){this.onclick?.()}});return c})();
 const def=(k,v)=>Object.defineProperty(globalThis,k,{value:v,configurable:true,writable:true});
-def('window',globalThis);def('innerWidth',1280);def('innerHeight',720);def('devicePixelRatio',1);def('addEventListener',(t,f)=>(H[t]??=[]).push(f));def('localStorage',{});def('matchMedia',()=>({matches:false}));def('location',{hash:''});def('requestAnimationFrame',()=>0);
+def('window',globalThis);def('innerWidth',1280);def('innerHeight',720);def('devicePixelRatio',1);def('addEventListener',(t,f)=>(H[t]??=[]).push(f));def('localStorage',{heartTale:'open hero0 hero1 hero2 hero3 hero4'});def('matchMedia',()=>({matches:false}));def('location',{hash:''});def('requestAnimationFrame',()=>0);
 def('document',{getElementById:el,createElement:t=>t==='canvas'?createCanvas(8,8):{},querySelector:q=>el('q'+q),querySelectorAll:()=>[],addEventListener(){},body:{prepend(){},classList:{add(){},remove(){},toggle(){}}},head:{append(){}},activeElement:null,exitPointerLock(){}});
 export class FakeRenderer{constructor(){this.shadowMap={};this.domElement={height:720,addEventListener:(t,f)=>(H['el:'+t]??=[]).push(f), requestPointerLock(){}}}setPixelRatio(){}setSize(){}render(sc,cam){sc.updateMatrixWorld(true);cam.updateMatrixWorld()}}
 def('__FR',FakeRenderer);

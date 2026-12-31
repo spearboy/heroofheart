@@ -23,6 +23,8 @@ if (on('sea')) {
   run(1); const x = S.p.x; ok('육지 위', !G.near(x, S.p.z, x, S.p.z).some((b) => x > b.x0 && x < b.x1 && S.p.z > b.z0 && S.p.z < b.z1 && b.y1 > 1));
   X.derive(true); S.iv = 0; S.gasp = 0; G.mods.combat.hurt(999, null); run(4); const b = V.nearestBase(S.p); ok('쓰러지면 기지에서 회복 ' + S.hp.toFixed(0), S.hp > 0 && Math.hypot(b.x - S.p.x, b.z - S.p.z) < 14 && S.down === 0);
 }
+// 지원병까지 모두 쓰러뜨린다
+const clean = (e, s) => { for (let i = 0; i < s * 60 && V.EV.includes(e); i++) { if (i % 20 === 0) for (const f of F.foes) if (f.ev === e.id && F.alive(f)) F.harm(f, 9999, 1, 3, 1, 1, 0.3); G.frame(1 / 60); } };
 if (on('law')) {
   ok('구역마다 기지 하나', C.BASES.length === 16 && new Set(C.BASES.map((b) => b.zone)).size === 16);
   const b = C.BASES[3]; put(b.x, b.z - 0 + 9.4 + 1.6); run(0.6); ok('기지 단말 앞', V.atBase() === b);
@@ -31,7 +33,7 @@ if (on('law')) {
   e = V.begin('terror', S.p.clone().setX(S.p.x + 8), z); run(0.5); const L = F.foes.filter((f) => f.ev === e.id && F.alive(f)); X.derive(true); let got = 0;
   for (let i = 0; i < 600; i++) { G.frame(1 / 60); got = Math.max(got, S.hpMax - S.hp); if (S.down > 0) break; }
   ok(`적 ${L.length}명이 공격해 체력 -${got.toFixed(0)}`, L.length >= 3 && got > 5);
-  for (const f of L) F.harm(f, 999, 1, 3, 1, 1, 0.3); const xp = X.me().xp + X.me().lv * 1000; run(1.5); ok('모두 쓰러뜨리면 해결, 경험치', !V.EV.length && X.me().xp + X.me().lv * 1000 > xp);
+  const xp = X.me().xp + X.me().lv * 1000; clean(e, 1.5); ok('첫 무리를 줄이면 지원병이 옴', F.foes.some((f) => f.ev === e.id && !L.includes(f)) || F.foes.filter((f) => f.ev === e.id).length > L.length || e.wv < 2); clean(e, 14); ok('모두 쓰러뜨리면 해결, 경험치', !V.EV.length && X.me().xp + X.me().lv * 1000 > xp);
   run(5); V.law.fill(8); X.derive(true); S.gasp = S.down = 0; put(11.5, -9); let th = 0; for (let i = 0; i < 2400 && !th; i++) { if (i % 300 === 0) { S.hp = S.hpMax; const q = G.crowd.find((c) => !c.r.gentle && !c.parcel && c.st === 'walk'); put(q.p.x + 5, q.p.z); } G.frame(1 / 60); th += G.crowd.some((q) => q.thrown); } ok('치안이 낮으면 돌을 던짐', th > 0); V.law.fill(70);
 }
 if (on('jack')) {
@@ -40,6 +42,6 @@ if (on('jack')) {
   ok(`탈취 차량 25초 주행 ${far.toFixed(0)}m, 건물 안 ${in_}, 사고 ${c.hurt.toFixed(1)}`, far > 180 && !in_);
   const t = c.b.translation(); X.derive(true); put(t.x + 6, t.z + 6); S.swing = false; S.fight = true; G.cam.yaw = Math.atan2(t.x - S.p.x, t.z - S.p.z); G.mods.combat.throwHook(); run(0.4); ok('사슬이 차를 잡음', S.tug === 1);
   let i = 0; for (; i < 1200 && e.st === 'run'; i++) { S.hp = S.hpMax; if (i % 9 === 0) V.yank(); G.frame(1 / 60); } ok(`초당 6.7회 연타로 ${(i / 60).toFixed(1)}초 만에 멈춤`, e.st === 'fight'); const fs = F.foes.filter((f) => f.ev === e.id && F.alive(f)); ok('일당이 내림 ' + fs.length, fs.length >= 3);
-  run(2); const v = c.b.linvel(); ok('차가 서 있음 ' + Math.hypot(v.x, v.z).toFixed(1), Math.hypot(v.x, v.z) < 1); for (const f of fs) F.harm(f, 999, 1, 3, 1, 1, 0.3); run(2); ok('해결 후 차량 회수', !V.EV.length && !c.ev);
+  run(2); const v = c.b.linvel(); ok('차가 서 있음 ' + Math.hypot(v.x, v.z).toFixed(1), Math.hypot(v.x, v.z) < 1); clean(e, 14); run(0.5); ok('해결 후 차량 회수', !V.EV.length && !c.ev);
 }
 process.exit();

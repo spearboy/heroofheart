@@ -7,6 +7,7 @@ import { cells, SIDE, N } from './city.js';
 import { DECKS, LAND, land, landMesh } from './land.js';
 import { BlockPool } from './pool.js';
 import { hit } from './moves.js';
+import { roofCarry } from './ride.js';
 
 export { RAPIER };
 export let world = null;
@@ -87,6 +88,7 @@ export function streamStatics(all) {
 }
 
 export function physStep() {
+  roofCarry(H);
   move.copy(S.p).sub(last);
   const jump = move.length() > 2.5; // R 키, 위상 도약 같은 순간 이동
   S.onBody = Math.max(0, (S.onBody || 0) - H);

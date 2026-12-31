@@ -4,7 +4,7 @@ import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, lerp, sin, wrap } from '
 import { D, me } from './stats.js';
 import { aim, releaseAll, ropeSound } from './moves.js';
 import { HC, castFx, dropFx, hitFx } from './heroFx.js';
-import { K, burst, clearFx, dust, emit, fire, flash, ring, rv, slash, spark, star, surface } from './fx.js';
+import { K, bend, burst, clearFx, dust, emit, fire, flash, line, ring, rv, slash, spark, star, surface } from './fx.js';
 import { shock } from './impact.js';
 import { ELEM, sfx } from './audio.js';
 import { msg } from './hud.js';
@@ -126,7 +126,7 @@ export function attack() {
 function land(a) {
   a.hit = true;
   const d = _d.set(sin(S.face), 0, cos(S.face)),
-    n = strike(S.p, d, a.reach, a.fin ? 2.6 : 1.7, D.dmg * a.mul, { kb: a.fin ? 9 : 2.6, up: a.fin ? 4.5 : 0, down: a.fin, stun: 0.35 });
+    n = strike(S.p, d, a.reach, a.fin ? 2.6 : 1.7, D.dmg * a.mul, { kb: a.fin ? 9 : 2.6, up: a.fin ? 4.5 : 0, down: a.fin, stun: 0.35, jab: 1 });
   const p = V().copy(S.p).addScaledVector(d, 1.25);
   p.y += /kick|spinK/.test(a.mv) ? 0.25 : a.mv === 'slam' ? -HH + 0.15 : 0.5;
   if (n || a.fin) hitFx(G.me.ci, p, d, a.fin ? 2 : 1);
@@ -235,7 +235,7 @@ function fire4(c) {
 
 /* ───── 사슬 잡기 ───── */
 export function throwHook() {
-  if (S.hold) return windup(S, cam.yaw);
+  if (S.hold) return windup(S, cam.yaw, G.me.ci);
   if (busy() || S.cast || S.atk || S.hook.on || S.tug || S.rope.on || S.mode !== 'play') return;
   const d = front(),
     car = jackCar();
@@ -318,11 +318,21 @@ function hookStep(dt) {
 }
 
 /* ───── 사슬로 묶어 끌고, 돌리고, 던지기 ─────
-   s.hold = null | { p 잡힌 사람, t 잡은 뒤 초, spin 0(끌기) 또는 돌리기 진행도 0~1 }. 다른 참가자의 상태에도 같은 모양으로 채운다(net.js).
+   s.hold = null | { p 잡힌 사람, t 잡은 뒤 초, spin 0(끌기) 또는 모은 힘 0~1(1 은 그 영웅의 한계) }. 다른 참가자의 상태에도 같은 모양으로 채운다(net.js).
+   돌리는 동안에는 u 첫 바퀴 진행(1 부터는 계속 도는 중), a 시작 각도, n 돈 각도, once 이번 바퀴 표시, go 버튼을 놓음(내 화면), out 던졌다는 소식(남의 화면) 이 더 있다.
    몸의 움직임은 화면마다 따로 계산하고, 피해는 잡은 사람의 화면만 계산한다 */
 const CHAIN = 3.2, // 사슬 길이(m)
   flung = [], // 던져져 날아가는 사람들
-  heavy = (p) => p.r.type === 2;
+  heavy = (p) => p.r.type === 2,
+  TAP = 24, // 톡 눌러 던지는 속도(m/s). 누구나 같고 피해 배율은 1. 무거운 적은 언제나 2/3
+  // 영웅별 한계. v 끝까지 모아 던지는 속도, f 그때의 피해 배율, t 다 모으는 초(힘겨루기 D.tug 1배 기준. 힘과 사슬 스탯이 오르면 빨라진다)
+  LIMIT = [
+    { v: 47, f: 2.4, t: 2.6 }, // 애셔: 사슬의 달인. 두 번째로 세고 빨리 찬다
+    { v: 56, f: 2.6, t: 5.5 }, // 카르돈: 가장 느리지만 가장 세고 멀다
+    { v: 52, f: 1.5, t: 2 }, // 제피라: 가볍고 빠르고 멀지만 덜 아프다
+    { v: 34, f: 1.6, t: 1.45 }, // 카젠: 가장 빨리 차지만 한계가 낮다
+    { v: 42, f: 2.2, t: 3.5 }, // 셀레인: 중간
+  ];
 // 잡고 있어 다른 것을 쓸 수 없으면 알려 준다
 export const full = () => !!S.hold && (msg('사슬로 잡고 있습니다. 오른쪽 버튼으로 던지세요'), true);
 export function seize(s, p) {
@@ -342,8 +352,8 @@ export function loose(s) {
   s.hook.foe = null;
   s.hookT = 0;
 }
-// 돌리기 시작: 한 바퀴를 넘겨 많게는 1.9바퀴. 되도록 던질 방향으로 튀어 나가는 자리에서 끝난다
-export function windup(s, yaw) {
+// 돌리기 시작. 첫 회전은 한 바퀴를 넘겨 많게는 1.9바퀴이고, 되도록 던질 방향으로 튀어 나가는 자리에서 끝난다. 톡 눌렀으면 거기서 던진다
+export function windup(s, yaw, ci) {
   const h = s.hold;
   if (h.spin || !h.p.B || (s === S && busy())) return;
   const c = h.p.B.chest.translation(),
@@ -354,35 +364,45 @@ export function windup(s, yaw) {
   h.y = clamp(c.y - s.p.y, -3, 1);
   h.turn = PI * 2 + wrap(yaw - PI / 2 - h.a);
   h.turn = Math.max(h.turn < 5.7 ? h.turn + PI * 2 : h.turn, 6.7);
-  h.spin = 0.001;
-  h.p.once = h; // 도는 몸에 맞는 것은 다른 적뿐이고 한 번씩만 맞는다
+  h.spin = 0.01; // 통신은 둘째 자리까지 보낸다. 더 작으면 남의 화면에서 돌지 않는다
+  h.u = h.n = h.lap = 0;
+  h.ci = ci;
+  h.p.once = h.once = {}; // 도는 몸에 맞는 것은 다른 적뿐이고 한 바퀴에 한 번씩만 맞는다
   sfx('spin', s.p);
 }
+// 오른쪽 버튼을 놓음. 던지는 때는 holdStep 이 고른다
+export const letFly = () => S.hold?.spin && (S.hold.go = true);
 const span = (h) => (heavy(h.p) ? 1 : 0.7),
-  turned = (h) => h.a + h.turn * h.spin * (0.7 + 0.3 * h.spin);
+  turned = (h) => h.a + h.n,
+  // 도는 빠르기(rad/s). 첫 회전이 끝나면 고르게 돈다. 힘이 차도 거의 빨라지지 않고 이펙트와 소리로 보인다(whirl)
+  rate = (h) => (lerp(h.turn, 8, clamp(h.u - 1, 0, 1)) * (0.7 + 0.6 * Math.min(1, h.u)) * (1 + 0.1 * h.spin)) / span(h);
 export function hurl(s, p, v, ci) {
+  const f = lerp(1, LIMIT[ci].f, s.hold.spin);
   loose(s);
   if (!p.B) return;
+  tie(p, true); // 나는 동안 제 팔다리끼리 부딪히면 연속 충돌 검사가 이동을 잘라 적은 속도의 절반밖에 못 간다
   toss(p, v);
-  const o = { p, ci, mine: s === S, v: V().copy(v), t: 0, wait: 0, n: 0 };
+  const o = { p, ci, f, mine: s === S, v: V().copy(v), t: 0, wait: 0, n: 0, air: true }; // f 피해 배율, air 아직 아무 데도 닿지 않음
   p.once = o;
   flung.push(o);
 }
 function throwHeld(h) {
   const { p } = h,
     c = p.B.chest.translation(),
-    sp = heavy(p) ? 16 : 24,
-    t = nearestFoe(S.p, front(), 26, 0.93, { has: (f) => f === p }),
+    sp = (lerp(TAP, LIMIT[h.ci].v, h.spin) * (heavy(p) ? 2 : 3)) / 3,
+    hid = (f) => cast(S.p, _w.set(f.p.x, f.p.y + 1, f.p.z).sub(S.p).normalize(), S.p.distanceTo(f.p)) < S.p.distanceTo(f.p) - 1.5,
+    t = nearestFoe(S.p, front(), Math.max(26, sp * 1.1), 0.93, { has: (f) => f === p || hid(f) }),
     d = aim();
   if (t) {
     // 보는 쪽에 적이 있으면 그 적에게 떨어지게 던진다
     d.set(t.p.x - c.x, 0, t.p.z - c.z);
     const T = clamp(d.length() / sp, 0.1, 1.6);
-    d.normalize().multiplyScalar(sp).setY(clamp((t.p.y + (t.big ? t.tall * 0.5 : 0.9) - c.y) / T + 10 * T, -30, 14));
+    d.normalize().multiplyScalar(sp * (1 + 0.075 * T)).setY(clamp((t.p.y + (t.big ? t.tall * 0.5 : 0.9) - c.y) / T + 10 * T, -30, 14));
   } else {
-    d.y = Math.max(d.y + 0.15, S.ground ? 0.14 : -1); // 살짝 위로
-    d.normalize().multiplyScalar(16).add(S.p).sub(_w.set(c.x, c.y, c.z)); // 몸이 옆에서 떠나도 보는 곳으로 모인다
+    d.y = Math.max(d.y + 0.15, S.ground ? 0.14 + 0.1 * h.spin : -1); // 살짝 위로
+    d.normalize().multiplyScalar(Math.max(16, sp * 0.67)).add(S.p).sub(_w.set(c.x, c.y, c.z)); // 몸이 옆에서 떠나도 보는 곳으로 모인다
     d.normalize().multiplyScalar(sp);
+    d.y = Math.min(d.y, 14); // 너무 높이 뜨면 건물 충돌이 살아 있는 두 블록 밖까지 간다
     if (!S.ground) d.addScaledVector(S.v, 0.7);
   }
   d.clampLength(0, 60);
@@ -391,25 +411,32 @@ function throwHeld(h) {
   S.tossT = 0.5;
   S.face = cam.yaw;
   S.hookT = 0.25;
-  G.shake = Math.max(G.shake, 0.3);
+  G.shake = Math.max(G.shake, 0.3 + 0.4 * h.spin);
+  if (h.spin > 0.3) ring(_p.set(c.x, c.y, c.z), _w.copy(d).normalize(), 1 + 2 * h.spin, 0.35, HC[h.ci]);
   ropeSound();
-  sfx('whoosh', null, 1.3, 0.8);
+  sfx('whoosh', null, 1.3 + 0.5 * h.spin, 0.8 - 0.15 * h.spin);
 }
 // 던져진 몸이 무엇에 세게 부딪힘. n: 튕겨 나온 방향, k: 세기 0~1
 function crash(o, n, k) {
   const { p } = o,
     c = p.B.chest.translation(),
-    at = V(c.x, c.y, c.z).addScaledVector(n, -0.2);
+    at = V(c.x, c.y, c.z).addScaledVector(n, -0.2),
+    big = 0.5 + 0.5 * o.f, // 세게 던질수록 넓고 크게 터진다
+    b = k * big;
   o.n++;
   o.wait = 0.25;
-  hitFx(o.ci, at.clone(), n, 0.6 + k * 1.4);
-  shock(at, n, k * 0.9);
-  sfx('body', at, 0.5 + k);
-  sfx('rubble', at, k);
+  hitFx(o.ci, at.clone(), n, 0.6 + b * 1.4);
+  shock(at, n, b * 0.9);
+  sfx('body', at, 0.5 + b);
+  sfx('rubble', at, b);
+  if (b > 1.1) {
+    bend(at, 4 * b, 0.7);
+    sfx('boom', at, 0.6 * b);
+  }
   if (!o.mine) return;
-  G.shake = Math.max(G.shake, k * 0.7 * clamp(1 - at.distanceTo(S.p) / 50, 0.2, 1));
-  if (p.r.foe && alive(p)) wound(p, D.dmg * 2.4 * k, 0, 0, 0, 0, 0);
-  strike(at, n, 1.9, 7, D.dmg * 1.5 * k, { kb: 5, up: 3.5, down: 1, stun: 0.6, once: o });
+  G.shake = Math.max(G.shake, b * 0.7 * clamp(1 - at.distanceTo(S.p) / 50, 0.2, 1));
+  if (p.r.foe && alive(p)) wound(p, D.dmg * 2.4 * k * o.f, 0, 0, 0, 0, 0);
+  strike(at, n, 1.9 * big, 7, D.dmg * 1.5 * k * o.f, { kb: 5 * big, up: 3.5 * big, down: 1, stun: 0.6, once: o });
 }
 // 물리 단계마다: 묶인 몸을 당기고, 던져진 몸이 갑자기 멈추면 부딪힌 것으로 본다
 function chainStep(H) {
@@ -417,10 +444,14 @@ function chainStep(H) {
     const h = s.hold;
     if (!h?.p.B || !s.hook.on) continue;
     if (h.spin) {
-      const a = turned(h),
-        r = lerp(h.r, 2.3, Math.min(1, h.spin * 3)),
-        w = (r * h.turn * (0.7 + 0.6 * h.spin)) / span(h);
-      lead(h.p, _w.set(s.p.x + sin(a) * r, s.p.y + lerp(h.y, 0.9, h.spin), s.p.z + cos(a) * r), _p.set(cos(a) * w, 0, -sin(a) * w).add(s.v));
+      let w = rate(h),
+        r = lerp(h.r, 2.3, Math.min(1, h.u * 3));
+      h.n += w * H;
+      h.u += H / span(h);
+      const a = turned(h);
+      r = Math.min(r, Math.max(0.9, cast(s.p, _w.set(sin(a), 0, cos(a)), r + 0.6) - 0.6)); // 벽 옆에서는 당겨 돌린다
+      w *= r;
+      lead(h.p, _w.set(s.p.x + sin(a) * r, s.p.y + lerp(h.y, 0.9, Math.min(1, h.u)), s.p.z + cos(a) * r), _p.set(cos(a) * w, 0, -sin(a) * w).add(s.v));
     } else {
       if (!s.ground) sway(h.p, _w.set(s.p.x - s.v.x * 0.035, s.p.y - 2.7, s.p.z - s.v.z * 0.035), s.v, H);
       leash(h.p, _w.set(s.p.x - cos(s.yaw) * 0.3, s.p.y + 0.25, s.p.z + sin(s.yaw) * 0.3), s.v, h.L, h.L > CHAIN);
@@ -429,7 +460,8 @@ function chainStep(H) {
   for (let i = flung.length; i--; ) {
     const o = flung[i],
       B = o.p.B;
-    if (!B || holder(o.p) || (o.t += H) > 4 || o.n > 2) {
+    if (!B || holder(o.p) || (o.t += H) > 6 || o.n > 2) {
+      if (o.air && !holder(o.p)) tie(o.p, false);
       flung.splice(i, 1);
       continue;
     }
@@ -439,12 +471,32 @@ function chainStep(H) {
     const n = _w.clone().sub(o.v),
       k = n.length();
     o.v.copy(_w);
+    if (o.air && k > 3 && o.t > 0.04) tie(o.p, (o.air = false));
     if ((o.wait -= H) <= 0 && k > 6 && o.t > 0.04) crash(o, n.divideScalar(k), clamp(k / 20, 0.3, 1));
   }
 }
 // 사슬 끝은 잡힌 사람의 가슴. 물리 뒤, 줄을 그리기 전에 맞춘다
 export function trackHold() {
   for (const s of walkers.heroes || []) if (s.hold?.p.B) s.hook.a.copy(s.hold.p.B.chest.translation());
+}
+// 돌리는 동안의 바람 고리, 사슬 잔광, 먼지. 힘이 찰수록 짙고 소리도 높아진다
+function whirl(s, h, c, dt) {
+  const k = h.spin,
+    col = HC[h.ci];
+  if (s.ground && Math.random() < dt * (40 + 50 * k)) dust(_w.set(s.p.x + rv() * 0.5, s.p.y - HH + 0.05, s.p.z + rv() * 0.5), 1, 2.5 + 3 * k, 0.22 + 0.12 * k);
+  if (Math.random() < dt * 60) line(_w.copy(s.p).setY(s.p.y + 0.4), c, 0.05 + 0.1 * k, col, 0.14, 0, 0.15 + 0.6 * k);
+  if (Math.floor(h.n / (2 * PI)) > h.lap) {
+    h.lap++;
+    h.p.once = h.once = {}; // 둘레의 적을 다시 때릴 수 있다
+    slash(_w.copy(s.p).setY(s.p.y + 0.9), _d.set(sin(turned(h)), 0, cos(turned(h))), { r: 2.7, w: 0.5 + 0.7 * k, arc: -5.9, c: col, on: s.p, life: 0.45, a: 0.25 + 0.6 * k });
+    sfx('spin', s.p, 0.8 + 0.5 * k, 0.9 + 0.5 * k);
+  }
+  if (k < 1 || h.full) return;
+  h.full = true; // 한계에 닿은 순간 한 번
+  flash(s.p, col, 1.5);
+  star(c, 1, col, 0.25);
+  ring(_w.copy(s.p).setY(s.p.y - HH + 0.06), UP, 3.4, 0.45, col);
+  sfx('acc' + h.ci, s.p, 1.4, 1.2);
 }
 function holdStep(dt) {
   S.tossT = Math.max(0, S.tossT - dt);
@@ -463,12 +515,23 @@ function holdStep(dt) {
     h.L = Math.max(CHAIN, h.L - Math.min(24, (h.L - CHAIN) * 5 + 1) * dt); // 처음에는 사슬을 감아 끌어온다
     if (!mine && far > 10 && h.t > 1.5) carry(p, _w.copy(s.p).setY(s.p.y + 0.5)); // 이 화면에서만 어딘가에 걸렸다
     if (h.spin) {
-      h.spin = Math.min(1, h.spin + dt / span(h));
-      if (s.ground && Math.random() < dt * 40) dust(_p.set(s.p.x + rv() * 0.5, s.p.y - HH + 0.05, s.p.z + rv() * 0.5), 1, 2.5, 0.22);
-      if (!mine) continue;
-      S.face = turned(h);
-      strike(_p.set(c.x, c.y, c.z), _d.set(sin(S.face), 0, cos(S.face)), 1.1, 7, D.dmg * 0.9, { kb: 7, up: 4, down: 1, stun: 0.6, once: h });
-      if (h.spin >= 1) throwHeld(h);
+      whirl(s, h, _p.set(c.x, c.y, c.z), dt);
+      const go = (yaw) => ((yaw = wrap(turned(h) - yaw)), yaw >= 0 && yaw < 1.1); // 그 각도를 막 지났다
+      if (!mine) {
+        // 남이 모은 힘은 받은 값을 그대로 쓰고, 던졌다는 소식이 오면 도는 몸이 그 자리를 지날 때 던진다
+        const [, x, y, z, ...v] = h.out || [];
+        if (!h.out || !go(Math.atan2(x - s.p.x, z - s.p.z))) continue;
+        carry(p, { x, y, z });
+        hurl(s, p, V(...v), h.ci);
+        s.tossT = 0.5;
+        continue;
+      }
+      if (G.panel) h.go = true;
+      if (!h.go) h.spin = Math.min(1, h.spin + (dt * D.tug) / LIMIT[h.ci].t);
+      S.face = wrap(turned(h));
+      strike(_p.set(c.x, c.y, c.z), _d.set(sin(S.face), 0, cos(S.face)), 1.1, 7, D.dmg * 0.9, { kb: 7, up: 4, down: 1, stun: 0.6, once: h.once }) && (hitFx(h.ci, _p.clone(), _d, 1), sfx('body', _p, 0.9));
+      // 놓은 뒤, 몸이 던질 쪽으로 튀어 나가는 자리를 막 지났을 때 던진다. 아무 데서나 던지면 몸이 던지는 사람을 뚫고 간다
+      if (h.go && h.u >= 1 && go(cam.yaw - PI / 2)) throwHeld(h);
     } else if (s.ground && Math.hypot(s.v.x, s.v.z) > 6 && c.y < s.p.y - 0.3) {
       // 빠르게 끌면 바닥에 긁힌다
       if (Math.random() < dt * 30) dust(_p.set(p.p.x, s.p.y - HH + 0.06, p.p.z), 2, 1.6, 0.28);
@@ -483,9 +546,9 @@ function holdStep(dt) {
     // 서 있는 적은 강체가 없어 날아가는 몸 둘레를 직접 살핀다
     if (!o.mine || !o.p.B || o.v.length() < 8) continue;
     const c = o.p.B.chest.translation();
-    if (!strike(_p.set(c.x, c.y, c.z), _d.copy(o.v).normalize(), 1.1, 7, D.dmg * 1.6, { kb: 7, up: 3.5, down: 1, stun: 0.6, once: o })) continue;
+    if (!strike(_p.set(c.x, c.y, c.z), _d.copy(o.v).normalize(), 1.1, 7, D.dmg * 1.6 * o.f, { kb: 7, up: 3.5, down: 1, stun: 0.6, once: o })) continue;
     crash(o, _d.clone().negate(), 0.7);
-    toss(o.p, o.v.multiplyScalar(0.45));
+    toss(o.p, o.v.multiplyScalar(0.3 + 0.15 * o.f)); // 세게 던졌으면 뚫고 더 나아간다
   }
 }
 

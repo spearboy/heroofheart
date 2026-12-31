@@ -13,13 +13,15 @@ import { updateWorld } from './world.js';
 import { trackHold } from './combat.js';
 import { updateTime } from './time.js';
 import { cullSlots } from './pool.js';
-import { fpEye, fpLook } from './poseFight.js';
+import { fpEye, fpLook } from './fpHands.js';
 import { orbs } from './orbs.js';
 import { drawBig, drawMini } from './map.js';
 import { updateHud } from './hud.js';
 import { ambience } from './ambience.js';
 import { menuView } from './ui.js';
+import { updateTale } from './tale.js';
 import { TAG, watched } from './tag.js';
+import { rideEye, rideShift, roofLead } from './ride.js';
 
 const _a = new THREE.Vector3(),
   _c = new THREE.Vector3(),
@@ -34,6 +36,7 @@ const menuShift = (x) => {
   else if (camera.view?.enabled) camera.clearViewOffset();
 };
 export let acc = 0;
+export const since = () => acc + (tick ? 0 : DT); // 마지막 물리 단계 뒤로 흐른 시간
 let tick = 0,
   free = 6,
   back = 4, // 카메라 거리
@@ -53,12 +56,14 @@ export function frame(dt) {
   acc += dt;
   syncGhosts(net.players);
   while (acc >= DT) {
-    step(DT);
+    if (!G.tale || S.mode !== 'play') step(DT); // 이야기 장면을 보는 동안 내 몸은 그 자리에 멈춘다
     acc -= DT;
     if ((tick ^= 1)) physStep();
   } // 주인공 120Hz, 세계 60Hz
   trackHold();
   root.position.lerpVectors(S.prev, S.p, acc / DT);
+  if (S.ride) rideShift(root.position, dt);
+  if (S.roof) roofLead(root.position, since());
   // 카메라는 발 접지 보정 전 위치를 쓴다. 땅에서는 턱만 부드럽게 넘고, 공중에서는 몸과 똑같이 움직인다.
   // 공중에서도 늦게 따라가게 하면 빠르게 떨어질 때 뒤처졌다 따라붙기를 되풀이해 화면이 끊겨 보인다
   eye.x = root.position.x;
@@ -72,11 +77,13 @@ export function frame(dt) {
   let want = S.yaw;
   if (S.gun > 0 || (cam.fp && S.mode === 'play')) want = cam.yaw;
   else if (S.ground && S.wish.lengthSq()) want = Math.atan2(S.wish.x, S.wish.z);
-  else if (hs > 2) want = Math.atan2(S.v.x, S.v.z);
+  else if (hs > 2 && !(S.ground && (S.flin > 0 || S.roll > 0))) want = Math.atan2(S.v.x, S.v.z); // 맞고 밀려날 때는 등을 돌리지 않는다
   const act = !S.hook.zip && (S.atk || S.cast || S.tug || S.hookT > 0 || S.hold?.spin); // 공격 중에는 상대를 본다
   if (act && !cam.fp) want = S.face ?? want;
-  if (S.down > 0 || S.sink > 0 || (S.gasp > 0.5 && !cam.fp)) want = S.yaw;
-  const dy = wrap(want - S.yaw) * (1 - Math.exp(-(act || S.gun > 0 ? 20 : S.ground ? 11 : 5) * dt));
+  if (S.down > 0 || S.sink > 0 || (S.gasp > 0.5 && !cam.fp) || S.ride) want = S.yaw;
+  if (S.roll > 0 && !cam.fp && S.v.x * sin(S.yaw) + S.v.z * cos(S.yaw) < -2) want = S.yaw; // 뒤로 피할 때는 앞을 본 채 물러난다
+  let dy = wrap(want - S.yaw) * (1 - Math.exp(-(act || S.gun > 0 ? 20 : S.ground ? 11 : 5) * dt));
+  if (S.ground && !act && !cam.fp && !(S.gun > 0)) dy = clamp(dy, -13 * dt, 13 * dt); // 반 바퀴도 발을 디디며 돈다
   S.yaw += dy;
   S.yawRate = damp(S.yawRate, dy / Math.max(dt, 0.001), 10, dt);
   pose(G.me, dt);
@@ -100,17 +107,17 @@ export function frame(dt) {
   }
   const sp = (G.rush = H.v.length()),
     menu = S.mode === 'menu' && cam.dist == null;
-  if (!menu) G.viewH = null;
+  if (!menu && !G.tale) G.viewH = null;
   const M = menu && menuView(dt),
     yaw = menu ? M.yaw : cam.yaw,
     pit = menu ? M.pit : cam.pitch,
-    far = cam.dist ?? (menu ? M.D : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
+    far = cam.dist ?? (menu ? M.D : H.ride ? 4.4 + sp * 0.045 : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
   // 줄을 걸고 놓을 때마다 속도가 바뀌므로 거리는 천천히 따라가게 한다
   const D = (back = menu || cam.dist ? far : damp(back, far, 4, dt));
   _a.copy(eye);
   _a.y += menu || cam.dist ? 0 : 0.85;
   {
-    menuShift(menu && !G.shot ? M.x : 0);
+    menuShift(menu && !G.tale ? M.x : 0);
     const o = (aside = menu || cam.dist ? 0 : damp(aside, H.fly || H.gun > 0 ? -0.85 : H.swing ? 0 : -0.6, 6, dt));
     _a.x += cos(yaw) * o;
     _a.z -= sin(yaw) * o;
@@ -123,6 +130,7 @@ export function frame(dt) {
   if (first && !menu && !cam.dist) {
     if (spy) spy.J.head.localToWorld(camera.position.set(0, 0.09, 0)).add(_e.set(sin(yaw) * 0.16, 0, cos(yaw) * 0.16));
     else fpEye(camera.position);
+    if (!spy && S.ride) rideEye(camera.position);
     _a.copy(camera.position).sub(_c);
   } // 눈 위치
   camera.lookAt(_a);
@@ -130,42 +138,45 @@ export function frame(dt) {
     camera.rotateX(-fpLook.x);
     camera.rotateZ(fpLook.z);
   }
-  root.visible = !(cam.fp && S.trick);
-  if (cam.fp && S.trick && !cam.dist) {
+  root.visible = true;
+  if (cam.fp && S.trick && !cam.dist && !CALM) {
     camera.rotateX(-_t.x);
     camera.rotateZ(-_t.z);
   }
   G.cine?.(camera, dt); // 레이드 등장 장면
-  G.camRoll = damp(G.camRoll, menu || CALM ? 0 : H.ground ? 0 : clamp(H.yawRate * 0.035, -0.13, 0.13), 4, dt);
+  G.camRoll = damp(G.camRoll, menu || CALM || H.hold?.spin ? 0 : H.ride ? H.ride.lean * (first ? 0.4 : 0.2) : H.ground ? 0 : clamp(H.yawRate * 0.035, -0.13, 0.13), 4, dt);
   camera.rotateZ(G.camRoll);
   G.shake = Math.max(0, G.shake - dt * 2.6);
   if (!CALM && !menu) {
-    const k = G.shake * G.shake * 0.5 + (S.boost ? 0.018 : 0);
-    camera.position.x += rv() * k * 0.5;
-    camera.position.y = Math.max(0.3, camera.position.y + rv() * k * 0.5);
+    const k = G.shake * G.shake * 0.5 + (S.boost ? 0.018 : 0),
+      w = first && !cam.dist ? 0.03 : 0.5; // 1인칭에서는 눈앞의 손이 널뛰지 않게 자리 대신 고개만 떤다
+    camera.position.x += rv() * k * w;
+    camera.position.y = Math.max(0.3, camera.position.y + rv() * k * w);
+    if (w < 0.1) camera.rotateX(rv() * k * 0.025);
     camera.rotateZ(rv() * k * 0.06);
   }
   updateWind();
   const fov = G.cine ? 48 : cam.dist ? 45 : first ? 78 : 65 + clamp(sp - 10, 0, 30) * 0.55;
   camera.fov = damp(camera.fov, fit(fov), 4, dt);
-  if (menu && G.shot) G.shot(camera, dt); // 이야기 장면
+  G.tale?.(camera, dt); // 이야기 장면
+  updateTale(dt);
   camera.updateProjectionMatrix();
-  S.p = H.p; // 도시는 카메라가 있는 곳을 채운다
+  const at = (S.p = G.taleP || H.p); // 도시는 카메라가 있는 곳을 채운다
   streamCity(S.p.x, S.p.z);
   layTrees(S.p.x, S.p.z);
   sky.position.copy(camera.position);
-  aimSun(H.p);
-  rim.target.position.copy(H.p);
-  rim.position.copy(H.p).add(_e.set(-SUN.x * 20, 9, -SUN.z * 20));
+  aimSun(at);
+  rim.target.position.copy(at);
+  rim.position.copy(at).add(_e.set(-SUN.x * 20, 9, -SUN.z * 20));
   updateTime(dt, !net.up);
   updateWorld(dt);
   orbs.forEach((o, i) => {
     o.rotation.y = G.clock + i;
-    o.scale.setScalar(G.raidP ? 0.001 : 1 + sin(G.clock * 3 + i) * 0.06); // 레이드 동안은 등불을 감춘다
+    o.scale.setScalar(G.raidP || G.tale ? 0.001 : 1 + sin(G.clock * 3 + i) * 0.06); // 레이드와 이야기 장면 동안은 등불을 감춘다
   });
   $('rush').style.opacity = CALM ? 0 : damp(+$('rush').style.opacity || 0, S.boost ? 1 : clamp((sp - 32) / 40, 0, 0.4), 8, dt);
   if (S.mode === 'play') {
-    watchZone(dt);
+    if (!G.tale) watchZone(dt);
     drawMini();
     if (!$('map').hidden) drawBig();
     updateHud(dt);
