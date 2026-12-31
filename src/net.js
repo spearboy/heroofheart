@@ -28,7 +28,7 @@ const _a = new THREE.Vector3();
 
 // ponytail: 레벨과 위치는 서로 믿는다. 경쟁 순위가 필요해지면 서버 판정으로 교체
 export const MAXP = 5,
-  PRE = 'heartofhero-v10-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
+  PRE = 'heartofhero-v11-', // 주고받는 내용이 바뀌면 올린다. 예전 파일과 섞이지 않는다
   net = { peer: null, up: null, host: false, id: 0, code: '', live: false, conns: new Map(), players: new Map(), fast: new Map(), fastUp: null, now: 0, ping: 0, again: null }; // now: 이 화면의 시계(초), fast: 순서를 기다리지 않는 두 번째 통로
 export const stat = (t) => ($('nstat').textContent = t),
   myName = () => ($('nick').value.trim() || '플레이어').slice(0, 10);
@@ -612,7 +612,7 @@ export function world() {
   if (G.mode === 'tag') return m;
   const rb = bossWire();
   if (rb) m.b = rb;
-  if (EV.length) m.e = EV.map((e) => [e.id, e.k, e.z, e.lv, +e.quest, f2(e.T), f2(e.t), e.st, e.n, e.pts.map(r2), f2(e.grip), r2(e.p), +e.car, e.cl || 0]);
+  if (EV.length) m.e = EV.map((e) => [e.id, e.k, e.z, e.lv, +e.quest, f2(e.T), f2(e.t), e.st, e.n, e.pts.map(r2), f2(e.grip), r2(e.p), +e.car, e.cl || 0, e.c || 0]);
   const F = foes.filter((f) => FST.includes(f.st));
   if (F.length)
     m.f = F.map((f) => [f.fi, packFoe(f, FST.indexOf(f.st)), Math.ceil(f.hp), f.max, ...r2(f.p), f2(wrap(f.yaw)), f2(f.v.x), f2(f.v.z), f.ev || 0, Math.round(f.lv || 1)]);
@@ -660,6 +660,7 @@ export function gotWorld(m) {
       grip: a[10],
       car: !!a[12],
       cl: clueOk(a[13]),
+      c: int(a[14], 0, 255) ? a[14] : 0,
     });
     e.pts = a[9]
       .slice(0, 8)

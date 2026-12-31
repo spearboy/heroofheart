@@ -1,6 +1,6 @@
 import { $, CALM, G, S, cam, clamp, sin } from './core.js';
 import { D, MAXLV, STAT, me, need, points, save, spend, total } from './stats.js';
-import { EV, KIND, accept, atBase, evName, jackCar, lawHere, offers } from './events.js';
+import { EV, KIND, accept, atBase, evName, goalText, jackCar, lawHere, offers, played } from './events.js';
 import { ZONES, zoneAt } from './city.js';
 import { SK } from './combat.js';
 import { alive, foes } from './foes.js';
@@ -142,7 +142,7 @@ function goalRow() {
   if (!goal()) return '';
   const c = lead(),
     k = next();
-  return `<div class="goal" style="${tint(k)}"><kbd>${key('Digit1')}</kbd>${c ? `<b>${CLUE[c.k].q[c.s][1]}</b><span>${BOSS[k].ko}의 단서 ${pips(c.s)}<small>${KIND[CLUE[c.k].q[c.s][0]].ko}, 제한 ${clock(KIND[CLUE[c.k].q[c.s][0]].T)}</small></span>` : `<b>${BOSS[k].ko} 레이드</b><span>${CLUE[k].lead}</span>`}<em>${partOf(k) + 1}장</em></div>`;
+  return `<div class="goal" style="${tint(k)}"><kbd>${key('Digit1')}</kbd>${c ? `<b>${CLUE[c.k].q[c.s][1]}</b><span>${BOSS[k].ko}의 단서 ${pips(c.s)}<small>${played([c.k, c.s]) ? KIND.story.ko : `${KIND[CLUE[c.k].q[c.s][0]].ko}, 제한 ${clock(KIND[CLUE[c.k].q[c.s][0]].T)}`}</small></span>` : `<b>${BOSS[k].ko} 레이드</b><span>${CLUE[k].lead}</span>`}<em>${partOf(k) + 1}장</em></div>`;
 }
 function drawPanel() {
   let h;
@@ -312,6 +312,7 @@ export function updateHud(dt) {
       ? ''
       : lobbyText(key('KeyJ')) ||
         EV.map((x) => {
+          if (x.k === 'story') return `이야기  ${evName(x)}\n${goalText(x)}`;
           const n = foes.filter((f) => f.ev === x.id && alive(f)).length,
             how = x.pts?.length ? `지점 ${x.n}/${x.pts.length}` : n ? `적 ${n}명` : x.car ? '사슬로 차를 잡으세요' : '';
           return `${x.cl ? '단서' : x.quest ? '임무' : '사건'}  ${evName(x)}\n${Math.round(Math.hypot(x.p.x - S.p.x, x.p.z - S.p.z))}m   ${clock(x.T - x.t)}   ${how}`;
@@ -321,7 +322,9 @@ export function updateHud(dt) {
   const near = !tag && !G.panel && atBase();
   txt(
     'hint',
-    near
+    G.chat
+      ? 'Enter 키로 건너뛰기'
+      : near
       ? `${key('KeyF')}  기지 이용: 임무, 기술 강화, 레이드`
       : it && !(TAG.cd > 0) && snareAt() !== null
         ? `${key('KeyF')}  사슬로 잡기`
@@ -336,7 +339,7 @@ export function updateHud(dt) {
             : !S.ride && S.ground && !tag && canRide() && nearBike()
               ? `${key('KeyF')}  오토바이 타기`
               : S.wall
-              ? `${key('Space')}  벽 차고 튀어 오르기`
-              : '',
+                ? `${key('Space')}  벽 차고 튀어 오르기`
+                : '',
   );
 }

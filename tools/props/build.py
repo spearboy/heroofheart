@@ -1,28 +1,39 @@
 """거리 물건과 건물 구조물을 만든다 (쓰는 법은 README.md 의 '거리 물건')
   build.py bake lamp bench …   물건을 굽는다(이름이 없으면 바뀐 것 모두) → .cache/<이름>.npz
   build.py view 그림.jpg lamp …  구운 것을 블렌더로 미리 본다
-  build.py pack                모두 한 장에 모아 assets/props.glb 로 낸다. --out 다른이름.glb"""
+  build.py pack                거리 물건과 구조물을 한 장에 모아 assets/props.glb 로 낸다. --out 다른이름.glb
+  build.py story               이야기 소품(tale.py)을 모아 assets/story.glb 로 낸다. --out 다른이름.glb"""
 import os, sys, time
 os.environ.setdefault('OMP_NUM_THREADS', '6'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hashlib, inspect, io, struct
 from oven import *
-import street, tower
+import street, tower, tale
 from PIL import Image
 CACHE = os.path.join(HERE, '.cache'); os.makedirs(CACHE, exist_ok=True); open(os.path.join(CACHE, '.gitignore'), 'w').write('*'); SIZE = 2048; G = float(os.environ.get('G', .93)); T0 = time.time()
-ALL = {**street.ALL, **tower.ALL}; path = lambda n: os.path.join(CACHE, n + '.npz')
+ALL = {**street.ALL, **tower.ALL, **tale.ALL}; path = lambda n: os.path.join(CACHE, n + '.npz')
 stamp = lambda n: hashlib.md5((inspect.getsource(ALL[n]) + inspect.getsource(bake) + str(G)).encode()).hexdigest()
+def fine(d):
+    """굽기 자료의 자리(c_pos)는 16비트라 1.5cm 씩 뭉개져 얼룩이 네모나게 깨진다. 가까이 보는 이야기 소품은 가까운 모델에서 다시 잰다"""
+    H, W = d['c_pos'].shape[:2]; V = np.zeros((H, W, 3), np.float32); hit = np.zeros((H, W), bool); q = d['low_T'] + d['pos'][d['low_i']][:, None] - .5
+    for t, P in zip(q[::-1], d['low_P'][::-1]):                                  # 그림을 나눠 쓰는 도형은 처음 것이 이긴다
+        a, b = np.floor(t.min(0)).astype(int).clip(0), np.ceil(t.max(0)).astype(int) + 1; X, Y = np.meshgrid(np.arange(a[0], min(b[0], W)), np.arange(a[1], min(b[1], H))); (x0, y0), (x1, y1), (x2, y2) = t; D = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(D) < 1e-6: continue
+        u = ((X - x0) * (y2 - y0) - (x2 - x0) * (Y - y0)) / D; v = ((x1 - x0) * (Y - y0) - (X - x0) * (y1 - y0)) / D; k = (u > -.02) & (v > -.02) & (u + v < 1.02); V[Y[k], X[k]] = P[0] + u[k][:, None] * (P[1] - P[0]) + v[k][:, None] * (P[2] - P[0]); hit[Y[k], X[k]] = True
+    return spread(V, hit, 10).astype(np.float32) + 20
 def bake_all(names):
     for n in names or [n for n in ALL if not os.path.exists(path(n)) or str(np.load(path(n))['stamp']) != stamp(n)]:
         if time.time() - T0 > 240: print('시간이 다 되어 멈춘다. 같은 명령을 다시 부르면 이어서 굽는다'); return
-        np.savez_compressed(path(n), stamp=stamp(n), **bake(ALL[n](), G))
+        m = ALL[n](); d = bake(m, G); k = getattr(m, 'K', 0)                       # 작은 소품은 K 배로 키워 굽고 여기서 되돌린다
+        if k: d |= dict(c_pos=fine(d)) | {q: d[q] / k for q in ('low_P', 'far_P', 'dens') if q in d}
+        np.savez_compressed(path(n), stamp=stamp(n), **d)
 def tile(n): d = dict(np.load(path(n))); return {**d, **shade(d)}
 def weld(P, N, uv):
     """같은 꼭짓점을 합친다 → 좌표, 법선, 그림 좌표, 번호"""
     K = np.concatenate([np.round(P.reshape(-1, 3) * 8000), np.round(N.reshape(-1, 3) * 90), np.round(uv.reshape(-1, 2) * 16384)], 1).astype(np.int64); _, i, q = np.unique(K, axis=0, return_index=True, return_inverse=True); q = q.ravel(); o = np.argsort(np.argsort(i)); i = np.sort(i); return P.reshape(-1, 3)[i], N.reshape(-1, 3)[i], uv.reshape(-1, 2)[i], o[q]
-def pack_all(out):
-    D = {n: tile(n) for n in ALL if os.path.exists(path(n))}; R = [(n, i) for n in D for i in range(len(D[n]['px']))]; px = [tuple(int(v) for v in D[n]['px'][i]) for n, i in R]; pos, h = pack(px, SIZE, SIZE); area = sum(a * b for a, b in px) / SIZE ** 2
-    if pos is None: _, h = pack(px, SIZE); sys.exit(f'한 장에 다 들어가지 않는다: 넓이 {area:.0%}, 높이 {h}. G 를 {np.sqrt(SIZE / h) * .99:.2f} 배로')
-    print(f'  조각 {len(R)}개, 넓이 {area:.0%}, 높이 {h}/{SIZE}'); at = dict(zip(R, pos)); A = {k: np.full((SIZE, SIZE, 3), v, np.uint8) for k, v in dict(color=(40, 40, 42), normal=(128, 128, 255), orm=(255, 160, 0)).items()}
+def pack_all(out, names, W=SIZE, H=SIZE, Q=(90, 90, 80)):
+    D = {n: tile(n) for n in names if os.path.exists(path(n))}; R = [(n, i) for n in D for i in range(len(D[n]['px']))]; px = [tuple(int(v) for v in D[n]['px'][i]) for n, i in R]; pos, h = pack(px, W, H); area = sum(a * b for a, b in px) / W / H
+    if pos is None: _, h = pack(px, W); sys.exit(f'한 장에 다 들어가지 않는다: 넓이 {area:.0%}, 높이 {h}. G 를 {np.sqrt(H / h) * .99:.2f} 배로')
+    print(f'  조각 {len(R)}개, 넓이 {area:.0%}, 높이 {h}/{H}'); at = dict(zip(R, pos)); A = {k: np.full((H, W, 3), v, np.uint8) for k, v in dict(color=(40, 40, 42), normal=(128, 128, 255), orm=(255, 160, 0)).items()}
     for (n, i), (x, y) in at.items():
         (w, h), (u, v) = D[n]['px'][i], D[n]['pos'][i]
         for k in A: A[k][y:y + h, x:x + w] = D[n][k][v:v + h, u:u + w]
@@ -32,12 +43,12 @@ def pack_all(out):
     for n, d in D.items():
         for tag in ('low', 'far'):
             if tag + '_P' not in d: continue
-            o = np.array([at[n, i] for i in range(len(d['px']))])[d[tag + '_i']][:, None]; P, N, U, F = weld(d[tag + '_P'], d[tag + '_N'], (d[tag + '_T'] + o) / SIZE); s = float(abs(P).max()) * 1.0001; q = np.round(P / s * 32767).astype('<i2'); k = len(P); nm = n + ('_far' if tag == 'far' else '')
+            o = np.array([at[n, i] for i in range(len(d['px']))])[d[tag + '_i']][:, None]; P, N, U, F = weld(d[tag + '_P'], d[tag + '_N'], (d[tag + '_T'] + o) / [W, H]); s = float(abs(P).max()) * 1.0001; q = np.round(P / s * 32767).astype('<i2'); k = len(P); nm = n + ('' if tag == 'low' else '_glow' if n in tale.ALL else '_far')
             pad = lambda a, t: np.pad(a, ((0, 0), (0, 1))).astype(t).tobytes(); at_ = dict(POSITION=ac(0, 5122, 'VEC3', k, normalized=True, min=q.min(0).tolist(), max=q.max(0).tolist(), v=put(pad(q, '<i2'), target=34962, byteStride=8)), NORMAL=ac(0, 5120, 'VEC3', k, normalized=True, v=put(pad(np.round(N * 127), 'i1'), target=34962, byteStride=4)), TEXCOORD_0=ac(0, 5123, 'VEC2', k, normalized=True, v=put(np.round(np.clip(U, 0, 1) * 65535).astype('<u2').tobytes(), target=34962)))
             meshes.append(dict(name=nm, primitives=[dict(attributes=at_, indices=ac(0, 5123, 'SCALAR', len(F), v=put(F.astype('<u2').tobytes(), target=34963)), material=0)])); nodes.append(dict(name=nm, mesh=len(meshes) - 1, scale=[s] * 3)); tally.append((nm, len(F) // 3, k))
-    geo = len(B); img = []; Q = dict(color=90, normal=90, orm=80)
+    geo = len(B); img = []; Q = dict(zip(('color', 'normal', 'orm'), Q))
     for k, a in A.items():
-        im = Image.fromarray(a); im = im.resize((SIZE // 2,) * 2, Image.BOX) if k == 'orm' else im; f = io.BytesIO(); im.save(f, 'WEBP', quality=Q[k], method=6); im.save(os.path.join(CACHE, f'_{k}.png')); img.append(dict(bufferView=put(f.getvalue()), mimeType='image/webp')); print(f'  {k} {len(f.getvalue()) / 1024:.0f}KB')
+        im = Image.fromarray(a); im = im.resize((W // 2, H // 2), Image.BOX) if k == 'orm' else im; f = io.BytesIO(); im.save(f, 'WEBP', quality=Q[k], method=6); im.save(os.path.join(CACHE, f'_{k}.png')); img.append(dict(bufferView=put(f.getvalue()), mimeType='image/webp')); print(f'  {k} {len(f.getvalue()) / 1024:.0f}KB')
     tx = lambda i: dict(index=i); js = dict(asset=dict(version='2.0', generator='tools/props'), scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=meshes, accessors=acc, bufferViews=bv, images=img, samplers=[dict(magFilter=9729, minFilter=9987)], textures=[dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=i))) for i in range(3)],
         materials=[dict(name='props', pbrMetallicRoughness=dict(baseColorTexture=tx(0), metallicRoughnessTexture=tx(2)), normalTexture=tx(1), occlusionTexture=tx(2))], extensionsUsed=['EXT_texture_webp', 'KHR_mesh_quantization'], extensionsRequired=['EXT_texture_webp', 'KHR_mesh_quantization'])
     B.extend(b'\0' * (-len(B) % 4)); js['buffers'] = [dict(byteLength=len(B))]; j = json.dumps(js, ensure_ascii=False, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(out, 'wb').write(b'glTF' + struct.pack('<II', 2, 28 + len(j) + len(B)) + struct.pack('<I', len(j)) + b'JSON' + j + struct.pack('<I', len(B)) + b'BIN\0' + bytes(B))
@@ -68,4 +79,4 @@ if __name__ == '__main__':
     cmd, *a = sys.argv[1:] or ['bake']
     if cmd == 'bake': bake_all(a)
     elif cmd == 'view': view(a[0], a[1:])
-    elif cmd == 'pack': pack_all(os.path.join(ROOT, a[1]) if a[:1] == ['--out'] else os.path.join(ROOT, 'assets', 'props.glb'))
+    elif cmd in ('pack', 'story'): out = os.path.join(ROOT, a[1] if a[:1] == ['--out'] else f"assets/{'props' if cmd == 'pack' else cmd}.glb"); pack_all(out, *([n for n in ALL if n not in tale.ALL],) if cmd == 'pack' else (tale.ALL, 1536, 1408, (82, 80, 74)))

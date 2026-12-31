@@ -40,8 +40,8 @@ export function gotClue(k) {
 
 /* ───── 화면 글: 대사, 인물 소개, 찢긴 문서 ───── */
 const hex = (c) => '#' + c.toString(16).padStart(6, '0'),
-  nameOf = (w) => (w == null ? '' : w > 9 ? BOSS[w - 10].ko : CHARS[w].name),
-  tint = (w) => hex(w > 9 ? BOSS[w - 10].c : CHARS[w].col[4]);
+  nameOf = (w) => (w == null ? '' : typeof w === 'string' ? w : w > 9 ? BOSS[w - 10].ko : CHARS[w].name),
+  tint = (w) => typeof w === 'string' ? '#e6cfa0' : hex(w > 9 ? BOSS[w - 10].c : CHARS[w].col[4]);
 let sayT = 0;
 export function talk(w, t, sec = 4.2) {
   const e = $('say');

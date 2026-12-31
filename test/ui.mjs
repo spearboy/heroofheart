@@ -33,7 +33,7 @@ ok('기지 안내', E('hint').textContent.startsWith('F')); {
   S.hp = S.hpMax; S.down = 0; S.p.set(b.x, 1.1, b.z + 9.4); S.v.set(0, 0, 0); S.prev.copy(S.p); run(40); tap('KeyF'); tap('KeyA'); tap('KeyF'); tap('KeyF'); while (!html().includes('class="on">임무')) { tap('KeyD'); run(1); } tap('KeyF');
 }
 tap('KeyF'); ok('임무 창', !E('panel').hidden && E('panel').innerHTML.includes('기지') && E('panel').innerHTML.includes('class="goal"')); tap('Digit1');
-ok('첫 줄은 단서 임무', V.EV.length === 1 && V.EV[0].cl?.join() === '0,0' && V.EV[0].k === 'chase'); { const A = G.mods.tale, e = V.EV[0], k = () => T.me().clue[0];
+ok('첫 줄은 단서 임무', V.EV.length === 1 && V.EV[0].cl?.join() === '0,0' && V.EV[0].k === 'story'); { const A = G.mods.tale, e = V.EV[0], k = () => T.me().clue[0];
   V.note('end', e, true); ok('마치면 조각 하나와 문서', k() === 1 && E('doc').innerHTML.includes('단서 1/3') && !A.opened(0)); V.note('end', e, true); V.note('end', e, true); ok('조각 셋이면 레이드가 열림', k() === 3 && A.opened(0) && !A.opened(1) && A.lead() === null && E('doc').innerHTML.includes('볼가 레이드가 열렸습니다')); V.note('end', e, true); ok('넷째 조각은 없음', k() === 3);
   V.note('end', { ...e, cl: [4, 0] }, true); ok('다른 간부의 단서는 얻지 않음', T.me().clue[4] === 0); T.me().won[0] = 1; ok('쓰러뜨리면 다음 간부', A.next() === 1 && A.lead().k === 1 && A.lead().s === 0); T.me().won[0] = 0; T.me().clue.fill(0); }
 V.resetEvents(); tap('KeyF'); tap('Digit2');

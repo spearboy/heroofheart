@@ -8,6 +8,8 @@ import * as viewMod from './view.js';
 import * as input from './input.js';
 import * as peopleMod from './people.js';
 import * as events from './events.js';
+import * as mission from './mission.js';
+import * as jobs from './jobs.js';
 import * as foes from './foes.js';
 import * as combat from './combat.js';
 import * as stats from './stats.js';
@@ -22,6 +24,7 @@ import * as orbsMod from './orbs.js';
 import * as circus from './circus.js';
 import * as ride from './ride.js';
 import * as toys from './toys.js';
+import * as pool from './pool.js';
 import { crowd, react, knock, dollCount } from './people.js';
 import { PEOPLE } from './peopleParts.js';
 import { physStats, world } from './physics.js';
@@ -100,7 +103,7 @@ export function selfTest(n = 9000) {
   return { bad, stat };
 }
 window.__game = {
-  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, foes, combat, flyer, audio, stats, tag, tale, time, input, game, cityMod, carsMod, orbsMod, circus, ride, toys },
+  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, mission, jobs, foes, combat, flyer, audio, stats, tag, tale, time, input, game, cityMod, carsMod, orbsMod, circus, ride, toys, pool },
   conf: events.conf,
   classic: (v) => (G.classic = v), // 예전 도형 모델과 비교
   dark: () => G.dark || 0,

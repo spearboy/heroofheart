@@ -100,6 +100,16 @@ def shade(d):
     if q.any(): col = np.where(q[:, None], col * (.84 + .32 * n2)[:, None], col); fl = ss(.60, .68, n2 * .8 + n3 * .25) * is_('ink'); col = mix(col, col * .35 + rust * .3, fl * .8); r = r + q * .12 * (n2 - .5)
     q = is_('card')
     if q.any(): wet = ss(.07, .01, P[:, 1] + (n1 - .5) * .12); v = col * (.80 + .34 * n1)[:, None] * (.96 + .08 * sin(P[:, 0] * 700))[:, None]; v = mix(v, v * .42, wet * .85); v = mix(v, v * .6, ss(.62, .70, n1) * .4); v = mix(v, v * 1.35 + .02, E * .4); col = np.where(q[:, None], v, col); h += q * .0012 * (n1 - .5)
+    q = is_('leather')                                                            # 가죽: 잔주름과 닳아 밝아진 모서리, 갈라진 자국
+    if q.any(): cr = ss(.80, .95, 1 - abs(fbm(P, 34, 3, 21) * 2 - 1)); v = col * (.66 + .42 * n1 + .26 * n2)[:, None]; v = mix(v, col * 2.1 + rgb(.035, .022, .012), clamp(E * .75 + .3 * ss(.6, .8, n2)) * .5); v = mix(v, v * .45, cr * .5); col = np.where(q[:, None], v, col); r = r + q * (.22 * (n2 - .5) + .12 * cr); h += q * (.00035 * (n3 - .5) - .0007 * cr + .001 * (n1 - .5))
+    q = is_('paper')                                                              # 종이: 누렇게 바랜 얼룩과 손때 묻은 가장자리
+    if q.any(): st_ = ss(.52, .74, n1 * .75 + n2 * .3); v = col * (.86 + .2 * n1 + .08 * (n3 - .5))[:, None]; v = mix(v, v * rgb(.70, .56, .40), st_ * .6); v = mix(v, v * rgb(.55, .42, .30), clamp(E * 1.2 + cav * .5) * .55); col = np.where(q[:, None], v, col); r = r + q * .1 * (n2 - .5); h += q * (.0008 * (n1 - .5) + .00012 * (n3 - .5))
+    q = is_('rope')
+    if q.any(): col = np.where(q[:, None], mix(col * (.55 + .65 * n2 + .3 * (n3 - .5))[:, None], grime, ss(.55, .8, n1) * .45), col); h += q * .0009 * (n3 - .5)
+    q = is_('dust')                                                               # 톱밥: 알갱이마다 다른 밝기
+    if q.any(): g = noise(P, min(260, dens * .55), 9); v = col * (.45 + .55 * g + .35 * n3 + .3 * (n1 - .5))[:, None]; col = np.where(q[:, None], v, col); h += q * (.003 * (g - .5) + .002 * (n3 - .5))
+    q = is_('brand')                                                              # 불에 달군 쇠로 눌러 찍은 무늬: 바탕보다 꺼지고 군데군데 닳았다
+    if q.any(): w = ss(.60, .78, n2 * .8 + n3 * .3); v = col * (.6 + .6 * n2 + .3 * (n3 - .5))[:, None]; v = mix(v, rgb(.10, .062, .038), w * .75); col = np.where(q[:, None], v, col); r = r + q * .1 * w; h += q * (-.0024 + .0012 * w + .0006 * (n3 - .5))
     glow, glass = is_('glow'), is_('glass', 'shop'); n = ~(glow | glass)
     col = mix(col, grime, cav * .55 * n); col = mix(col, mud, low * (.25 + .5 * n1) * n * .7); r = r + (.25 * cav + .22 * low) * n; r = np.where(glass, r + .35 * cav, r); mt = mt * (1 - .8 * cav * n) * (1 - .5 * low * n)
     col = col * np.where(n, 1.3 * (.66 + .34 * ss(.0, .8, occ)), 1)[:, None]; mt = np.where(is_('cloth'), c['prm'][..., 1].ravel(), mt)   # 천의 금속 값은 가게마다 다른 색을 입힐 자리라는 표시

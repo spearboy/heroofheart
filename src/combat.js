@@ -248,7 +248,7 @@ export function throwHook() {
     if (l < D.grab + 12 && a > 0.6) c = car;
   }
   const h = S.hook;
-  if (!best && !c && !G.boss) best = nearestFoe(S.p, d, D.grab, 0.55, { has: (p) => p.r.gentle || holder(p) }, crowd); // 적이 없으면 앞쪽 시민. 어린이와 어르신은 잡지 않는다
+  if (!best && !c && !G.boss) best = nearestFoe(S.p, d, D.grab, 0.55, { has: (p) => p.r.gentle || p.st === 'cast' || holder(p) }, crowd); // 적이 없으면 앞쪽 시민. 어린이와 어르신은 잡지 않는다
   h.on = true;
   h.zip = h.done = false;
   h.t = 0;

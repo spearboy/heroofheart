@@ -21,7 +21,7 @@ const _v = V(),
   FWD = V(0, 0, 1);
 // 조절 손잡이. hp 레벨 하나에 늘어나는 체력, crew 사람 하나에 늘어나는 체력, hit 피해 배율, rise 레벨 하나에 늘어나는 피해
 export const TUNE = { hp: 0.37, crew: 0.5, hit: 0.43, rise: 0.19 };
-export const FRESH = { st: 'guard', t: 0, stun: 0, mark: 0, scared: 0, hop: 0, hv: 0, todo: null, cross: null, umb: false, from: null, wake: false, aimAt: null, fell: false, h: null, hT: 0, mv: 0, pick: -1, n: 0, len: 0, jabs: 0, jabT: 0, pz: 0, numb: 0, tough: 0, buf: 0, rage: false, low: false, bare: false, back: 0, stuck: 0, rallyT: 5, spot: null, seeT: 0, see: false, once: null };
+export const FRESH = { st: 'guard', t: 0, stun: 0, mark: 0, scared: 0, hop: 0, hv: 0, todo: null, cross: null, umb: false, from: null, wake: false, aimAt: null, fell: false, h: null, hT: 0, mv: 0, pick: -1, n: 0, len: 0, jabs: 0, jabT: 0, pz: 0, numb: 0, tough: 0, buf: 0, rage: false, low: false, bare: false, back: 0, stuck: 0, rallyT: 5, spot: null, seeT: 0, see: false, once: null, prey: null, bit: 0.8 };
 export const party = () => 1 + net.players.size;
 const targets = () => (G.boss ? [...foes, G.boss] : foes); // 레이드 보스는 시민의 몸을 쓰지 않는 큰 과녁이다 (raid.js)
 const above = (f, y) => (f.big ? Math.max(0, y - f.p.y - f.tall, f.p.y - y) : Math.abs(f.p.y + 0.9 - y));
@@ -406,6 +406,19 @@ function think(f, dt, heroes) {
       }
       break;
     case 'chase': {
+      if (f.prey && f.hp === f.max) {
+        // 이야기 임무: 맞기 전까지는 지킬 사람에게 달려가 때린다
+        const d = flat(f.prey, f.p);
+        if (d > 1.5) go(f, f.prey.x, f.prey.z, K.run * 0.75, dt);
+        else stop();
+        gait(f, f.v.length(), dt);
+        if (d > 1.9) break;
+        f.yaw += wrap(Math.atan2(f.prey.x - f.p.x, f.prey.z - f.p.z) - f.yaw) * (1 - Math.exp(-9 * dt));
+        if ((f.bit -= dt) <= 0) (f.bit = 1.5), G.bite?.(), sfx('punch', f.p);
+        T[6] = f.bit > 1.2 ? -1.6 : -0.5; // 내지르는 주먹
+        T[8] = f.bit > 1.2 ? -0.1 : -1.9;
+        break;
+      }
       if (!h || hd > 90) {
         f.pick = -1;
         go(f, f.home.x, f.home.z, 2.2, dt);

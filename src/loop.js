@@ -80,6 +80,7 @@ export function frame(dt) {
   else if (hs > 2 && !(S.ground && (S.flin > 0 || S.roll > 0))) want = Math.atan2(S.v.x, S.v.z); // 맞고 밀려날 때는 등을 돌리지 않는다
   const act = !S.hook.zip && (S.atk || S.cast || S.tug || S.hookT > 0 || S.hold?.spin); // 공격 중에는 상대를 본다
   if (act && !cam.fp) want = S.face ?? want;
+  if (G.chat) want = S.face; // 이야기 임무의 대화 상대를 본다
   if (S.down > 0 || S.sink > 0 || (S.gasp > 0.5 && !cam.fp) || S.ride) want = S.yaw;
   if (S.roll > 0 && !cam.fp && S.v.x * sin(S.yaw) + S.v.z * cos(S.yaw) < -2) want = S.yaw; // 뒤로 피할 때는 앞을 본 채 물러난다
   let dy = wrap(want - S.yaw) * (1 - Math.exp(-(act || S.gun > 0 ? 20 : S.ground ? 11 : 5) * dt));

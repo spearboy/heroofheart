@@ -45,7 +45,8 @@ const parts = {},
     [-1, -1],
     [-1, 1],
   ];
-const _v = V(),
+const _eye = V(),
+  _v = V(),
   _w = V(),
   _q = new THREE.Quaternion(),
   _q2 = new THREE.Quaternion(),
@@ -285,7 +286,7 @@ const onRoad = (p) => {
 };
 
 /* ───── 반응 ───── */
-const BUSY = new Set(['doll', 'getup', 'off']);
+const BUSY = new Set(['doll', 'getup', 'off', 'cast']); // cast: 이야기 임무의 인물(mission.js)
 export function react(p, at, k, pow = k) {
   if (BUSY.has(p.st)) return;
   // 강한 충격은 이미 놀란 사람도 날린다
@@ -900,6 +901,32 @@ function act(p, dt, hero) {
       T[0] = 0.1;
       if (p.t > p.stay) home(p);
       break;
+    case 'cast':
+      p.v.set(0, 0, 0);
+      if (p.run) {
+        // 옥상을 뛰어넘으며 달아난다: 오를 때는 무릎을 당기고 내릴 때는 다리를 뻗는다
+        const up = clamp(p.air / 9, -1, 1);
+        face(p.p.x + sin(p.way), p.p.z + cos(p.way), 12);
+        p.kr = 16;
+        set(T, 0.35, -0.2, 0, -1.5 + up * 0.7, 0.35, -0.7, 0.9 - up * 0.5, -0.35, -0.8, -1.5 - up * 0.5, 0.55 + up * 0.35, 1.5 + up * 0.5, 0.7, 0, 0, 0.1);
+        break;
+      }
+      if (hero) face(hero.p.x, hero.p.z, 4);
+      gait(p, 0, dt);
+      if (p.fear) set(T, 0.5 + sin(p.t * 27) * 0.02, 0.4, 0, -2.4, 0.28, -2.2, -2.4, -0.28, -2.2, -1.2, -0.95, 1.6, 1.5, 0, 0, 0.12);
+      else {
+        if (hero) lookAt(p, _eye.copy(hero.p).setY(hero.p.y + 0.75), T);
+        T[14] = sin(p.t * 0.6) * 0.045;
+        if (p.say) {
+          // 말하는 손짓
+          T[6] = -0.7 + sin(p.t * 3.1) * 0.22;
+          T[7] = -0.14;
+          T[8] = -1.3 + sin(p.t * 4.3) * 0.3;
+          T[3] = -0.35 + sin(p.t * 2.3 + 1) * 0.18;
+          T[5] = -0.95;
+        }
+      }
+      break;
     case 'getup': {
       p.v.set(0, 0, 0);
       const u = clamp(p.t / 1.5, 0, 1),
@@ -990,6 +1017,7 @@ const frus = new THREE.Frustum(),
   ball = new THREE.Sphere(V(), 1.7);
 function draw(p, dt, dist = 0) {
   if (G.tale && (camera.position.distanceToSquared(p.p) < 90 || G.taleQ.distanceToSquared(p.p) < 40)) return; // 이야기 장면의 배우를 가로막지 않는다
+  if (G.chat && p.st !== 'cast' && camera.position.distanceToSquared(p.p) < 14) return;
   p.mark = Math.max(0, p.mark - dt * 1.1);
   p.scared = Math.max(0, p.scared - dt * 0.3);
   const w = p.r.w,
@@ -1033,7 +1061,7 @@ export function updatePeople(dt, heroes) {
       if ((p.nap -= dt) < 0) spawn(p);
       continue;
     }
-    if (dist > NEAR && p.st !== 'doll') {
+    if (dist > NEAR && p.st !== 'doll' && p.st !== 'cast') {
       spawn(p);
       if (p.st === 'off') continue;
     } else if (dist > 60 && p.st === 'walk' && rand() < dt * 0.05 && outside(p) < 0.4) {
@@ -1117,10 +1145,9 @@ export function updatePeople(dt, heroes) {
     if (p.st === 'doll') continue;
     if (p.todo && (p.delay -= dt) <= 0) startle(p);
     p.p.addScaledVector(p.v, dt);
-    if (p.st !== 'walk') keepOut(p);
+    if (p.st !== 'walk' && p.st !== 'cast') keepOut(p);
     const road = onRoad(p);
-    p.y = damp(p.y, road ? 0 : 0.12, 14, dt);
-    p.p.y = p.y;
+    if (p.st !== 'cast') p.p.y = p.y = damp(p.y, road ? 0 : 0.12, 14, dt); // 임무의 인물은 옥상에도 선다
     if (road) walkers.list.push(p.p);
     if (dist < 55 || (frame + p.skip) % 3 === 0) {
       act(p, p.dt, hero);
@@ -1143,7 +1170,7 @@ export function updatePeople(dt, heroes) {
     }
   }
 }
-export { act, dollOff, dollStep, draw, gait, keepOut, lookAt, onRoad, pose, set };
+export { act, dollOff, dollStep, draw, gait, home, keepOut, lookAt, onRoad, pose, set };
 export const dollCount = () => dolls.size;
 // 점검용: 한 사람만 그릴 목록에 넣는다
 export const testDraw = (p) => {

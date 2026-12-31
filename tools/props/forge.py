@@ -9,7 +9,7 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 sin, cos, pi = np.sin, np.cos, np.pi
 WORDS = json.load(open(os.path.join(HERE, 'words.json'), encoding='utf-8'))
-KIND = {k: i for i, k in enumerate('paint cast steel brass woodx woody woodz stone cloth plain ink glow glass leaf zinc card shop'.split())}
+KIND = {k: i for i, k in enumerate('paint cast steel brass woodx woody woodz stone cloth plain ink glow glass leaf zinc card shop leather paper rope dust brand'.split())}   # 차례가 굽기 자료에 남으므로 새것은 맨 뒤에 붙인다
 
 def lin(c):
     c = np.array([int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]); return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)

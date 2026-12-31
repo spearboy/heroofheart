@@ -22,6 +22,8 @@ import { RAID, raidPin } from './raid.js';
 import { beamMat } from './orbs.js';
 import { CLUE, partOf } from './story.js';
 import { gotClue } from './tale.js';
+import { enter, from, goalText, mark, next as stepOn, played, showMission, stepMission } from './mission.js';
+export { goalText, played };
 
 export const law = new Array(16).fill(70); // 구역별 치안 0~100
 export const lawHere = () => law[zoneAt(S.p.x, S.p.z)];
@@ -33,6 +35,7 @@ export const KIND = {
   chase: { ko: '헬의 운반차 추격', c: 0xffa23a, T: 240, xp: 115, up: 7, dn: 2 },
   patrol: { ko: '옥상 순찰', c: 0x5ad0ff, T: 210, xp: 80, up: 5, dn: 1 },
   relief: { ko: '긴급 배달', c: 0x8dff9a, T: 80, xp: 70, up: 5, dn: 1 },
+  story: { ko: '이야기 임무', c: 0xffd76a, T: 1200, xp: 130, up: 7, dn: 1 }, // 단계가 이어지는 임무. mission.js 가 진행한다
 };
 // 단서 임무: 이야기에서 다음으로 쫓는 간부의 임무. cl = [간부, 몇째 조각]
 export const clueOk = (c) => (Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && CLUE[c[0]]?.q[c[1]] ? c : null),
@@ -49,7 +52,7 @@ export const offers = (z) =>
       lv = 1 + ((h01(z, day(), 910 + i) * 3) | 0);
     return { k, lv, xp: Math.round(KIND[k].xp * (0.7 + lv * 0.3)) };
   });
-const site = (p, r0, r1) => {
+export const site = (p, r0, r1) => {
   // 플레이어 근처 블록의 모서리 보도
   for (let k = 0; k < 40; k++) {
     const i = clamp(Math.round(p.x / PITCH) + Math.round((Math.random() * 2 - 1) * r1), -N, N),
@@ -65,11 +68,11 @@ const site = (p, r0, r1) => {
 };
 /* ───── 무리: 영웅들의 레벨과 사람 수로 종류, 수, 지원병을 정한다 ───── */
 // 적의 레벨. 1 부터 13 쯤까지이고, 임무는 난이도 하나에 0.4 씩 더 세다
-const foeLv = (e) => {
+export const foeLv = (e) => {
   const L = [me().lv, ...[...net.players.values()].map((q) => q.lv || 1)];
   return 1 + (L.reduce((a, b) => a + b, 0) / L.length - 1) / 4 + (e.quest ? (e.lv - 1) * 0.4 : 0);
 };
-const size = (L) => Math.min(9, 2.7 + Math.min(L, 6) * 0.25 + (party() - 1) * 1.7);
+export const size = (L) => Math.min(9, 2.7 + Math.min(L, 6) * 0.25 + (party() - 1) * 1.7);
 function pickKinds(L, n) {
   const fly = [G.me.ci, ...[...net.players.values()].map((q) => q.R.ci)].includes(1), // 나는 영웅이 있으면 쏘는 적이 는다
     cap = Math.max(1, Math.ceil(n / 3)),
@@ -85,7 +88,7 @@ function pickKinds(L, n) {
   return out;
 }
 // far 이면 길을 따라 떨어진 곳에서 한꺼번에 달려온다
-function gang(e, n, far = false) {
+export function gang(e, n, far = false) {
   const L = foeLv(e),
     K = pickKinds(L, Math.round(n)),
     dry = (x, z) => !wet(Math.round(x / PITCH), Math.round(z / PITCH)),
@@ -116,7 +119,7 @@ function gang(e, n, far = false) {
     if (f && far) f.wake = true;
   });
 }
-const waves = (e) => {
+export const waves = (e) => {
   const L = foeLv(e);
   e.wv = 2 + (party() > 1) + (e.k === 'raid' && L >= 2); // 처음 만나는 소탕은 다른 싸움만큼만 길다
   e.late = Math.random() < 0.5;
@@ -136,6 +139,11 @@ export function begin(k, p, z, lv = 1, quest = false, cl = null) {
     callCar(e.id, p);
     e.car = true;
     e.grip = 40;
+  }
+  if (k === 'story') {
+    const o = EV.find((x) => x.id === evCar().ev); // 사건 차는 한 대뿐이라 이야기에 내준다
+    if (o) (EV.splice(EV.indexOf(o), 1), clearFoes(o.id), freeCar());
+    enter(e, from(cl));
   }
   if (k === 'patrol')
     for (let i = 0; i < 5; i++) {
@@ -160,7 +168,7 @@ export function note(w, e, ok) {
     alarm('헬의 지원병이 몰려옵니다', 0xff7a3a);
     sfx('horn', null, 0.8, 0.75);
   } else if (w === 'new') {
-    alarm(`${e.cl ? '단서 임무 ' : ZONES[e.z]?.ko || ''} ${evName(e)}`, q.c);
+    alarm(`${e.k === 'story' ? '이야기 임무 ' : e.cl ? '단서 임무 ' : ZONES[e.z]?.ko || ''} ${evName(e)}`, q.c);
     sfx(e.quest ? 'quest' : 'alert');
   } else if (ok) {
     const xp = Math.round(q.xp * (0.7 + e.lv * 0.3) * (lawHere() > 80 ? 1.15 : lawHere() < 30 ? 0.7 : 1)),
@@ -172,7 +180,7 @@ export function note(w, e, ok) {
     sfx('win');
     save();
   } else {
-    alarm(`${evName(e)} 실패${e.quest ? '' : '  치안이 떨어졌습니다'}`, 0xff4a3a);
+    alarm(`${evName(e)} 실패${e.k === 'story' ? '  기지에서 다시 맡으면 이 대목부터 이어집니다' : e.quest ? '' : '  치안이 떨어졌습니다'}`, 0xff4a3a);
     sfx('fail');
   }
 }
@@ -189,11 +197,12 @@ export function alarm(t, c = 0xffffff) {
   $('alert').style.opacity = 1;
   alT = 4.5;
 }
-function finish(e, ok) {
+export function finish(e, ok) {
   const q = KIND[e.k];
+  if (e.k === 'story') mark(e, ok);
   EV.splice(EV.indexOf(e), 1);
   law[e.z] = clamp(law[e.z] + (ok ? q.up : -q.dn), 0, 100);
-  if (e.car && evCar().ev === e.id) freeCar();
+  if (evCar().ev === e.id) freeCar();
   if (!ok && e.k === 'terror') {
     // 폭발
     shock(e.p, UP, 1.8);
@@ -279,10 +288,11 @@ export function updateEvents(dt) {
   if (alT > 0 && (alT -= dt) <= 0) $('alert').style.opacity = 0;
   tugStep(dt);
   marks(dt);
+  showMission(dt);
   if (net.up || (S.mode !== 'play' && !net.live)) return;
   // 무작위 범죄: 혼자면 드물고, 여럿이면 잦다. 밤과 치안이 낮은 곳에서 늘어난다
   const solo = party() === 1;
-  if (conf.crime && RAID.st === 'off' && (next -= dt * (1 + night() * 0.35 + (lawHere() < 40 ? 0.3 : 0))) <= 0) {
+  if (conf.crime && RAID.st === 'off' && !EV.some((e) => e.k === 'story') && (next -= dt * (1 + night() * 0.35 + (lawHere() < 40 ? 0.3 : 0))) <= 0) {
     next = (solo ? 170 : 105 - party() * 7) * (0.8 + Math.random() * 0.5);
     if (EV.filter((e) => !e.quest).length < (solo ? 1 : 2)) {
       const h = who()[(Math.random() * party()) | 0],
@@ -292,16 +302,20 @@ export function updateEvents(dt) {
   }
   for (const e of [...EV]) {
     e.t += dt;
+    if (e.k === 'story' && stepMission(e, dt)) {
+      if (e.t > e.T && EV.includes(e)) finish(e, false);
+      continue;
+    }
     const mine = foes.filter((f) => f.ev === e.id && alive(f));
     if (e.st === 'fight') {
-      if (mine.length) e.p.copy(mine[0].p);
+      if (mine.length && !e.pts.length) e.p.copy(mine[0].p);
       if (e.wv > 0 && mine.length <= 1 + (party() > 1) && e.t > 0.5) {
         e.wv--;
         e.t = Math.min(e.t, Math.max(1, e.T - 100));
         gang(e, size(foeLv(e)), true);
         tell('more', e);
       } else if (!mine.length && e.t > 0.5) {
-        finish(e, true);
+        e.k === 'story' ? stepOn(e) : finish(e, true);
         continue;
       }
     }
@@ -336,7 +350,7 @@ export function updateEvents(dt) {
         G.tellAll?.({ t: 'stop' });
       }
     }
-    if (e.pts.length) {
+    if (e.pts.length && e.k !== 'story') {
       const g = e.pts[e.n];
       e.p.copy(g);
       if (who().some((h) => h.p.distanceTo(g) < (e.k === 'patrol' ? 7 : 4))) {
@@ -363,7 +377,7 @@ export function accept(b, i, cl = null) {
   if (EV.some((e) => e.quest)) return msg('이미 진행 중인 임무가 있습니다');
   if (RAID.st !== 'off') return msg('레이드가 끝난 뒤에 맡을 수 있습니다');
   if (net.up) return G.tell({ t: 'q', z: b.zone, i, c: cl || 0 });
-  const o = cl ? { k: CLUE[cl[0]].q[cl[1]][0], lv: 1 + partOf(cl[0]) } : offers(b.zone)[i];
+  const o = cl ? { k: played(cl) ? 'story' : CLUE[cl[0]].q[cl[1]][0], lv: 1 + partOf(cl[0]) } : offers(b.zone)[i];
   if (!o) return;
   const p = site(V(b.x, 0, b.z), 1.5, 3),
     e = begin(o.k, p, b.zone, o.lv, true, cl);
@@ -413,6 +427,8 @@ function marks() {
     b.position.copy(e.p);
     b.children[0].material.uniforms.c.value.set(KIND[e.k].c);
     b.children[1].material.color.set(KIND[e.k].c);
+    b.children[0].visible = e.k !== 'story' || e.p.distanceToSquared(S.p) > 260; // 가까이 가면 물건과 사람을 가리지 않는다
+    b.children[1].visible = !G.chat;
     b.children[1].scale.setScalar(e.k === 'patrol' ? 3.2 : 1 + sin(G.clock * 4) * 0.12);
   });
 }
@@ -427,6 +443,7 @@ export const resetEvents = (keep) => {
   if (!keep) G.raidStop?.();
   for (const e of EV) clearFoes(e.id);
   EV.length = 0;
+  showMission(0);
   clearFoes();
   freeCar();
   next = 75;

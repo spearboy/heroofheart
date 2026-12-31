@@ -165,6 +165,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (S.mode !== 'play') return menuKey(e);
   if (G.tale) return /^(Enter|NumpadEnter|Escape)$/.test(e.code) ? stopTale(true) : undefined;
+  if (G.chat) return /^(Enter|NumpadEnter|Escape)$/.test(e.code) ? G.chat() : undefined; // 이야기 임무의 대화
   keys[code] = true;
   const tag = G.mode === 'tag',
     n = +/^Digit([1-5])$/.exec(G.panel && !/^Digit/.test(code) ? e.code : code)?.[1] - 1;
@@ -241,7 +242,7 @@ addEventListener('blur', () => {
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (S.mode !== 'play') return;
   lock();
-  if (G.panel || G.tale) return;
+  if (G.panel || G.tale || G.chat) return;
   off(1); // 오토바이에서 뛰어내리며 바로 줄이나 사슬을 던진다
   if (S.bound) lookNext(e.button === 2 ? -1 : 1);
   else if (S.tug) {
