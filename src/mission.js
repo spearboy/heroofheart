@@ -27,7 +27,12 @@ export const played = (cl) => !!PLAY[cl[0]]?.[cl[1]];
 // 실패한 단계에서 다시 시작한다
 let stop = { key: '', n: 0 };
 export const mark = (e, ok) => (stop = { key: ok ? '' : e.cl.join(), n: e.n });
-export const from = (cl) => (stop.key === cl.join() ? stop.n : 0);
+export function from(cl) {
+  if (stop.key !== cl.join()) return 0;
+  let n = stop.n;
+  while (PLAY[cl[0]][cl[1]][n].on === 'car') n--; // 세워 둔 차는 사라졌으니 추격부터
+  return n;
+}
 
 /* ───── 자리 고르기 ───── */
 // 모퉁이에서 조금 비켜 선 보도. 신호등 기둥을 피한다
@@ -129,7 +134,7 @@ export function stepMission(e, dt) {
   }
   if (q.do === 'run') {
     const P = e.pts,
-      l = Math.min(...H.map((h) => h.p.distanceTo(e.p)), 999);
+      l = Math.min(...H.map((h) => h.p.distanceTo(e.p) - (h === S ? 0 : 3)), 999); // 참가자의 자리는 회선만큼 늦게 온다
     if (l < 3.8) {
       if (e.u > 0) e.p.copy(P[e.u > 0.5 ? e.leg + e.way : e.leg]); // 뛰는 중에 잡히면 가까운 옥상에 내려선다
       next(e);

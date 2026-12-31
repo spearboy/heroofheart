@@ -546,7 +546,7 @@ export const PLAY = [
         do: 'find', on: 'street', n: 2, goal: '보관소에서 꺼낸 별자리표를 살피세요', prop: 'stable',
         got: ['별자리표에 다섯 갈래의 선이 그어져 있다. 모두 천막에서 시작된다.', '선이 끝나는 곳마다 이름이 있다. 애셔, 카르돈, 제피라, 카젠, 셀레인.'],
       },
-      { do: 'escape', T: 11, goal: '보관소에 불이 붙었습니다! 멀리 벗어나세요', prop: 'sbomb' },
+      { do: 'escape', T: 11, goal: '보관소에 폭탄이 걸려 있습니다! 멀리 벗어나세요', prop: 'sbomb' },
       {
         do: 'talk', goal: '다섯 개의 이름을 다시 봅니다',
         say: [

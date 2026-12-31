@@ -1,4 +1,4 @@
-// 이야기 임무: 단계가 차례로 이어지는지, 실패와 다시 시작, 참가자 전달. 묶음 이름을 주면 그것만: k0 k1 k2 … (간부 번호) fail site net
+// 이야기 임무: 단계가 차례로 이어지는지, 실패와 다시 시작, 참가자 전달. 묶음 이름을 주면 그것만: k0 k1 k2 … (간부 번호) re0 re1 … fail site speed run net
 import { G, key } from './env.mjs';
 const S = G.S, { events: V, foes: F, stats: X, carsMod: K, mission: M, jobs: J } = G.mods, only = process.argv[2];
 G.pause(true);
@@ -59,6 +59,42 @@ if (on('site')) {
   }
   for (const k in bad) ok(`의뢰 장소와 둘레 ${spots.length}곳 ${k}: ${bad[k].length ? '문제 ' + [...new Set(bad[k])].join(' / ') : '이상 없음'}`, !bad[k].length);
   ok(`가장 짧은 길 ${len}곳, 가장 오래 걸린 준비 ${ms.toFixed(0)}ms`, ms < 60); V.resetEvents();
+}
+// 122단계 하나하나에서 실패했다가 다시 맡아도 그 대목이 풀린다. re0 … re9 (간부 번호)
+for (const k in J.PLAY) if (on('re' + k)) {
+  X.me().won.fill(0); for (let i = 0; i < k; i++) X.me().won[i] = 1;
+  const bad = []; let N = 0;
+  for (const s in J.PLAY[k]) J.PLAY[k][s].forEach((q, n) => {
+    if (n === 0) return; // 처음부터는 위의 k 묶음이 본다
+    N++; V.resetEvents(); step(0.1); M.mark({ cl: [+k, +s], n }, false); const e = begin(+k, +s), want = q.on === 'car' ? n - 1 : n;
+    if (e?.n !== want) return bad.push(`${s}-${n} ${q.do} 시작 ${e?.n}`);
+    while (V.EV.includes(e) && e.n <= n) if (solve(e) < 0) { bad.push(`${s}-${n} ${q.do} 안 풀림`); break; }
+    if (V.EV.includes(e) ? e.n <= n : X.me().clue[k] !== +s + 1) bad.push(`${s}-${n} ${q.do} 실패로 끝남`);
+  });
+  V.resetEvents(); ok(`간부 ${k}: ${N}단계에서 다시 시작${bad.length ? ' 문제 ' + bad.join(' / ') : ''}`, !bad.length);
+}
+if (on('speed')) {
+  // 옥상으로 달아나는 사람을 실제 빠르기로 뒤쫓으면 몇 초 걸리나 (직선으로 따라가는 셈이라 줄타기보다 단순하다)
+  for (const v of [16, 20, 25]) { const T = []; for (let r = 0; r < 6; r++) { V.resetEvents(); const e = begin(3, 0), b = V.nearestBase(S.p), h = new S.p.constructor(b.x, 25, b.z), d = h.clone(); M.enter(e, 1); T.push(step(170, () => { d.copy(e.p).setY(e.p.y + 0.86).sub(h); h.addScaledVector(d, Math.min(1, v / 60 / d.length())); S.p.copy(h); S.prev.copy(h); S.v.set(0, 0, 0); S.ground = false; return e.n === 1 && V.EV.includes(e) ? undefined : false; })); }
+    const t = T.map((x) => (x < 0 ? 999 : x)).sort((a, b) => a - b); ok(`초속 ${v}m 로 뒤쫓으면 ${t.map((x) => x.toFixed(0)).join(' ')}초 (제한 170초)`, t[5] < 170); }
+  V.resetEvents();
+}
+if (on('run')) {
+  // 옥상 추격을 방장이 돌리고, 보낸 것만으로 참가자 화면을 다시 그린다
+  const N = G.net, wire = () => JSON.parse(JSON.stringify(N.world())), P = S.p.constructor, e = begin(3, 0); M.enter(e, 1); const base = G.netTest.pack(), W = []; put(e.p.clone().setX(e.p.x + 60), 10); const far = S.p.clone();
+  step(14, (i) => { S.p.copy(far); S.prev.copy(far); S.v.set(0, 0, 0); if (i % 6 === 0) W.push([wire(), e.p.clone()]); });
+  const go = W.reduce((m, w) => Math.max(m, w[1].distanceTo(W[0][1])), 0);
+  // 방장은 멀리 있고 참가자가 붙잡는다
+  // 참가자는 40m 밖에서 0.15초 늦은 자리를 보고 초속 20m 로 따라가고, 그 자리는 다시 0.1초 늦게 방장에게 온다
+  const seen = [], n0 = N.now || 0, q = e.p.clone().setX(e.p.x + 40), d = new P(); e.rest = 0; const w = step(60, (i) => {
+    seen.push(e.p.clone()); N.now = n0 + i / 60; d.copy(seen[Math.max(0, seen.length - 10)]).sub(q); q.addScaledVector(d, Math.min(1, 20 / 60 / (d.length() || 1)));
+    if (i % 3 === 0) G.netTest.gotState(3, { ...base, id: 3, c: 1, p: [q.x, q.y + 0.86, q.z], v: [0, 0, 0], ts: Math.round((100 + i / 60) * 1000) });
+    const o = N.players.get(3); if (o) G.netTest.updateRemote ? G.netTest.updateRemote(o, 1 / 60) : 0; S.p.copy(far); S.prev.copy(far); return e.n === 1 ? undefined : false; });
+  ok(`지연이 있는 참가자가 붙잡아도 다음 단계 ${w.toFixed(1)}초`, w >= 0 && e.n === 2);
+  G.netTest.drop(3, true); V.resetEvents(); step(0.2); N.up = { open: true, send() {} };
+  let jump = 0, gap = 0, lost = 0, old = null, pts = 0; const at = new P();
+  W.forEach(([w, p], i) => { G.mods.netMod.gotWorld(w); for (let f = 0; f < 6; f++) { S.p.copy(far); S.prev.copy(far); G.frame(1 / 60); const n = G.crowd.find((q) => q.st === 'cast'); if (!n) { if (i > 1) lost++; continue; } at.copy(n.p); if (old && i > 1) jump = Math.max(jump, at.distanceTo(old)); old = at.clone(); if (f === 5 && i > 1) gap = Math.max(gap, at.distanceTo(p)); } pts = V.EV[0]?.pts.length || 0; });
+  ok(`참가자 화면의 추격: 방장이 ${go.toFixed(0)}m 달리는 동안 한 프레임에 많아야 ${jump.toFixed(2)}m, 어긋남 ${gap.toFixed(1)}m, 길 ${pts}곳, 사라진 프레임 ${lost}`, go > 20 && jump < 0.9 && gap < 3 && pts === W[0][0].e[0][9].length && !lost); N.up = null; V.resetEvents();
 }
 if (on('net')) {
   // 방장의 세계 상태를 그대로 받아 참가자처럼 그린다
