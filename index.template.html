@@ -27,42 +27,42 @@
   <h1 id="logo"><span class="sr">HEART OF HERO</span></h1>
   <div id="who"><div class="let" id="wname"></div><p id="wtext"></p></div>
   <div id="s-boot" class="scr"><p id="desc" role="status">불러오는 중</p><div id="load"><i id="loadi"></i></div></div>
-  <div id="s-title" class="scr"><p><span id="any">PRESS ANY KEY</span></p></div>
+  <div id="s-title" class="scr"><p><span id="any">아무 키나 누르세요</span></p></div>
   <div id="s-main" class="scr"><nav id="nav">
-    <button id="back" type="button" class="plate" hidden><span class="let" data-let>CONTINUE</span></button>
-    <button type="button" class="plate" data-go="solo"><span class="let" data-let>SOLO</span></button>
-    <button type="button" class="plate" data-go="multi"><span class="let" data-let>CO-OP</span></button>
-    <button type="button" class="plate" data-go="set"><span class="let" data-let>SETTINGS</span></button>
-    <button type="button" class="plate" data-go="help"><span class="let" data-let>CONTROLS</span></button>
-    <button type="button" class="plate" data-go="tales" id="btale"><span class="let" data-let>STORY</span></button>
-    <button id="leave" type="button" class="plate" hidden><span class="let" data-let>LEAVE ROOM</span></button>
+    <button id="back" type="button" class="plate" hidden><span class="let" data-let>이어하기</span></button>
+    <button type="button" class="plate" data-go="solo"><span class="let" data-let>싱글 플레이</span></button>
+    <button type="button" class="plate" data-go="multi"><span class="let" data-let>멀티 플레이</span></button>
+    <button type="button" class="plate" data-go="set"><span class="let" data-let>설정</span></button>
+    <button type="button" class="plate" data-go="help"><span class="let" data-let>조작법</span></button>
+    <button type="button" class="plate" data-go="tales" id="btale"><span class="let" data-let>스토리</span></button>
+    <button id="leave" type="button" class="plate" hidden><span class="let" data-let>방 나가기</span></button>
   </nav></div>
   <div id="s-play" class="scr">
-    <div class="tabs" role="tablist"><button id="tsolo" type="button" role="tab" aria-selected="true"><span class="let" data-let>SOLO</span></button><button id="tmulti" type="button" role="tab" aria-selected="false"><span class="let" data-let>CO-OP</span></button></div>
+    <div class="tabs" role="tablist"><button id="tsolo" type="button" role="tab" aria-selected="true"><span class="let" data-let>싱글 플레이</span></button><button id="tmulti" type="button" role="tab" aria-selected="false"><span class="let" data-let>멀티 플레이</span></button></div>
     <div id="cards"></div>
     <p id="need" role="status"></p>
     <div class="opts" role="radiogroup" aria-label="게임 방식">
-      <label><input type="radio" name="gm" value="city" checked><b>OPEN CITY</b><small>자유 도시. 단서를 모아 마피아 조직 헬을 쫓습니다</small></label>
-      <label><input type="radio" name="gm" value="tag"><b>HUNT</b><small>술래잡기. 한 구역에서 3분 추격전. 혼자면 봇 셋과 겨룹니다</small></label>
+      <label><input type="radio" name="gm" value="city" checked><b>자유 도시</b><small>단서를 모아 마피아 조직 헬을 쫓습니다</small></label>
+      <label><input type="radio" name="gm" value="tag"><b>술래잡기</b><small>한 구역에서 3분 추격전. 혼자면 봇 셋과 겨룹니다</small></label>
     </div>
-    <div id="solo" class="row"><button id="go" type="button" class="plate big"><span class="let" data-let>START</span></button></div>
+    <div id="solo" class="row"><button id="go" type="button" class="plate big"><span class="let" data-let>게임 시작</span></button></div>
     <div id="multi" hidden>
       <div class="row"><input id="nick" maxlength="10" placeholder="닉네임" aria-label="닉네임" autocomplete="off"><button id="mk" type="button" class="lite">방 만들기</button><input id="code" maxlength="6" placeholder="방 코드" aria-label="방 코드" autocomplete="off" spellcheck="false"><button id="jn" type="button" class="lite">참가하기</button></div>
       <p id="nstat" class="note" role="status">최대 5명. 서로 직접 연결되어 IP 주소가 전달되니 아는 사람과 하세요. 게임 방식은 방장을 따릅니다.</p>
     </div>
   </div>
   <div id="s-make" class="scr"><fieldset id="maker" hidden>
-    <h2 class="let" data-let>CHOOSE YOUR HERO</h2>
+    <h2 class="let" data-let>영웅 선택</h2>
     <div id="picks" role="radiogroup" aria-label="영웅"><label class="pic" style="--pic:var(--p0);--c:var(--c0)"><input type="radio" name="ch" value="0" checked aria-label="애셔"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p1);--c:var(--c1)"><input type="radio" name="ch" value="1" aria-label="카르돈"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p2);--c:var(--c2)"><input type="radio" name="ch" value="2" aria-label="제피라"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p3);--c:var(--c3)"><input type="radio" name="ch" value="3" aria-label="카젠"><i class="lamp"></i></label><label class="pic" style="--pic:var(--p4);--c:var(--c4)"><input type="radio" name="ch" value="4" aria-label="셀레인"><i class="lamp"></i></label></div>
     <div class="let" id="mname"></div><p id="past"></p><p id="cdesc"></p><div id="mskill"></div>
-    <div class="row"><button id="make" type="button" class="plate"><span class="let" data-let>LOCK IN</span></button><button id="cancel" type="button" class="lite">취소</button><p class="note">만든 뒤에는 영웅을 바꿀 수 없습니다.</p></div>
+    <div class="row"><button id="make" type="button" class="plate"><span class="let" data-let>이 영웅으로 시작</span></button><button id="cancel" type="button" class="lite">취소</button><p class="note">만든 뒤에는 영웅을 바꿀 수 없습니다.</p></div>
   </fieldset></div>
-  <div id="s-set" class="scr"><h2 class="let" data-let>SETTINGS</h2><div class="sheet"><div class="scroll" id="opt">
+  <div id="s-set" class="scr"><h2 class="let" data-let>설정</h2><div class="sheet"><div class="scroll" id="opt">
     <section><h3>그래픽 품질</h3><div id="gfx"></div></section>
     <section class="two"><div><h3>마우스 감도 <span id="sensv">1.0</span></h3><input id="sens" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="마우스 감도"></div><div><h3>소리 크기 <span id="volv">100</span></h3><input id="vol" type="range" min="0" max="100" step="5" value="100" aria-label="소리 크기"></div></section>
     <section><h3>키 변경</h3><p class="note">바꿀 동작을 누른 뒤 새 키를 누르세요. 이미 쓰는 키면 두 동작의 키가 서로 바뀝니다. Esc는 취소입니다.</p><div id="keys"></div><button id="keyreset" type="button" class="lite">기본값으로</button></section>
   </div></div></div>
-  <div id="s-help" class="scr"><h2 class="let" data-let>CONTROLS</h2><div class="sheet"><div class="scroll" tabindex="0">
+  <div id="s-help" class="scr"><h2 class="let" data-let>조작법</h2><div class="sheet"><div class="scroll" tabindex="0">
       <section><h3>기본</h3><dl>
         <dt>마우스</dt><dd>시점 회전</dd>
         <dt><kbd data-key="KeyT">T</kbd></dt><dd>스윙 모드, 전투 모드, 일반 모드 순서로 전환</dd>
@@ -107,7 +107,7 @@
       <section><h3>기술 강화와 레이드</h3><dl>
         <dt>재료</dt><dd>열 가지 재료를 임무, 사건, 범죄자, 등불, 레이드에서 얻어 기지에서 기술을 10단계까지 강화합니다</dd>
         <dt>단서와 레이드</dt><dd>기지의 단서 임무를 세 번 마치면 찢긴 문서 한 장이 맞춰지고, 그 문서에 적힌 헬의 간부에게 도전할 수 있습니다. 바닥의 붉은 표시가 가득 차기 전에 벗어나고, 무릎을 꿇었을 때 몰아치세요. 도시가 모두 부서지거나 참가자가 합쳐서 세 번 쓰러지면 실패합니다</dd>
-        <dt><kbd data-key="KeyJ">J</kbd></dt><dd>함께 하기 방에서 레이드 참가, 모집한 사람은 바로 시작</dd></dl></section>
+        <dt><kbd data-key="KeyJ">J</kbd></dt><dd>멀티 플레이 방에서 레이드 참가, 모집한 사람은 바로 시작</dd></dl></section>
       <section><h3>술래잡기</h3><dl>
         <dt>술래</dt><dd>도망자에게 바짝 다가가면 손으로 잡고, 조금 떨어져 있으면 <kbd data-key="KeyF">F</kbd> 키로 사슬을 던져 잡습니다. 줄을 타는 중에도 던질 수 있고, 벽에 가리면 빗나갑니다</dd>
         <dt>잡히면</dt><dd>술래의 줄에 묶여 그 자리에 남습니다. 공중이었으면 묶인 채 떨어집니다</dd>
@@ -120,11 +120,11 @@
         <dt>Esc</dt><dd>메뉴 열기</dd>
       </dl></section>
   </div></div></div>
-  <div id="s-tales" class="scr"><h2 class="let" data-let>STORY</h2><div class="sheet"><div class="scroll" id="talesl"></div></div></div>
+  <div id="s-tales" class="scr"><h2 class="let" data-let>스토리</h2><div class="sheet"><div class="scroll" id="talesl"></div></div></div>
   <div id="tips"><button id="bk" type="button"><kbd>Esc</kbd>뒤로</button><span><kbd>↑</kbd><kbd>↓</kbd>이동</span><span><kbd>Enter</kbd>선택</span></div>
   <p id="ver">버전 /*VERSION*/</p>
 </div>
-<div id="tale"><i></i><div id="five"><div style="--pic:var(--p0);--c:var(--c0)"><span class="let" data-let>ASHER</span></div><div style="--pic:var(--p1);--c:var(--c1)"><span class="let" data-let>KARDON</span></div><div style="--pic:var(--p2);--c:var(--c2)"><span class="let" data-let>ZEPHYRA</span></div><div style="--pic:var(--p3);--c:var(--c3)"><span class="let" data-let>KAZEN</span></div><div style="--pic:var(--p4);--c:var(--c4)"><span class="let" data-let>SELEINE</span></div></div><div id="role"><b class="let"></b><span></span></div><span id="skip"></span></div>
+<div id="tale"><i></i><div id="five"><div style="--pic:var(--p0);--c:var(--c0)"><span class="let" data-let>애셔</span></div><div style="--pic:var(--p1);--c:var(--c1)"><span class="let" data-let>카르돈</span></div><div style="--pic:var(--p2);--c:var(--c2)"><span class="let" data-let>제피라</span></div><div style="--pic:var(--p3);--c:var(--c3)"><span class="let" data-let>카젠</span></div><div style="--pic:var(--p4);--c:var(--c4)"><span class="let" data-let>셀레인</span></div></div><div id="role"><b class="let"></b><span></span></div><span id="skip"></span></div>
 <div id="doc" role="status"></div><p id="say" role="status"><b></b><span></span></p>
 <dialog id="full" aria-labelledby="fullh"><form method="dialog">
   <h2 id="fullh">전체 화면으로 즐기는 것을 추천합니다</h2>

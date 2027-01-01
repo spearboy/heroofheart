@@ -22,34 +22,34 @@ import { clearFlyer, initFlyer, updateFlyer } from './flyer.js';
 /* ───── 스킬 20종: 틀은 8가지, 수치와 연출은 영웅마다 다르다 ───── */
 export const SK = [
   [
-    { ko: '불사슬 휘감기', en: 'IRON BIND', k: 'cone', r: 6.5, arc: 2.8, dmg: 1.7, kb: 6, cd: 5 },
-    { ko: '화염 폭발', en: 'BACKDRAFT', k: 'nova', r: 6.5, dmg: 2.3, up: 6, down: 1, cd: 9 },
-    { ko: '작열 지대', en: 'SCORCHED EARTH', k: 'zone', r: 5, t: 5, dmg: 0.55, cd: 14 },
-    { ko: '업화 강림', en: 'RECKONING', k: 'rain', r: 13, n: 9, dmg: 1.7, cd: 30 },
+    { ko: '불사슬 휘감기', k: 'cone', r: 6.5, arc: 2.8, dmg: 1.7, kb: 6, cd: 5 },
+    { ko: '화염 폭발', k: 'nova', r: 6.5, dmg: 2.3, up: 6, down: 1, cd: 9 },
+    { ko: '작열 지대', k: 'zone', r: 5, t: 5, dmg: 0.55, cd: 14 },
+    { ko: '업화 강림', k: 'rain', r: 13, n: 9, dmg: 1.7, cd: 30 },
   ],
   [
-    { ko: '산탄 포격', en: 'SCATTERSHOT', k: 'cone', r: 9, arc: 1.1, dmg: 2.4, kb: 9, up: 3, down: 1, cd: 6 },
-    { ko: '폭뢰 투하', en: 'DEPTH CHARGE', k: 'nova', r: 8.5, dmg: 1.8, up: 5, stun: 1.6, cd: 10 },
-    { ko: '증기 장갑', en: 'STEAM PLATING', k: 'buff', t: 8, guard: 0.6, heal: 0.18, cd: 18 },
-    { ko: '함포 사격', en: 'BROADSIDE', k: 'rain', r: 14, n: 10, dmg: 1.7, up: 4, down: 1, cd: 28 },
+    { ko: '산탄 포격', k: 'cone', r: 9, arc: 1.1, dmg: 2.4, kb: 9, up: 3, down: 1, cd: 6 },
+    { ko: '폭뢰 투하', k: 'nova', r: 8.5, dmg: 1.8, up: 5, stun: 1.6, cd: 10 },
+    { ko: '증기 장갑', k: 'buff', t: 8, guard: 0.6, heal: 0.18, cd: 18 },
+    { ko: '함포 사격', k: 'rain', r: 14, n: 10, dmg: 1.7, up: 4, down: 1, cd: 28 },
   ],
   [
-    { ko: '칼날 바람', en: 'RAZOR GUST', k: 'cone', r: 12, arc: 0.8, dmg: 2.5, kb: 7, cd: 5 },
-    { ko: '회오리', en: 'CYCLONE', k: 'zone', r: 5.5, t: 4, dmg: 0.75, pull: 9, cd: 12 },
-    { ko: '순풍 베기', en: 'SLIPSTREAM', k: 'dash', d: 13, r: 2.2, dmg: 2.4, cd: 8 },
-    { ko: '태풍의 눈', en: 'EYE OF THE STORM', k: 'nova', r: 13, dmg: 4.4, up: 12, down: 1, cd: 27 },
+    { ko: '칼날 바람', k: 'cone', r: 12, arc: 0.8, dmg: 2.5, kb: 7, cd: 5 },
+    { ko: '회오리', k: 'zone', r: 5.5, t: 4, dmg: 0.75, pull: 9, cd: 12 },
+    { ko: '순풍 베기', k: 'dash', d: 13, r: 2.2, dmg: 2.4, cd: 8 },
+    { ko: '태풍의 눈', k: 'nova', r: 13, dmg: 4.4, up: 12, down: 1, cd: 27 },
   ],
   [
-    { ko: '번개 질주', en: 'ARC DASH', k: 'dash', d: 15, r: 2, dmg: 1.5, stun: 0.8, cd: 5 },
-    { ko: '연쇄 방전', en: 'CHAIN ARC', k: 'chain', r: 17, n: 5, dmg: 1.6, stun: 0.9, cd: 9 },
-    { ko: '과부하', en: 'OVERLOAD', k: 'buff', t: 8, haste: 1.6, cd: 17 },
-    { ko: '천둥 낙하', en: 'THUNDERFALL', k: 'rain', r: 14, n: 11, dmg: 1.5, stun: 0.6, cd: 28 },
+    { ko: '번개 질주', k: 'dash', d: 15, r: 2, dmg: 1.5, stun: 0.8, cd: 5 },
+    { ko: '연쇄 방전', k: 'chain', r: 17, n: 5, dmg: 1.6, stun: 0.9, cd: 9 },
+    { ko: '과부하', k: 'buff', t: 8, haste: 1.6, cd: 17 },
+    { ko: '천둥 낙하', k: 'rain', r: 14, n: 11, dmg: 1.5, stun: 0.6, cd: 28 },
   ],
   [
-    { ko: '별빛 창', en: 'STARLANCE', k: 'cone', r: 22, arc: 0.3, dmg: 2.2, kb: 5, cd: 5 },
-    { ko: '중력장', en: 'GRAVITY WELL', k: 'zone', r: 7, t: 3.5, dmg: 0.45, pull: 14, cd: 13 },
-    { ko: '성좌 방패', en: 'ASTRAL WARD', k: 'buff', t: 7, guard: 0.5, heal: 0.3, cd: 19 },
-    { ko: '유성우', en: 'STARFALL', k: 'rain', r: 16, n: 15, dmg: 1.3, cd: 30 },
+    { ko: '별빛 창', k: 'cone', r: 22, arc: 0.3, dmg: 2.2, kb: 5, cd: 5 },
+    { ko: '중력장', k: 'zone', r: 7, t: 3.5, dmg: 0.45, pull: 14, cd: 13 },
+    { ko: '성좌 방패', k: 'buff', t: 7, guard: 0.5, heal: 0.3, cd: 19 },
+    { ko: '유성우', k: 'rain', r: 16, n: 15, dmg: 1.3, cd: 30 },
   ],
 ];
 // 평타 연속기: 영웅마다 손발 순서와 박자가 다르다. [동작, 시간, 배율, 사거리, 마무리]
@@ -157,14 +157,14 @@ export function dodge() {
 export function useSkill(i) {
   const q = skillAt(i);
   if (!q || busy() || S.cast || S.tug || S.mode !== 'play' || full()) return;
-  if (S.sk[i] > 0) return msg(`${q.en} ${Math.ceil(S.sk[i])}초 남음`);
+  if (S.sk[i] > 0) return msg(`${q.ko} ${Math.ceil(S.sk[i])}초 남음`);
   S.sk[i] = q.cd * D.cdr;
   S.atk = null;
   S.cast = { i, k: q.k, t: 0, dur: q.k === 'buff' ? 0.7 : i === 3 ? 0.95 : 0.55, hit: false };
   S.castN = (S.castN || 0) + 1;
   const t = nearestFoe(S.p, front(), 24, 0.2);
   S.face = t && q.k !== 'dash' ? Math.atan2(t.p.x - S.p.x, t.p.z - S.p.z) : cam.yaw;
-  msg(q.en);
+  msg(q.ko);
   sfx('cast');
 }
 const at = (p, y) => V(p.x, y ?? p.y, p.z);
