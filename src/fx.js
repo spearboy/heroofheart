@@ -46,6 +46,13 @@ async function loadSheets() {
 }
 const lamp = new THREE.PointLight(0xffffff, 0, 26, 1.6);
 scene.add(lamp);
+/* 등은 하나를 둘이 나눠 쓴다: 부르는 쪽이 켜는 순간 조명(spot)과, 타고 있는 불이 스스로 내는 빛(glow). 누가 매 장면 켜 두는 빛은 그 사람의 것이고, 아무도 쥐고 있지 않을 때만 더 밝은 쪽이 등을 차지한다 */
+const spot = { p: V(), c: new THREE.Color(), I: 0, d: 26, hit: false, idle: 9, run: 0 }, // hit 이번 장면에 불렸나, idle 안 불린 시간, run 이어서 불린 시간
+  glow = { p: V(), c: new THREE.Color(), I: 0, d: 26 },
+  hot = [], // 이번 장면의 뜨거운 알갱이
+  dep = (G.fxD = { tD: { value: null }, uR: { value: new THREE.Vector4() } }); // 후처리(post.js)가 떠 주는 깊이와 (1/폭, 1/높이, near, far). x 가 0 이면 이번 그림에는 없다
+// 알갱이가 내는 열: 폭발은 불덩이인 동안만, 불길은 타는 내내
+const heatOf = (q) => (q.k === 11 ? 1 - (q.t / q.life) * 2 : q.k === 12 ? 0.5 - (q.t / q.life) * 0.5 : q.k === 2 ? 0.3 - (q.t / q.life) * 0.3 : 0);
 const uni = {
   uN: SURF.uN,
   uH: { value: 1 },
@@ -56,6 +63,8 @@ const uni = {
   uM: { value: 1 }, // 앞뒤 칸을 섞는가(낮은 등급은 한 칸만 읽는다)
   uL: { value: lamp.position },
   uLc: { value: new THREE.Color() },
+  tD: dep.tD,
+  uR: dep.uR,
   tB: pic[0],
   tF: pic[1],
   tS: pic[2],
@@ -92,6 +101,8 @@ function batch(g, names, n, mat) {
   m.renderOrder = 4;
   scene.add(m);
   return {
+    g: G,
+    m,
     a: b.array,
     up(k) {
       G.instanceCount = k;
@@ -104,7 +115,7 @@ function batch(g, names, n, mat) {
 const quads = batch(new THREE.PlaneGeometry(2, 2), ['aP', 'aQ', 'aC', 'aM'], PN + BN, {
   vertexShader: `attribute vec4 aP,aQ,aC,aM;uniform float uH,uM;uniform vec3 uSky,uL,uLc,uSd;uniform vec4 uS[10];
 varying vec4 t;flat varying vec4 o0,o1,o2;
-varying vec2 q,e;varying vec3 nn;varying float wy;flat varying vec4 c,m;flat varying vec3 l;flat varying float k;
+varying vec2 q,e;varying vec3 nn;varying float wy,vd;flat varying vec4 c,m;flat varying vec3 l;flat varying float k;
 void main(){k=aP.w;c=aC;m=aM;q=position.xy;e=q;nn=vec3(0.,1.,0.);vec3 p=aP.xyz,F=cameraPosition-p,R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),T=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
 float s=m.x*.5,d=length(F),u=m.y,ln=length(aQ.xyz),px=1.1*d/(projectionMatrix[1][1]*uH);
 l=uSky+uLc/(pow(distance(p,uL),1.6)+1.5);
@@ -120,21 +131,22 @@ f=lp>.5?mod(m.z*N*7.+m.w,N):w*(N-1.),f0=floor(f),f1=lp>.5?mod(f0+1.,N):min(f0+1.
 float mr=fract(m.z*17.)<.5?-1.:1.,a=k==13.?m.z*6.283+u*(m.z-.5)*.9:k==11.?(fract(m.z*5.3)-.5)*.7:0.;vec3 X=R,Y=T;
 if(k==12.){Y=ln>1e-4?aQ.xyz/ln:T;X=normalize(cross(Y,F)+R*1e-4);}else if(k>13.5){Y=normalize(mix(vec3(0.,1.,0.),T,.45));}
 vec3 X1=X*cos(a)+Y*sin(a),Y1=Y*cos(a)-X*sin(a);
-float yl=(q.y+1.-2.*S.w)*s*z;p+=X1*q.x*S.z*s*z;
+float yl=(q.y+1.-2.*S.w)*s*z;p+=X1*q.x*S.z*s*z*(k==12.?.8+.45*fract(m.z*31.7):1.);
 // 고리와 물보라의 앞쪽 바닥은 땅속으로 내리지 않고 땅 위를 따라 보는 쪽으로 당긴다. 그래야 길에 잘리지 않는다
 if(k>13.5&&yl<0.)p+=normalize(vec3(F.x,0.,F.z)+1e-4)*-yl/max(.25,F.y/d)+vec3(0.,.04,0.);else p+=Y1*yl;vec2 v=vec2(.5+.5*q.x*mr,.5+.5*q.y),b=vec2(.5,S.w);
 t=vec4(b+(v-b)*z/z0,b+(v-b)*z/z1);o0=vec4(mod(f0,S.x),floor(f0/S.x)+1.,mod(f1,S.x),floor(f1/S.x)+1.);
 o1=vec4(dot(uSd,X1)*mr,dot(uSd,Y1),dot(uSd,F/d),clamp(log2(Z.w*d/max(1.,2.*s*z*projectionMatrix[1][1]*uH))-.35,0.,3.));o2=vec4(uM*clamp((f-f0-.15)/.7,0.,1.),Z.z,1./S.xy);
-wy=k>13.5?1.:(p.y-aQ.w)/(.25+s*.22);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);return;}
-if(k<.5||k==4.||k==8.){if(k==4.)s*=mix(.5,1.,min(1.,u*7.))*(1.-u*.3);float a=k==8.?0.:m.z*6.283+(k<.5?u*(m.z-.5)*1.4:0.);vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*q;e=r;p+=(R*r.x+T*r.y)*s;}
+wy=k>13.5?1.:(p.y-aQ.w)/(.25+s*.22);vec4 mv=viewMatrix*vec4(p,1.);vd=-mv.z;gl_Position=projectionMatrix*mv;return;}
+// 섬광은 맞은 몸이나 벽에 반쯤 묻히지 않게 보는 쪽으로 당겨 그린다(크기는 보이는 그대로)
+if(k<.5||k==4.||k==8.){if(k==4.){float pl=min(s,d*.4);p+=F/d*pl;s*=(d-pl)/d*mix(.5,1.,min(1.,u*7.))*(1.-u*.3);}float a=k==8.?0.:m.z*6.283+(k<.5?u*(m.z-.5)*1.4:0.);vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*q;e=r;p+=(R*r.x+T*r.y)*s;}
 else if(k==3.){vec3 w=normalize(vec3(fract(m.z*7.1),fract(m.z*13.7),fract(m.z*29.3))-.5);float a=m.z*40.+m.w;vec3 v=vec3(q*s,0.),z=vec3(0.,0.,1.);p+=v*cos(a)+cross(w,v)*sin(a)+w*dot(w,v)*(1.-cos(a));nn=z*cos(a)+cross(w,z)*sin(a)+w*w.z*(1.-cos(a));}
 else if(k>8.5){vec4 r=aQ;vec3 v=vec3(q*s,0.);p+=v+2.*cross(r.xyz,cross(r.xyz,v)+r.w*v);}
 else{vec3 ax=ln>1e-4?aQ.xyz/ln:T,sd=normalize(cross(ax,F)+R*1e-4);
 float hl=k==7.?ln*.5:k==6.?ln*.5+s*.12:k==2.?s*1.45:s+ln*.5;if(k==7.)p+=ax*ln*.5;if(k==2.)p+=ax*hl*.42;
 if(k==1.||k==5.){m.w=hl/s;float w=max(s,px);c.a*=s/w;s=w;}
 p+=sd*q.x*s+ax*q.y*hl;}
-if(k==7.)e=vec2(ln,m.x*.5);wy=p.y;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-  fragmentShader: `varying vec2 q,e;varying vec3 nn;varying float wy;flat varying vec4 c,m;flat varying vec3 l;flat varying float k;varying vec4 t;flat varying vec4 o0,o1,o2;uniform sampler2D tB,tF,tS,tR,tW;
+if(k==7.)e=vec2(ln,m.x*.5);wy=p.y;vec4 mv=viewMatrix*vec4(p,1.);vd=-mv.z;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader: `varying vec2 q,e;varying vec3 nn;varying float wy,vd;flat varying vec4 c,m;flat varying vec3 l;flat varying float k;varying vec4 t;flat varying vec4 o0,o1,o2;uniform sampler2D tB,tF,tS,tR,tW,tD;uniform vec4 uR;
 ${LIB}
 vec4 cel(vec2 v,vec2 o){v=clamp(v,.006,.994);v=vec2(o.x+v.x,o.y-v.y)*o2.zw;float L=o1.w;vec4 x=k<11.5?textureLod(tB,v,L):k<12.5?textureLod(tF,v,L):k<13.5?textureLod(tS,v,L):k<14.5?textureLod(tR,v,L):textureLod(tW,v,L);return vec4(x.rgb*x.a,x.a);}
 void main(){float u=m.y,s=m.z*50.,r=length(q),a=0.,cov=0.,h;vec3 o=c.rgb;
@@ -180,14 +192,62 @@ a*=smoothstep(0.,.14,y)*smoothstep(1.,.45,y+(n-.5)*.5)*(1.-pow(abs(x),5.))*min(1
 else if(k==8.){if(r>1.)discard;float z=sqrt(1.-r*r),n=n3(vec3(q*2.2,z*2.2+uT*.6+s)),n2=n3(vec3(q*5.5,z*5.5-uT*.9+s)),f=pow(r,5.),v=fil(n,.012)*.8+fil(n2,.01)*.35,p=fract(uT*.55+s)*2.6-.8,w=exp(-pow((e.y-p)*5.,2.));
 h=f*.62+v*(.12+f*.6+w*.5)+w*.03;a=clamp(h,0.,1.)*smoothstep(1.,.97,r)*min(1.,u*16.)*(1.-smoothstep(.6,1.,u))*smoothstep(0.,.35,wy);o=rm2(c.rgb,h*1.1);cov=.14;}
 else if(k==9.){if(r>1.)discard;float R=m.x*.5,g=atan(q.y,q.x)+(1.-r)*m.w*3.2+uT*m.w*1.5;vec2 d=vec2(cos(g),sin(g))*r*R;
-float n=n3(vec3(d*.8,s+uT*.22)),n2=n3(vec3(d*2.3,s-uT*.35)),f=min(1.,u*14.)*(1.-smoothstep(.75,1.,u)),x=(1.-r)*R,lava=step(m.w,.01);
-float v=fil(n,.014)*.95+fil(n2,.012)*.5*smoothstep(.35,.7,n),b=exp(-abs(x-.14)*24.)*.85+exp(-abs(x-.42)*34.)*.4+exp(-x*2.2)*.16,pu=exp(-pow((r-fract(uT*.45+s))*7.,2.))*.35;
-h=(v*(.35+.5*r+pu)+b+pu*.25+max(0.,n-.55)*lava)*f;a=clamp(h*.95+.1*(1.-r)*f+lava*.42*f*smoothstep(1.,.8,r),0.,1.)*smoothstep(1.,.985,r);o=rm2(c.rgb,h*1.05)*mix(1.,smoothstep(.0,.25,h),lava);cov=mix(.16,.75,lava);}
+float n=n3(vec3(d*.8,s+uT*.22)),n2=n3(vec3(d*2.3,s-uT*.35)),f=min(1.,u*14.)*(1.-smoothstep(.75,1.,u)),x=(1.-r)*R;
+if(m.w<.01){
+// 달궈진 땅: 그을린 판이 갈라지고 그 금으로 불빛이 샌다. 뜨거운 자리는 천천히 옮겨 다니고 가장자리에는 가는 테 하나만 둔다
+vec2 P=d*1.3+s+(vec2(n3(vec3(d*2.1,s)),n3(vec3(d*2.1+7.,s+3.)))-.5)*.62,I=floor(P),Fr=P-I;float A=8.,B=8.;
+for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 G=vec2(float(i),float(j)),O=vec2(hc(I+G),hc(I+G+17.3));float D=length(G+O-Fr);if(D<A){B=A;A=D;}else if(D<B)B=D;}
+float e=B-A,ht=smoothstep(.36,.7,n+(1.-r)*.08),ed=smoothstep(1.,.7,r+(n2-.5)*.32),ck=1.-smoothstep(0.,.025+.1*ht*n2,e);
+h=((ck*(.05+.95*ht)+(1.-smoothstep(0.,.5,e))*.34*ht*ht+max(0.,n-.66)*1.5)*ed+exp(-abs(x-.1)*26.)*.5)*f;
+a=clamp(.55*ed*f+h,0.,1.)*smoothstep(1.,.985,r);o=rm2(c.rgb,h*1.1)*smoothstep(0.,.2,h)+vec3(.016,.012,.012);cov=.92-.5*min(1.,h);}
+else{float v=fil(n,.014)*.95+fil(n2,.012)*.5*smoothstep(.35,.7,n),b=exp(-abs(x-.14)*24.)*.85+exp(-abs(x-.42)*34.)*.4+exp(-x*2.2)*.16,pu=exp(-pow((r-fract(uT*.45+s))*7.,2.))*.35;
+h=(v*(.35+.5*r+pu)+b+pu*.25)*f;a=clamp(h*.95+.1*(1.-r)*f,0.,1.)*smoothstep(1.,.985,r);o=rm2(c.rgb,h*1.05);cov=.16;}}
 else{if(r>1.)discard;float R=m.x*.5,n=n3(vec3(q*R*1.1,s))*.6+n3(vec3(q*R*3.4,s+5.))*.4;h=1.-r+(n-.5)*1.1;a=smoothstep(.08,.6,h)*.8*(1.-smoothstep(.55,1.,u));
 float w=n3(vec3(q*R*1.5+3.,s+20.)),w2=n3(vec3(q*R*3.6,s+30.)),g=(fil(w,.012)+fil(w2,.008)*.45)*smoothstep(.05,.7,h)*pow(max(0.,1.-u*2.2),1.6);
 o=vec3(.012,.01,.012)+rm2(c.rgb,g*1.1)*g*1.5;a=max(a,clamp(g*1.2,0.,1.));cov=1.-min(1.,g*1.4)*.7;}
-a*=c.a;if(a<.003)discard;${END}`,
+a*=c.a;
+// 부피가 있는 것은 벽이나 몸과 만나는 자리에서 칼같이 잘리지 않고 스며든다
+if(uR.x>0.&&(k<.5||k==2.||k==4.||k==7.||k==8.||(k>10.5&&k<13.5)))a*=clamp((uR.z*uR.w/(uR.w-textureLod(tD,gl_FragCoord.xy*uR.xy,0.).r*(uR.w-uR.z))-vd)/clamp(m.x*.16,.1,.6),0.,1.);
+if(a<.003)discard;${END}`,
 });
+let nd = 0, // 깊이를 읽는 알갱이 수. 없으면 깊이를 뜨지 않는다
+  lampK = 0.3; // 등이 알갱이를 비추는 세기
+quads.m.onBeforeRender = () => {
+  dep.uR.value.x = 0;
+  if (nd) G.grabDepth?.();
+};
+/* 열 아지랑이: 뜨거운 알갱이만 작은 그림에 따로 그려 두면 후처리가 그만큼 뒤의 풍경을 흔든다(post.js). 같은 묶음을 다른 셰이더로 한 번 더 그릴 뿐이다 */
+const heat = (G.fxHeat = { scene: new THREE.Scene(), on: false });
+{
+  const m = new THREE.Mesh(
+    quads.g,
+    new THREE.ShaderMaterial({
+      uniforms: uni,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      vertexShader: `attribute vec4 aP,aQ,aC,aM;varying vec2 q;varying vec3 w;varying float vd,A;
+void main(){float k=aP.w,u=aM.y,s=aM.x*.5;q=position.xy;vec3 p=aP.xyz;
+A=(k==12.?(1.-u)*min(1.,u*5.):k==11.?max(0.,1.-u*2.5)*1.3:k==2.?(1.-u)*.6:0.)*min(1.,aC.a)*smoothstep(1.,3.,distance(cameraPosition,p));
+if(A<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),T=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+// 더운 공기는 불 위로 길게 오른다
+p.y+=k==11.?s*.15:k==12.?s:s*1.1;p+=R*q.x*(k==11.?s*1.1:k==12.?s*.7:s*1.4)+T*q.y*(k==11.?s*1.1:k==12.?s*1.5:s*2.);
+w=p;vec4 mv=viewMatrix*vec4(p,1.);vd=-mv.z;gl_Position=projectionMatrix*mv;}`,
+      fragmentShader: `uniform sampler2D tD;uniform vec4 uR;varying vec2 q;varying vec3 w;varying float vd,A;
+${LIB}
+void main(){float r=dot(q,q);if(r>=1.)discard;
+// 더운 공기보다 앞에 있는 것은 흔들리지 않는다
+float f=(1.-r)*(1.-r)*A*clamp((uR.z*uR.w/(uR.w-textureLod(tD,gl_FragCoord.xy*uR.xy*4.,0.).r*(uR.w-uR.z))-vd)*1.5,0.,1.);
+vec3 p=vec3(w.x*2.3,w.y*1.5-uT*2.6,w.z*2.3);gl_FragColor=vec4((vec2(n3(p),n3(p.zyx+vec3(11.,3.,7.)))-.5)*f*2.6,0.,1.);}`,
+    }),
+  );
+  m.frustumCulled = false;
+  heat.scene.add(m);
+}
 // 활: 고리는 한 바퀴, 베기는 일부. 세로 단 두 줄뿐이라 빈 화소를 거의 칠하지 않는다
 const arcs = batch(new THREE.PlaneGeometry(1, 1, 56, 1).translate(0.5, 0.5, 0), ['aP', 'aQ', 'aC', 'aM', 'aW'], AN, {
   vertexShader: `attribute vec4 aP,aQ,aC,aM,aW;varying vec2 v,d;varying float F;flat varying vec4 c,m;flat varying float R;
@@ -292,7 +352,7 @@ export function emit(p, v, o) {
   } else if (k === 2 && have[1] && !o.x && q.size > 0.35) {
     // 분사구처럼 작거나 방향이 정해진 불은 예전 획이 낫다
     q.k = K.fire;
-    q.size *= 2.5;
+    q.size *= 2.5 * (0.62 + Math.random() ** 2 * 1.15); // 키가 제각각이어야 같은 불길을 줄지어 찍은 것처럼 보이지 않는다(평균은 그대로)
     q.life *= 1.3;
     q.v.multiplyScalar(0.5).setY(q.v.y * 0.3); // 치솟고 너울거리는 것은 그림 안에 있다. 뿌리는 제자리에 둔다
     q.x.copy(UP);
@@ -426,13 +486,17 @@ export function updateParticles(dt) {
   const w = Math.min(1, warp.t / warp.life);
   warp.r = warp.size * (1 - (1 - w) ** 3);
   warp.a = warp.k * (1 - w) ** 1.5;
-  lamp.intensity = lamp.intensity < 0.05 ? 0 : lamp.intensity * Math.exp(-10 * dt);
+  spot.I = spot.I < 0.05 ? 0 : spot.I * Math.exp(-10 * dt);
+  spot.idle = spot.hit ? 0 : spot.idle + dt;
+  spot.run = spot.idle < 0.1 ? spot.run + dt : 0;
+  spot.hit = false;
+  hot.length = nd = 0;
   uni.uM.value = gfx() < 2 ? 0 : 1;
   uni.uH.value = renderer.domElement.height * 0.5;
   uni.uT.value = (uni.uT.value + dt) % 600;
   uni.uSun.value.copy(sun.color).multiplyScalar(sun.intensity * 0.28);
   uni.uSky.value.copy(hemi.color).lerp(hemi.groundColor, 0.3).multiplyScalar(hemi.intensity * 0.3).add(_c.setScalar(0.02));
-  uni.uLc.value.copy(lamp.color).multiplyScalar(lamp.intensity * 0.3);
+  uni.uLc.value.copy(lamp.color).multiplyScalar(lamp.intensity * lampK);
   if (!asked) loadSheets();
   camera.getWorldDirection(_look);
   soft.length = rest.length = 0;
@@ -451,6 +515,7 @@ export function updateParticles(dt) {
       A[i + 2] += q.on.z;
     }
     A[i + 3] = q.k;
+    if (q.k < 1 || q.k === 2 || q.k === 4 || q.k === 7 || q.k === 8 || (q.k > 10 && q.k < 14)) nd++;
     A[i + 4] = f ? q.q.x : q.x.x;
     A[i + 5] = f ? q.q.y : q.x.y;
     A[i + 6] = f ? q.q.z : q.x.z;
@@ -489,6 +554,11 @@ export function updateParticles(dt) {
       else if (q.k === FLOW[0] || q.k === K.fire) q.x.set(v.x * 0.16, 1, v.z * 0.16);
     }
     if (q.t <= 0) continue;
+    if ((q.k === 2 || q.k === 11 || q.k === 12) && q.a > 0) {
+      const h = heatOf(q);
+      // 가까운 불, 그리고 지금 비추고 있는 불을 먼저 친다(두 불 사이를 오가며 깜빡이지 않게)
+      if (h > 0.02) hot.push(q), (q.w = ((h * q.a * q.size * q.size) / (1 + E.distanceToSquared(q.p) * 0.004)) * (glow.I && q.p.distanceToSquared(glow.p) < 36 ? 1.6 : 1));
+    }
     if (q.k === 0 || q.k > 10) {
       q.far = (q.p.x - E.x) * _look.x + (q.p.y - E.y) * _look.y + (q.p.z - E.z) * _look.z - (q.k === 12 ? 0.6 : 0);
       soft.push(q);
@@ -499,6 +569,41 @@ export function updateParticles(dt) {
   for (const q of soft) put(q, Math.min(1, q.t / q.life));
   for (const q of rest) put(q, Math.min(1, q.t / q.life));
   quads.up(n);
+  // 가장 뜨거운 불 둘레의 무게중심에 등을 둔다. 불이 타는 동안 둘레가 함께 밝고, 알갱이가 나고 지는 대로 일렁인다
+  let top = null,
+    I = 0;
+  for (const q of hot) if (!top || q.w > top.w) top = q;
+  if (top) {
+    let W = 0;
+    _f.set(0, 0, 0);
+    for (const q of hot)
+      if (q.p.distanceToSquared(top.p) < 36) {
+        _f.addScaledVector(q.p, q.w);
+        W += q.w;
+      }
+    _f.multiplyScalar(1 / W);
+    if (top.k !== 11) _f.y += top.size * 0.2; // 불길은 뿌리가 바닥이다
+    if (glow.I && glow.p.distanceToSquared(_f) > 36) glow.I = 0; // 다른 불로 옮겨 갈 때는 꺼졌다 켜진다
+    if (glow.I) glow.p.lerp(_f, 1 - Math.exp(-12 * dt));
+    else glow.p.copy(_f);
+    glow.c.copy(top.c);
+    glow.d = Math.min(40, 6 + top.size * 4);
+    I = 13 * top.size * Math.sqrt(heatOf(top) * Math.min(1, top.a)) * (E.distanceToSquared(_f) < 4 ? 0.25 : 1);
+  }
+  glow.I += (I - glow.I) * (1 - Math.exp(-(I > glow.I ? 40 : 8) * dt));
+  if (glow.I < 0.05) glow.I = 0;
+  heat.on = !CALM && hot.length > 0;
+  // 매 장면 켜 두는 빛(서커스의 연출 조명, 대화의 얼굴 보조광, 장판)은 부르는 쪽이 쥐고 있다. 타는 불이 그 자리를 빼앗으면 장면의 빛이 두 자리를 오가며 깜박인다.
+  // 쥔 빛이 약하고 바로 곁에서 불이 타면 자리는 그대로 두고 불의 밝기까지만 끌어올린다(lift). 아무도 쥐지 않았을 때는 눈에 더 밝게 보이는 쪽이 등을 갖는다
+  const held = spot.run > 0.25,
+    g = !held && glow.I / (1 + E.distanceToSquared(glow.p) / 150) > spot.I ? glow : spot,
+    lift = held && spot.I < 12 && glow.I > spot.I ? Math.max(0, Math.min(1, 1.6 - spot.p.distanceToSquared(glow.p) / 64)) : 0;
+  lamp.position.copy(g.p);
+  lamp.color.copy(g.c);
+  if (lift) lamp.color.lerp(glow.c, lift * (1 - spot.I / glow.I));
+  lamp.intensity = g.I + (glow.I - g.I) * lift;
+  lamp.distance = g.d + Math.max(0, glow.d - g.d) * lift;
+  lampK = g === glow ? 0.1 : 0.3 - 0.2 * lift * (1 - spot.I / Math.max(spot.I, glow.I, 1e-3)); // 제 불빛에 연기가 온통 주황으로 물들지 않게
   const B = arcs.a;
   n = 0;
   for (const q of arc) {
@@ -543,12 +648,12 @@ export function spark(p, n, sp, dir, c = 0xffb45a) {
 export function flash(p, c, k) {
   // 1인칭에서 손이 하얗게 타지 않게 눈앞의 빛은 줄인다
   const I = k * 60 * Math.min(1, 0.3 + k * 0.15) * (camera.position.distanceToSquared(p) < 4 ? 0.25 : 1);
-  if (I < lamp.intensity) return;
-  lamp.position.copy(p);
-  lamp.position.y += 0.8;
-  lamp.color.set(c);
-  lamp.distance = Math.min(60, 7 + k * 8);
-  lamp.intensity = I;
+  spot.hit = true;
+  if (I < spot.I) return;
+  spot.p.copy(p).y += 0.8;
+  spot.c.set(c);
+  spot.d = Math.min(60, 7 + k * 8);
+  spot.I = I;
 }
 /* 폭발 한 번. R 불덩이 반지름. 번쩍임 → 불덩이 → 파편과 불티 → 검은 연기 → 바닥 그을음. c 를 바꾸면 그 색의 힘이 터진다 */
 export function blast(p, R, c = 0xff8a2a) {
@@ -571,6 +676,9 @@ export function blast(p, R, c = 0xff8a2a) {
   }
   for (let i = 0, n = Math.min(26, 5 + R * 4); i < n; i++) emit(p, _e.set(rv(), Math.random() * 1.1, rv()).multiplyScalar(R * (2.4 + Math.random() * 3)), { k: 1, c: i % 3 ? c : hot, size: 0.07, life: 0.55 + R * 0.09, g: 9, drag: 1.5, a: 1, swirl: 2 });
   for (let i = 0; i < Math.min(9, R * 2.2); i++) emit(p, _e.set(rv(), 0.2 + Math.random() * 0.9, rv()).setLength(R * (3.6 + Math.random() * 2)), { k: 3, c: 0x3a322e, size: 0.07 + R * 0.025, life: 1.1, g: 13, drag: 0.6, a: 1, swirl: 0 }).t = -0.16; // 불덩이 밖에서부터 보인다
+  // 불덩이가 걷힌 자리에 천천히 떠오르다 꺼지는 잿불
+  for (let i = 0, n = Math.min(14, 3 + R * 3); i < n; i++)
+    emit(_f.set(p.x + rv() * R * 0.5, p.y + Math.random() * R * 0.6, p.z + rv() * R * 0.5), _e.set(rv() * 0.8, 0.8 + Math.random() * 1.6, rv() * 0.8), { k: 1, c, size: 0.05, life: 1.3 + R * 0.25, g: -0.6, drag: 1.2, a: 1, swirl: 5 }).t = -0.2 - Math.random() * 0.3;
   if (R > 1.2 && p.y - fl < R * 0.7) mark(_g.set(p.x, fl + 0.03, p.z), R * 0.85, c === 0xff8a2a ? 0x8a2c08 : c, UP, 3 + R * 0.5);
   if (big && warp.t > 0.3) bend(p, R * 2.2, Math.min(1.2, 0.35 + R * 0.1), 0.55);
 }

@@ -104,7 +104,7 @@ function shootOne() {
   d.z += rv() * 0.007;
   let t = far,
     hit = null;
-  for (const f of G.boss ? [...foes, G.boss] : foes) {
+  for (const f of G.boss ? [...foes, ...G.marks] : foes) {
     if (!alive(f)) continue;
     const l = _a.set(f.p.x - o.x, 0, f.p.z - o.z).dot(_w.set(d.x, 0, d.z)) / (d.x * d.x + d.z * d.z || 1e-6);
     if (l < t0 - 0.5 || l > t + 1.5) continue;
@@ -168,7 +168,7 @@ export function volley() {
 // 보는 쪽에 가까운 적부터 나눠 겨눈다. 적이 없으면 보는 곳으로 간다
 function launch(R, d, at, dmg) {
   const L = [];
-  for (const f of G.boss ? [...foes, G.boss] : foes) {
+  for (const f of G.boss ? [...foes, ...G.marks] : foes) {
     if (!alive(f)) continue;
     const l = body(f).sub(R.S.p).length(),
       a = _b.dot(d) / (l || 1);

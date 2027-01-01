@@ -99,6 +99,21 @@ if (!ROLE) {
     const m = F.spawnFoe(0, S.p.x - 1, S.p.z - 3, 0); m.hp = m.max = 1e4; C.seize(S, m); S.hook.on = true; run(20); for (let i = 0; i < 900 && (B.p.y > 0.3 || B.act); i++) run(1); face(12); P.carry(m, S.p.clone().add({ x: 0, y: 0, z: -2 }));
     const b0 = B.hp, held = S.hold?.p === m; flick(); for (let i = 0; i < 150 && B.hp === b0; i++) run(1); ok(`던진 졸개가 빌런에게 맞음 ${b0.toFixed(0)} → ${B.hp.toFixed(0)}`, held && B.hp < b0, B.p.toArray().map((x) => x.toFixed(0)) + ' / ' + S.p.toArray().map((x) => x.toFixed(0))); R.stopRaid(); G.start(); run(3);
   }
+  if (on('far')) {
+    // 건물 충돌체는 영웅 둘레 두 블록에만 있다. 높은 곳에서 세 블록 넘게 던진 몸도 먼 건물의 지붕과 벽을 지나가지 않는다
+    const Cm = G.mods.cityMod, cell = (v) => Math.round(v / 44), hx = 24, hz = 0, g = 20, Tt = 3, boxAt = (x, y, z, m) => Cm.near(x, z, x, z).some((b) => x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m && y < b.y1 + m && y > b.y0 - m);
+    const cand = []; for (let i = -4; i <= 6; i++) for (let j = -5; j <= 5; j++) if (Math.max(Math.abs(i - cell(hx)), Math.abs(j - cell(hz))) >= 3) for (const b of Cm.near(i * 44, j * 44, i * 44, j * 44)) if (b.x1 - b.x0 > 10 && b.z1 - b.z0 > 10 && b.y1 > 15) cand.push(b);
+    cand.sort((a, b) => b.y1 - a.y1); let did = 0;
+    for (const b of cand) {
+      const to = { x: (b.x0 + b.x1) / 2, y: b.y1, z: (b.z0 + b.z1) / 2 }, from = { x: hx, y: b.y1 + 44, z: hz - 2 }, v = { x: (to.x - from.x) / Tt, y: (to.y - from.y) / Tt + (g / 2) * Tt, z: (to.z - from.z) / Tt };
+      let clear = Math.hypot(v.x, v.z) < 58; for (let t = 0.1; clear && t < Tt - 0.2; t += 0.04) clear = !boxAt(from.x + v.x * t, from.y + v.y * t - (g / 2) * t * t, from.z + v.z * t, 2);
+      if (!clear) continue;
+      home(); const f = catchFoe(0, 6); f.hp = f.max = 1e5; S.hp = S.hpMax = 1e6; const had = S.hold?.p === f; put(hx, hz, from.y + 1); P.carry(f, S.p.clone().set(from.x, from.y, from.z)); C.hurl(S, f, S.p.clone().set(v.x, v.y, v.z), 0);
+      let far = 0, deep = 0, bump = 0, last = speed(f), top = 0; run(420, () => { if (!f.B) return; const c = chest(f), s = speed(f), d = Math.max(Math.abs(cell(c.x) - cell(S.p.x)), Math.abs(cell(c.z) - cell(S.p.z))); far = Math.max(far, d); deep += boxAt(c.x, c.y, c.z, -0.6); if (d >= 3 && c.y > 3 && last - s > 8) { bump++; top = Math.max(top, c.y); } last = s; });
+      ok(`세 블록 밖 높이 ${b.y1.toFixed(0)}m 지붕으로 던진 몸이 건물을 지나가지 않음`, had && far >= 3 && !deep && bump > 0, `떨어진 블록 ${far}, 건물 속 ${deep}프레임, 부딪힘 ${bump}번(높이 ${top.toFixed(0)}m)`); S.hp = S.hpMax = 100; did = 1; break;
+    }
+    ok('먼 지붕으로 던질 자리를 찾음', did, `후보 ${cand.length}`); home();
+  }
   if (on('net')) {
     const a = fork(ME, ['host']), b = fork(ME, ['guest']); a.on('message', (m) => b.connected && b.send(m)); b.on('message', (m) => a.connected && a.send(m));
     const kill = setTimeout(() => { console.log('실패 시간 초과'); a.kill(); b.kill(); process.exit(1); }, 90000); let n = 0; for (const x of [a, b]) x.on('exit', (c) => { if (c) process.exitCode = 1; if (++n === 2) { clearTimeout(kill); process.exit(); } });

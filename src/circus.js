@@ -130,10 +130,20 @@ ${mode ? '' : 'if(vB.z<1.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffus
 else{float h=vW.y,rb=abs(fract(vS.x*.5+.25)-.5)*2.,crowd=smoothstep(-.35,.5,h-2.35-.55*n3(vec3(vS.x*5.,1.,2.))-.4*n3(vec3(vS.x*13.,4.,2.)));
 float g=(.42+.95*exp(-pow((h-5.4)/3.6,2.)))*mix(.38,1.,crowd)*(.78+.44*n3(vec3(vS.x*4.,vS.y*.35,uT*.25)))*mix(.5,1.,smoothstep(0.,.07,rb));
 if(vB.z>.5)g*=.55;totalEmissiveRadiance+=(al*.8+al*al*.9)*vec3(1.75,.98,.46)*g*.62+al*fake(wN)*.35;}`,
-        // 구멍 가장자리의 불씨와 천을 타고 오르는 불길
-        `float ed=smoothstep(.09,.0,hole),fl=n3(vec3(vO.x*1.6,vO.y*1.1-uT*2.4,vO.z*1.6))*.65+n3(vec3(vO.x*4.1,vO.y*2.7-uT*5.2,vO.z*4.1))*.45;
-float f2=smoothstep(.42,.95,fl)*smoothstep(.34,.02,hole);
-totalEmissiveRadiance+=vec3(1.,.14,.015)*ed*(.5+1.5*fl)+mix(vec3(.75,.07,.004),vec3(1.,.42,.08),f2*f2)*f2*1.9+diffuseColor.rgb*fake(wN);`,
+        // 타는 천. 밝은 곳은 구멍 가장자리의 가는 불씨 선과 그 위의 천을 핥아 오르는 불길뿐이다(천막 전체가 하얗게 뜨지 않게).
+        // 가장자리 바깥은 검게 탄 띠와 누렇게 그을린 띠, 띠 안에는 숨 쉬는 잔불과 불티. 성한 천에는 안쪽의 불빛이 줄무늬째 붉게 비쳐 나온다.
+        // 불길: 0.9m 아래가 타고 있으면(bl 이 작으면) 가장자리에서 d 미터 위라고 보고, 멀수록 가늘어지는 혀 모양을 위로 흘린다. 뿌리는 노랗고 끝은 붉다
+        `diffuseColor.rgb*=mix(vec3(.5,.36,.27),vec3(1.),smoothstep(.1,.42,hole));
+vec3 em=vec3(0.);
+if(gl_FrontFacing&&vB.z<1.5)em+=diffuseColor.rgb*vec3(1.5,.4,.07)*(.25+.5*n3(vec3(vO.x*.5,vO.y*.22-uT*.35,vO.z*.5)))*mix(1.,.45,smoothstep(2.,12.,vW.y));
+if(hole<.36){vec3 lo=vO-vec3(0.,.9,0.),fp=vec3(vO.x*2.3+.5*sin(vO.y*.9+uT*1.7),vO.y*.62-uT*2.6,vO.z*2.3+.5*cos(vO.y*.8+uT*1.3));
+float bl=fb(lo*.55+3.)*1.02+(n3(lo*3.1)-.5)*.16-vB.x*uBurn,d=hole>bl?hole*.9/(hole-bl):9.,r=d/2.4;
+float fl=n3(fp)*.52+n3(fp*2.2+5.)*.31+n3(fp*4.9+9.)*.17,it=smoothstep(.2+.62*r,.42+.62*r,fl)*smoothstep(1.1,.6,r),ht=it*(1.-.7*r);
+vec3 fc=mix(mix(vec3(.8,.07,0.),vec3(1.,.36,.05),smoothstep(0.,.5,ht)),vec3(1.,.6,.2),smoothstep(.55,1.,ht));
+float ed=smoothstep(.03,0.,hole),sm=smoothstep(.16,.02,hole)*smoothstep(.45,.8,n3(vO*6.+vec3(0.,uT*.25,0.)));
+float sp=step(.86,n3(vO*19.+vec3(0.,uT*.6,0.)))*smoothstep(.22,.03,hole)*max(0.,.4+.6*sin(uT*7.+vO.x*31.+vO.y*17.));
+em+=fc*it*(.8+.9*ht)+vec3(1.,.3,.04)*ed*(1.1+1.7*fl)+vec3(.9,.09,.01)*sm*.8+vec3(1.,.45,.1)*sp*1.4;}
+totalEmissiveRadiance+=em+diffuseColor.rgb*fake(wN);`,
       ][mode],
     },
     { side: THREE.DoubleSide },
@@ -1069,6 +1079,31 @@ function burn() {
   }
   return o;
 }
+// 쇠사슬: 점들을 따라 길쭉한 고리를 번갈아 돌려 잇는다
+function chain(pts, r = 0.032, c = RUST2) {
+  const cv = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))),
+    n = Math.round(cv.getLength() / (r * 2.3));
+  return Array.from({ length: n + 1 }, (_, i) => paint(new THREE.TorusGeometry(r, r * 0.3, 4, 8).scale(1.5, 1, 1).rotateX(i & 1 ? PI / 2 : 0).applyQuaternion(_q.setFromUnitVectors(_a.set(1, 0, 0), cv.getTangentAt(i / n))).translate(...cv.getPointAt(i / n).toArray()), c));
+}
+// 닫힌 문 두 곳. 가로로 댄 널빤지 두 짝(재질의 나뭇결이 가로로 흐른다)을 안쪽 띠장으로 엮었고, 손잡이 고리에 쇠사슬을 두 번 감아 밖에서 자물쇠를 채웠다. 사슬 한 가닥은 문틈으로 안쪽 고리까지 감겨 있다
+function gate() {
+  const H = [];
+  for (const s of [1, -1]) {
+    const z = s * 11.74,
+      zo = z + s * 0.07,
+      zi = z - s * 0.06;
+    for (const x of [-1, 1]) {
+      for (let i = 0; i < 10; i++) H.push(cbox(i & 1 ? WOOD : '#a8875f', 1.44, 0.28, 0.05, 0.012, x * 0.76, 0.275 + i * 0.295, z));
+      for (const u of [0.14, 1.38]) H.push(cbox('#3a2a20', 0.13, 2.9, 0.04, 0.01, x * u, 1.6, z - s * 0.045));
+      H.push(put(cbox('#3a2a20', 0.13, 3.05, 0.035, 0.01), x * 0.76, 1.6, z - s * 0.043, 0, 0, x * s * 0.4));
+      for (const q of [zo - s * 0.02, zi]) H.push(paint(new THREE.TorusGeometry(0.075, 0.013, 5, 12).translate(x * 0.22, 1.13, q), STEEL), cbox(STEEL, 0.05, 0.09, 0.02, 0.006, x * 0.22, 1.22, q + (q === zi ? s : -s) * 0.012));
+    }
+    H.push(chain([[-0.22, 1.06, zo], [-0.1, 0.98, zo + s * 0.012], [0.02, 0.95, zo], [0.13, 0.99, zo + s * 0.012], [0.22, 1.06, zo]]), chain([[-0.22, 1.08, zo + s * 0.03], [0, 1.03, zo + s * 0.04], [0.22, 1.08, zo + s * 0.03]]));
+    H.push(cbox(STEEL, 0.1, 0.11, 0.04, 0.012, 0.03, 0.85, zo + s * 0.01), paint(new THREE.TorusGeometry(0.035, 0.009, 5, 10, PI).translate(0.03, 0.905, zo + s * 0.01), STEEL));
+    H.push(chain([[-0.22, 1.06, zi], [-0.08, 0.99, zi - s * 0.012], [0.06, 0.98, zi], [0.22, 1.06, zi]]), chain([[0.22, 1.05, zi], [0.25, 0.82, zi - s * 0.02], [0.23, 0.58, zi - s * 0.01]]), chain([[0, 0.99, zi], [0, 0.975, z], [0, 0.97, zo]]));
+  }
+  return group([finish(join(H), MATS, { ao: 0.6, floor: false, cell: 0.1 }), hard(), 1]);
+}
 
 /* ───── 상태 ───── */
 let root = null,
@@ -1076,8 +1111,8 @@ let root = null,
   age = 0, // 지금 상태가 된 뒤 흐른 시간
   owe = [0, 0, 0]; // 다음에 뿜을 불, 연기, 불티의 나머지
 const sets = {},
-  SHOW = { ruin: ['ruin'], lit: ['tent', 'lit'], burn: ['tent', 'burn'] },
-  MAKE = { tent: frame, lit, burn };
+  SHOW = { ruin: ['ruin'], lit: ['tent', 'lit'], burn: ['tent', 'burn', 'gate'] },
+  MAKE = { tent: frame, lit, burn, gate };
 export function initCircus() {
   root = new THREE.Group();
   root.position.set(LOT.x, 0, LOT.z);
@@ -1086,8 +1121,9 @@ export function initCircus() {
   circus(now);
 }
 // 'ruin' 불탄 터, 'lit' 그날 밤의 천막, 'burn' 타오르는 천막. 천막은 처음 부를 때 만든다
-export function circus(state) {
+export function circus(state, t) {
   if (state !== now) age = 0;
+  if (t) age = t; // 이미 t 초 동안 그 상태였던 것으로 한다(두 시간째 타는 천막)
   now = state;
   if (!root) return;
   for (const k of SHOW[now])
@@ -1100,6 +1136,15 @@ export function circus(state) {
   F.uGrit.value = { ruin: 1, lit: 0.12, burn: 0.5 }[now];
 
   now === 'ruin' ? F.uRim.value.set(0.06, 0.08, 0.12) : F.uRim.value.set(0, 0, 0);
+}
+// 그날 밤의 문: 막이 오르면 두 문을 닫고 쇠사슬을 건다(on 이 false 면 뜯겨 나간 문). 상태를 바꾸면 'lit' 은 열리고 'burn' 은 닫힌다
+export function shut(on = true) {
+  if (!root || now === 'ruin') return;
+  if (on && !sets.gate) {
+    root.add((sets.gate = gate()));
+    warm(sets.gate);
+  }
+  if (sets.gate) sets.gate.visible = !!on;
 }
 const at = (x, y, z) => _p.set(LOT.x + x, y, LOT.z + z),
   _p = V(),
@@ -1140,13 +1185,16 @@ export function updateCircus(dt) {
   light(1, 5, 2.4, -7, 0.08, 1.9 * f, 0.46 * f, 0.06 * f);
   light(2, -7, 2, 5, 0.09, 1.4 * f, 0.34 * f, 0.05 * f);
   flash(at(x * k, inside ? 3.4 : 5, z * k), 0xff6a28, (inside ? 0.75 : 1.8) * f);
-  const n = [34, 16, 40].map((r, i) => {
+  // 불길은 낱낱이 보일 만큼만: 객석에서 솟는 큰 불과 지붕 살을 타는 작은 불. 한 덩어리로 뭉치면 화면이 하얗게 뜬다
+  const n = [15, 16, 55].map((r, i) => {
     const m = Math.floor((owe[i] += r * dt));
     owe[i] -= m;
     return m;
   });
-  const spot = () => _p.copy(FIRES[(Math.random() * FIRES.length) | 0]).add(root.position);
-  for (let i = 0; i < n[0]; i++) fire(spot(), 3, 1.5, rr(0.7, 1.5), 4);
-  for (let i = 0; i < n[1]; i++) emit(at(rr(-2, 6), rr(7, 11), rr(-8, 1)), _v.set(rr(-0.4, 2), rr(6, 9), rr(-0.8, 0.8)), { k: 0, c: 0x0a090b, size: 4.2, life: 7, grow: 1.1, drag: 0.1, a: 0.85, swirl: 0.5 });
+  let j = 0;
+  const spot = () => _p.copy(FIRES[(j = (Math.random() * FIRES.length) | 0)]).add(root.position);
+  for (let i = 0; i < n[0]; i++) fire(spot(), 2, 0.8, j % 3 === 2 ? rr(0.6, 1.05) : rr(0.34, 0.68), 3);
+  // 연기는 불빛을 받는 밑동만 붉게 보이고 위로 갈수록 밤하늘에 묻힌다
+  for (let i = 0; i < n[1]; i++) emit(at(rr(-2, 6), rr(7, 11), rr(-8, 1)), _v.set(rr(-0.4, 2), rr(6, 9), rr(-0.8, 0.8)), { k: 0, c: 0x6e5e52, size: 4.2, life: 7, grow: 1.1, drag: 0.1, a: 0.85, swirl: 0.5 });
   for (let i = 0; i < n[2]; i++) emit(spot(), _v.set(rr(-1.5, 2.5), rr(4, 10), rr(-1.5, 1.5)), { k: 1, c: 0xff8a2a, size: 0.07, life: 2.6, drag: 0.5, g: -1, a: 1, swirl: 4 });
 }

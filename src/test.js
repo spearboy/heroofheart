@@ -31,6 +31,9 @@ import { physStats, world } from './physics.js';
 import { cars, meshes, wheelM } from './cars.js';
 import { propList } from './props.js';
 import { shock } from './impact.js';
+import * as fxMod from './fx.js';
+import * as heroFxMod from './heroFx.js';
+globalThis.__fx = { fx: fxMod, heroFx: heroFxMod, G }; // 이펙트 촬영용 창구
 import { DT, G, HH, S, cam, keys } from './core.js';
 import { reset, setChar, setSwing, setView, start, toMenu } from './game.js';
 import { drop, gotState, pack, net, newState, stat, updateRemote } from './net.js';

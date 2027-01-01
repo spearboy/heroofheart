@@ -6,7 +6,7 @@ import { cast } from './rays.js';
 import { hurt, number, shoot } from './combat.js';
 import { burst, dust, emit, flash, ring, spark, star } from './fx.js';
 import { label, net } from './net.js';
-import { PITCH } from './city.js';
+import { BASES, N, PITCH, SIDE, near as boxesAt, parks, shore } from './city.js';
 import { camera, scene } from './view.js';
 import { sfx } from './audio.js';
 import { COUNTER, FOE, MOVE, RALLY, calmDown, clang, glint, hits, initFires, lob, muzzle, posed, reachOf, stand, updateFires, wick } from './foeKinds.js';
@@ -23,9 +23,25 @@ const _v = V(),
 export const TUNE = { hp: 0.37, crew: 0.5, hit: 0.43, rise: 0.19 };
 export const FRESH = { st: 'guard', t: 0, stun: 0, mark: 0, scared: 0, hop: 0, hv: 0, todo: null, cross: null, umb: false, from: null, wake: false, aimAt: null, fell: false, h: null, hT: 0, mv: 0, pick: -1, n: 0, len: 0, jabs: 0, jabT: 0, pz: 0, numb: 0, tough: 0, buf: 0, rage: false, low: false, bare: false, back: 0, stuck: 0, rallyT: 5, spot: null, seeT: 0, see: false, once: null, prey: null, bit: 0.8 };
 export const party = () => 1 + net.players.size;
-const targets = () => (G.boss ? [...foes, G.boss] : foes); // 레이드 보스는 시민의 몸을 쓰지 않는 큰 과녁이다 (raid.js)
+const targets = () => (G.boss ? [...foes, ...G.marks] : foes); // 레이드 빌런과 그 부속은 시민의 몸을 쓰지 않는 큰 과녁이다 (gimmick.js 의 MARK)
 const above = (f, y) => (f.big ? Math.max(0, y - f.p.y - f.tall, f.p.y - y) : Math.abs(f.p.y + 0.9 - y));
 export const alive = (f) => f.st !== 'off' && f.st !== 'out' && f.hp > 0;
+// 기지 광장, 공원, 서커스 터는 열린 블록이다. 안으로 들어가 싸우고, 서 있는 높이에 걸친 상자만 비킨다 (f.wall 방금 밀어낸 상자, f.wx 그 면이 x 쪽인지)
+const openAt = (x, z, i = Math.round(x / PITCH), j = Math.round(z / PITCH)) => (!i && j === -1) || parks.has((i + N) * SIDE + j + N) || BASES.some((b) => b.i === i && b.j === j);
+function fence(f) {
+  f.wall = null;
+  if (!(f.open = openAt(f.p.x, f.p.z))) return keepOut(f);
+  shore(f.p, 0.9);
+  for (const b of boxesAt(f.p.x, f.p.z, f.p.x, f.p.z)) {
+    const x = Math.min(f.p.x - b.x0, b.x1 - f.p.x) + 0.65,
+      z = Math.min(f.p.z - b.z0, b.z1 - f.p.z) + 0.65,
+      k = Math.min(x, z) - 0.2; // 0.2m 안쪽부터 밀어내고, 그 띠에 있는 동안은 벽을 따라 돈다 (go)
+    if (x <= 0 || z <= 0 || b.y1 < 0.6 || b.y0 > 1.6) continue;
+    f.wall = b;
+    f.wx = x < z;
+    if (k > 0) f.wx ? (f.p.x += f.p.x * 2 < b.x0 + b.x1 ? -k : k) : (f.p.z += f.p.z * 2 < b.z0 + b.z1 ? -k : k);
+  }
+}
 let barM, laserM;
 export function initFoes() {
   barM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.09), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false }), foes.length * 2);
@@ -60,7 +76,7 @@ export function spawnFoe(type, x, z, ev, lv = 1) {
   f.yaw = Math.random() * 6;
   f.C.fill(0);
   f.home = V(x, 0, z);
-  keepOut(f);
+  fence(f);
   return f;
 }
 export function clearFoes(ev) {
@@ -128,7 +144,7 @@ function guarded(f, jab, from) {
   return jab === 1 && f.st === 'dodge' ? 2 : 0;
 }
 export function wound(f, dmg, kx, ky, kz, down, stun, jab = 0, from = S.p) {
-  if (f.big) return G.bossHit(dmg, stun);
+  if (f.big) return G.bossHit(dmg, stun, f);
   const g = jab ? guarded(f, jab, from) : 0;
   if (g === 1) clang(f, kx, kz);
   else if (g) sfx('whoosh', f.p, 0.8, 1.3);
@@ -280,7 +296,19 @@ function go(f, tx, tz, sp, dt, look) {
   dx /= l;
   dz /= l;
   // 건물에 막히면 가까운 모서리로 돌아간다
-  if (Math.abs(x) < 14.7 && Math.abs(z) < 14.7) {
+  const b = f.wall;
+  if (b) {
+    // 열린 블록의 상자: 가려는 쪽이 막혔으면 목표까지 덜 도는 모서리로 미끄러진다
+    const [a, s, t] = f.wx ? ['x', 'z', tz] : ['z', 'x', tx],
+      out = f.p[a] * 2 < b[a + 0] + b[a + 1] ? -1 : 1,
+      lo = b[s + 0] - 0.8,
+      hi = b[s + 1] + 0.8;
+    if ((f.wx ? dx : dz) * out < 0) {
+      f.turn ??= Math.abs(f.p[s] - lo) + Math.abs(t - lo) < Math.abs(f.p[s] - hi) + Math.abs(t - hi) ? -1 : 1;
+      if (f.wx) (dx = 0), (dz = f.turn);
+      else (dz = 0), (dx = f.turn);
+    } else f.turn = null;
+  } else if (!f.open && Math.abs(x) < 14.7 && Math.abs(z) < 14.7) {
     const ax = Math.abs(x) > Math.abs(z);
     if (ax && dx * x < 0 && l > 3) {
       dx = Math.sign(x) * 0.1;
@@ -435,8 +463,10 @@ function think(f, dt, heroes) {
         f.see = clear(f, h);
       }
       if (f.cool <= 0 && f.pick < 0 && !(f.back > 0) && (f.pick = decide(f, h, hd, high)) >= 0) {
-        turns.get(h).t = clamp(1.15 - f.lv * 0.07, 0.42, 1.1) * (party() > 1 ? 0.75 : 1);
-        FOE[f.r.type].far ? turns.get(h).r++ : turns.get(h).n++;
+        // 두 번 몰아치고 나면 숨을 고른다. 고른 박자로 끝없이 오는 것보다 밀물과 썰물이 읽히고, 썰물이 반격할 틈이다
+        const q = turns.get(h);
+        q.t = clamp(1.15 - f.lv * 0.07, 0.42, 1.1) * (party() > 1 ? 0.75 : 1) * ((q.c = (q.c || 0) + 1) % 3 ? 0.55 + 0.3 * Math.random() : 2);
+        FOE[f.r.type].far ? q.r++ : q.n++;
         f.lim = 2.2;
       }
       if (f.pick >= 0) {
@@ -680,7 +710,7 @@ function tick(dt, heroes) {
       if (f.st === 'getup') act(f, dt, null);
       else think(f, dt, heroes);
       f.p.addScaledVector(f.v, dt);
-      keepOut(f);
+      fence(f);
       f.y = damp(f.y, onRoad(f) ? 0 : 0.12, 14, dt);
       f.p.y = f.y;
       if (dist > 420) f.st = 'off';

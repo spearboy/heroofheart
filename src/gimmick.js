@@ -217,7 +217,8 @@ function meter(dt) {
   if (host()) sendBoard();
 }
 
-/* ───── 과녁: 꽃봉오리, 분신, 사슬, 묶인 동료. 보는 쪽에 가까운 하나가 빌런 대신 G.boss 가 된다 ───── */
+/* ───── 과녁: 꽃봉오리, 분신, 사슬, 묶인 동료. 보는 쪽에 가까운 하나가 G.boss(조준이 붙는 곳)이고, 때릴 수 있는 것은 MARK 전부다 ───── */
+export const MARK = []; // 빌런과 부속. 범위 공격은 범위 안의 것을 모두 맞힌다
 const PT = Array.from({ length: 12 }, () => ({ big: true, fi: -1, r: { type: 3 }, st: 'on', hp: 1, max: 1, p: V(), v: V(), rad: 1, tall: 2, i: -1, id: -1 }));
 const score = (f) => {
   const dx = f.p.x - S.p.x,
@@ -243,16 +244,21 @@ export function focus() {
   }
   let best = hidden() ? null : B,
     s = best ? score(B) : 1e9;
+  MARK.length = 0;
+  if (best) MARK.push(B);
   for (let i = 0; i < n; i++) {
+    MARK.push(PT[i]);
     const k = score(PT[i]);
     if (k < s) (s = k), (best = PT[i]);
   }
   return best;
 }
-// 부속은 피해량이 아니라 때린 횟수로 센다. 기관포와 주먹이 공평하도록 간격을 둔다
+// 부속은 피해량이 아니라 때린 횟수로 센다. 기관포와 주먹이 공평하도록 부속마다 간격을 둔다
 export function partHit(f) {
-  if (G.clock - (I.hit ?? -9) < 0.24) return;
-  I.hit = G.clock;
+  const T = (I.hit ||= {}),
+    k = f.id < 0 ? f.i : 8 + f.id;
+  if (G.clock - (T[k] ?? -9) < 0.24) return;
+  T[k] = G.clock;
   spark(_a.set(f.p.x, f.p.y + f.tall * 0.5, f.p.z), 9, 6, null, c0());
   star(_a, 0.9, c0(), 0.1);
   sfx(RAID.k === 5 ? 'punch' : 'clank', _a, 0.9);

@@ -89,6 +89,7 @@ for (let k = 0; k < 10; k++) {
   if (k === 2) { const d = () => { const h = B.hp; put(B.p.x, B.p.z + B.rad + 1.4); look(B.p); G.frame(1e-4); strike(100); return h - B.hp; }; go(8, () => !(B.down > 0)); const c = d(); ok('바르곤: 닫힌 갑옷은 피해를 크게 줄임', c > 20 && c < 60, c.toFixed(0)); }
   if (k === 3) { let n = 0; const w = play(0, () => { if (M.u > 0.9 && M.p[1]?.h && !n) { put(M.p[1].x, M.p[1].z + B.rad + 1.4); hit(M.p[1]); n = M.tie.has(0) ? mash() : -1; } }); ok('벨라도르: 가짜를 치면 터지고 실에 묶이며 연타로 풀림', n > 5 && w.hurt > 10, `연타 ${n}번`); }
   if (k === 5) { const h = (B.hp = B.max * 0.5); play(0); ok('로젤린: 회복은 한 번에 4%까지', B.hp > h && B.hp <= h + B.max * 0.0401, (((B.hp - h) / B.max) * 100).toFixed(1) + '%'); }
+  if (k === 5) { go(8, () => !(B.down > 0)); Gm.startGim(0); go(1.2); const [a, b] = M.p.map((p, i) => [p, M.p[(i + 1) % 3]]).sort((x, y) => Math.hypot(x[0].x - x[1].x, x[0].z - x[1].z) - Math.hypot(y[0].x - y[1].x, y[0].z - y[1].z))[0], d = Math.hypot(a.x - b.x, a.z - b.z), h = [a.h, b.h]; put((a.x + b.x) / 2, (a.z + b.z) / 2); look(a); G.frame(1e-4); F.strike(S.p, { x: 0, y: 0, z: 1 }, d / 2, 9, 10, {}); go(0.2); ok('로젤린: 범위 공격은 범위 안의 꽃봉오리를 모두 맞힘', a.h === h[0] - 1 && b.h === h[1] - 1, `${h} → ${a.h},${b.h}`); go(25, () => !M.s); }
   if (k === 0 || k === 4) {
     // 묶인 동료를 때려서 풀어 준다
     go(9, () => !M.s && !(B.down > 0)); const at = [B.p.x, 0.98, B.p.z + 13], N = G.mods.netMod, st = { ...N.pack(), id: 1, c: 1, n: '동료', p: at, v: [0, 0, 0] }; let ts = 1; const stay = () => N.gotState(1, { ...st, ts: (ts += 25) });
@@ -139,5 +140,20 @@ if (on('flow')) {
   ok('합쳐서 세 번 쓰러지면 실패', left.join() === '1fight,2fight,3end' && !R.RAID.ok && E.law[R.RAID.z] < law3, left.join()); run(8);
   R.request(0, 'now', 0); ok('다음 레이드는 기회가 다시 세 번', R.RAID.falls === 0); R.stopRaid();
   G.start(); R.request(0, 'now', 1); run(2); G.start(); ok('다시 시작하면 레이드도 치워짐', R.RAID.st === 'off'); T.startTag(); R.request(0, 'now', 1); ok('술래잡기 중에는 시작되지 않음', R.RAID.st === 'off'); T.stopTag();
+}
+if (on('show')) {
+  // 등장 연출: 등장 → 빌런의 첫마디(가까운 화면과 몸짓) → 내 영웅의 대답(어깨 너머)까지 이어지고, 그동안 빌런은 공격하지 않는다. 싸움이 시작된 뒤에는 아무 키나 누르면 곧 조작 화면으로 돌아온다
+  const cm = G.camera, b = R.B, away = () => Math.hypot(cm.position.x - S.p.x, cm.position.z - S.p.z), till = (t) => run(30, () => { S.hp = 1e6; return R.RAID.t >= t; }), open = async (k, c) => { R.stopRaid(); G.setChar(c); G.start(); run(0.2); S.hpMax = S.hp = 1e6; R.request(0, 'now', k); await R.ready(); run(0.1); };
+  await open(0, 0); const sh = b.show; till(3); const s0 = [b.bars, b.shot, away() > 6]; till(5.4); const s1 = [b.bars, b.shot, b.said, b.act]; till(sh.end - 0.6); const s2 = [b.bars, b.shot, b.said, R.RAID.st, cm.fov < 40];
+  ok('연출: 등장, 첫마디, 대답으로 이어짐', s0.join() === 'true,0,true' && s1.join() === 'true,1,1,point' && s2.join() === 'true,2,2,fight,true' && sh.a.length > 5 && sh.b.length > 5 && b.cut > sh.end, [s0, s1, s2].join(' / ') + ` 끝 ${b.cut.toFixed(1)}초`);
+  const q0 = b.seq; till(b.hold - 0.1); const q1 = b.seq; till(b.cut + 0.8); const back = [b.bars, away() < 7, cm.fov > 55]; run(8, () => { S.hp = 1e6; return b.seq > q1; });
+  ok('연출: 말이 끝날 때까지 공격하지 않다가 끝나면 조작 화면으로 돌아오고 싸움이 시작됨', q1 === q0 && back.join() === 'false,true,true' && b.seq > q1, `공격 ${q0} → ${q1} → ${b.seq}, ${back}`);
+  await open(1, 0); till(6.6); const mid = [R.RAID.st, b.bars, b.cut > R.RAID.t + 2]; key('KeyX'); key('KeyX', false); const cut = b.cut - R.RAID.t; run(0.8); ok('연출: 싸움이 시작된 뒤 키를 누르면 곧 돌아옴', mid.join() === 'fight,true,true' && Math.abs(cut) < 0.05 && !b.bars && away() < 7, `${mid} ${cut.toFixed(2)} ${away().toFixed(1)}m`);
+  await open(2, 0); till(6.6); const h0 = b.hold; R.takeHit(10); ok('연출: 말하는 도중에 맞으면 곧 공격함', h0 > R.RAID.t + 2 && b.hold === 0, `${h0.toFixed(1)} → ${b.hold}`);
+  R.stopRaid(); run(0.1); ok('연출: 도중에 레이드가 치워지면 화면도 돌아옴', !b.bars && R.RAID.st === 'off');
+  let quiet = null; for (let k = 0; k < 10 && !quiet; k++) for (let c = 0; c < 5 && !quiet; c++) { await open(k, c); if (!b.show.b) quiet = [k, c]; }
+  if (quiet) { till(b.cut + 0.8); ok('연출: 따로 받는 말이 없는 영웅도 첫마디를 듣고 돌아옴', !b.bars && b.said === 2 && away() < 7 && b.cut < 13, `빌런 ${quiet[0]} 영웅 ${quiet[1]} 끝 ${b.cut.toFixed(1)}초`); } else ok('연출: 모든 영웅이 따로 받는 말이 있음', true);
+  G.cam.fp = true; await open(3, 1); till(5); const fp = [G.cam.fp, b.bars]; till(b.cut + 0.8); ok('연출: 1인칭은 연출 동안만 3인칭이 되었다가 돌아옴', fp.join() === 'false,true' && G.cam.fp === true && !b.bars, fp.join()); G.cam.fp = false;
+  R.stopRaid(); G.start();
 }
 process.exit();

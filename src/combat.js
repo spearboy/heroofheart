@@ -13,8 +13,8 @@ import { cast } from './rays.js';
 import { alive, strike, nearestFoe, wound } from './foes.js';
 import { carry, crowd, holder, lead, leash, limp, sway, tie, toss } from './people.js';
 import { walkers } from './cars.js';
-import { before } from './physics.js';
-import { SEA, shore } from './city.js';
+import { GROUP, RAPIER, before, world } from './physics.js';
+import { SEA, SIDE, cellOf, cells, shore } from './city.js';
 import { jackCar, nearestBase, startTug } from './events.js';
 import { skillAt } from './craft.js';
 import { clearFlyer, initFlyer, updateFlyer } from './flyer.js';
@@ -438,6 +438,17 @@ function crash(o, n, k) {
   if (p.r.foe && alive(p)) wound(p, D.dmg * 2.4 * k * o.f, 0, 0, 0, 0, 0);
   strike(at, n, 1.9 * big, 7, D.dmg * 1.5 * k * o.f, { kb: 5 * big, up: 3.5 * big, down: 1, stun: 0.6, once: o });
 }
+// 건물 충돌체는 영웅 둘레 두 블록에만 서 있다(physics.js). 높은 곳에서 그보다 멀리 던진 몸이 건물을 그냥 지나가지 않게, 몸이 있는 블록의 상자를 몇 초 세워 준다
+const lent = new Map(); // 블록 번호 → { c 충돌체들, t 남은 초 }
+function lend(x, z) {
+  const i = cellOf(x),
+    j = cellOf(z);
+  if (Math.abs(i - cellOf(S.p.x)) < 3 && Math.abs(j - cellOf(S.p.z)) < 3) return;
+  let b = lent.get(i * SIDE + j);
+  if (!b)
+    lent.set(i * SIDE + j, (b = { c: cells[i * SIDE + j].map((q) => world.createCollider(RAPIER.ColliderDesc.cuboid((q.x1 - q.x0) / 2, (q.y1 - q.y0) / 2, (q.z1 - q.z0) / 2).setTranslation((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (q.z0 + q.z1) / 2).setFriction(0.8).setCollisionGroups(GROUP.fixed))) }));
+  b.t = 4;
+}
 // 물리 단계마다: 묶인 몸을 당기고, 던져진 몸이 갑자기 멈추면 부딪힌 것으로 본다
 function chainStep(H) {
   for (const s of walkers.heroes || []) {
@@ -471,9 +482,17 @@ function chainStep(H) {
     const n = _w.clone().sub(o.v),
       k = n.length();
     o.v.copy(_w);
+    const c = B.chest.translation();
+    lend(c.x, c.z);
+    lend(c.x + _w.x * 0.4, c.z + _w.z * 0.4); // 곧 들어설 블록도 미리
     if (o.air && k > 3 && o.t > 0.04) tie(o.p, (o.air = false));
     if ((o.wait -= H) <= 0 && k > 6 && o.t > 0.04) crash(o, n.divideScalar(k), clamp(k / 20, 0.3, 1));
   }
+  for (const [k, b] of lent)
+    if ((b.t -= H) < 0) {
+      for (const c of b.c) world.removeCollider(c, false);
+      lent.delete(k);
+    }
 }
 // 사슬 끝은 잡힌 사람의 가슴. 물리 뒤, 줄을 그리기 전에 맞춘다
 export function trackHold() {
@@ -680,7 +699,7 @@ export function updateCombat(dt) {
         x = sin(a),
         y = cos(a);
       _p.set(z.p.x + x * r, z.p.y + 0.1, z.p.z + y * r);
-      if (z.ci === 0) Math.random() < 0.12 ? emit(_p, _w.set(0, 1.8, 0), { k: K.smoke, c: 0x36302f, size: 0.9, life: 1.5, grow: 2, drag: 0.8, a: 0.4 }) : fire(_p, 1, 0.4, 0.5 + Math.random() * 0.5, 2.2);
+      if (z.ci === 0) Math.random() < 0.12 ? emit(_p, _w.set(0, 1.8, 0), { k: K.smoke, c: 0x36302f, size: 0.9, life: 1.5, grow: 2, drag: 0.8, a: 0.4 }) : fire(_p, 1, 0.4, 0.3 + Math.random() * 0.36, 2.2);
       else if (z.ci === 2) Math.random() < 0.3 ? emit(_p, _w.set(y * 7, 1.5, -x * 7), { k: K.smoke, c: 0xb9b2a4, size: 0.6, life: 0.9, grow: 2, drag: 1, a: 0.35 }) : emit(_p.setY(z.p.y + Math.random() * 4), _w.set(y * 8 - x * 2, 3.5, -x * 8 - y * 2), { k: K.shard, c: Math.random() < 0.3 ? 0xe9f7ec : 0x8fdcb4, size: 0.15, life: 1, g: 0.6, drag: 0.8, a: 1, swirl: 9 });
       // 가장자리에서 감기며 빨려 든다
       else emit(_p.set(z.p.x + x * z.q.r, z.p.y + 0.3 + Math.random() * 2.6, z.p.z + y * z.q.r), _w.set(y * 6 - x * z.q.r * 1.9, 0, -x * 6 - y * z.q.r * 1.9), { k: K.streak, c: Math.random() < 0.3 ? 0xf2ecff : 0xb3a6ff, size: 0.16, life: 0.5, drag: 0, a: 1, swirl: 0 });

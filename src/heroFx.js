@@ -2,7 +2,7 @@ import { shock } from './impact.js';
 import { flyerFx } from './flyer.js';
 import * as THREE from 'three';
 import { clamp, FWD, G, HH, PI, UP, V, cam, cos, sin } from './core.js';
-import { K, after, band, bend, burst, dust, emit, fire, flash, line, mark, ring, rv, slash, smokeUp, spark, star, surface } from './fx.js';
+import { K, after, band, bend, blast, burst, dust, emit, fire, flash, line, mark, ring, rv, slash, smokeUp, spark, star, surface } from './fx.js';
 import { SK } from './combat.js';
 import { sfx } from './audio.js';
 import { T } from './time.js';
@@ -50,15 +50,23 @@ function motes(p, n, sp, spread = 0.3) {
   for (let i = 0; i < n; i++)
     emit(_f.set(p.x + rv() * spread, p.y + rv() * spread, p.z + rv() * spread), _e.set(rv(), rv() * 0.7 + 0.2, rv()).multiplyScalar(sp), { k: K.star, c: i % 3 ? HC[4] : 0xf2ecff, size: 0.34, life: 1.1, drag: 2.4, a: 0.95, swirl: 0.8 });
 }
-/* 타격: 짧은 별 섬광 → 때린 방향으로 튀는 획과 파편 → 영웅마다 다른 여운 */
+/* 타격: 짧은 별 섬광 → 맞은 면에서 퍼지는 압력 고리 → 때린 방향으로 튀는 획과 부스러기 → 영웅마다 다른 여운 */
 export function hitFx(ci, p, d, k = 1) {
   const c = HC[ci],
     hot = ci === 1 ? 0xffc27a : c;
   star(p, 0.55 + k * 0.4, hot, 0.13);
+  ring(p, d, 0.45 + k * 0.2, 0.13 + k * 0.03, LIT[ci]);
   rays(p, (4 + k * 5) | 0, 8 + k * 3, hot, d, 0.55, 0.24);
-  if (ci === 0) fire(p, Math.max(1, (k * 4) | 0), 1.4 + k, 0.42, 1.8);
-  else if (ci === 1) {
+  emit(p, _e.copy(d).multiplyScalar(1.8).setY(0.6), { k: K.smoke, c: 0xb9aea6, size: 0.28 + k * 0.12, life: 0.5, grow: 2.2, drag: 3, a: 0.3 }); // 섬광이 꺼진 뒤에도 맞은 자리가 남는다
+  if (ci === 0) {
+    // 주먹이 나간 쪽으로 짧게 핥고 꺼지는 불길과 포물선을 그리는 잿불. 마무리는 작게 터진다
+    const x = _f.copy(d).setY(d.y + 0.35);
+    for (let i = 0; i < 2 + k * 2; i++) emit(p, _e.set(rv(), rv(), rv()).multiplyScalar(0.8).addScaledVector(d, 2 + Math.random() * 3), { k: K.flame, x, c, size: 0.3 + k * 0.1, life: 0.26, grow: 0.8, drag: 3, a: 0.9 });
+    spark(p, (2 + k * 3) | 0, 3, d, 0xff8a3a);
+    if (k >= 2) blast(p, 0.95);
+  } else if (ci === 1) {
     chips(p, (k * 5) | 0, 5, 0xa8b0b6, d, 0.1);
+    spark(p, (3 + k * 3) | 0, 4, d, 0xffc27a); // 쇠가 부딪쳐 튀는 불똥
     smokeUp(p, Math.max(1, k | 0), 0xc9ccd2, 0.42);
   } else if (ci === 2) leaves(p, (k * 5) | 0, 2.6, d);
   else if (ci === 3) bolt(p, c, 1 + (k | 0));
@@ -118,7 +126,11 @@ function swingFx(R) {
         q = V(p.x + sin(g) * r * 0.85, p.y - 0.1, p.z + cos(g) * r * 0.85);
       if (Math.abs(w[0]) > 1) q.set(p.x + d.x * r * 0.8, p.y - 0.6 + (i / n) * 1.4, p.z + d.z * r * 0.8);
       after(0.03 + i * 0.012, () => {
-        if (ci === 0) fire(q, 1, 0.5, 0.6, 1.4);
+        if (ci === 0) {
+          const t = Math.abs(w[0]) > 1 ? _f.set(d.x, 1.6, d.z) : _f.set(cos(g) * Math.sign(w[1]), 0.3, -sin(g) * Math.sign(w[1]));
+          emit(q, _e.copy(t).multiplyScalar(2 + Math.random() * 2), { k: K.flame, x: t, c, size: 0.26 + (i % 3) * 0.07, life: 0.22, grow: 0.9, drag: 3, a: 0.85 });
+          i % 2 || spark(q, 2, 2.5, t, 0xff8a3a);
+        }
         else if (ci === 1) i % 3 || smokeUp(q, 1, HC[1], 0.4);
         else if (ci === 2) leaves(q, 1, 1.6);
         else if (ci === 3) i % 3 || bolt(q, c, 1);
@@ -138,7 +150,7 @@ function preFx(R, dt) {
   if (!R.pre) {
     R.pre = true;
     const p = V(S.p.x, S.p.y - HH + 0.06, S.p.z);
-    surface(K.field, p, { size: big ? 2.6 : 1.5, c, life: o.dur * 0.75, ex: ci === 0 ? 0.5 : 1, a: 0.8 });
+    surface(K.field, p, { size: big ? 2.6 : 1.5, c, life: o.dur * 0.75, ex: ci === 0 ? 0.5 : 1, a: 0.5 });
     band(p, { q: new THREE.Quaternion().setFromUnitVectors(FWD, UP), r: big ? 4.4 : 2.6, w: 0.6, up: 0.2, c, life: o.dur * 0.5, grow: -1 }); // 모여드는 고리
   }
   R.J[Math.random() < 0.5 ? 'wrR' : 'wrL'].getWorldPosition(_f);
@@ -199,29 +211,36 @@ const CASTS = [
       slash(p, d, { r: q.r, w: 2.5, arc: q.arc + 0.2, c, life: 0.46, roll: 0.07, up: 0.7 });
       slash(p, d, { r: q.r * 0.7, w: 1.5, arc: -q.arc, c: 0xffb45a, life: 0.4, roll: -0.25, wait: 0.07, up: 0.4 });
       mark(A(2.8), 2.2, c);
-      for (let i = 0; i < 13; i++) {
-        const a = y + (i / 12 - 0.5) * q.arc,
-          r = q.r * (0.5 + 0.42 * ((i * 0.618) % 1));
-        after(0.03 + i * 0.011, () => fire(V(p.x + sin(a) * r, p.y - 0.5, p.z + cos(a) * r), 2, 0.7, 0.85, 1.8));
+      // 사슬 끝이 쓸고 간 자리: 휩쓴 순서대로 크고 작은 불길이 붙고 잿불이 바깥으로 튄다
+      for (let i = 0; i < 9; i++) {
+        const a = y + (i / 8 - 0.5) * q.arc,
+          r = q.r * (0.6 + 0.32 * ((i * 0.618) % 1)),
+          s = V(p.x + sin(a) * r, p.y - 0.5, p.z + cos(a) * r);
+        after(0.03 + i * 0.015, () => {
+          fire(s, 1, 0.5, 0.36 + ((i * 0.37) % 1) * 0.5, 1.8);
+          spark(s, 4, 4, _f.set(sin(a) * 20, 3, cos(a) * 20), 0xff8a3a);
+          if (i % 3 === 1) line(p, V(s.x, s.y + 0.5, s.z), 0.11, 0xffc27a, 0.1, 0.25); // 팽팽하게 당겨진 사슬
+        });
       }
-      after(0.28, () => [2, 3.6, 5].forEach((r) => smokeUp(A(r, 0.4), 1, 0x3a3438, 0.8)));
+      after(0.28, () => [2.4, 4.6].forEach((r) => smokeUp(A(r, 0.4), 1, 0x3a3438, 0.8)));
     },
     ({ p, foot, q, c }) => {
       star(p, 2.2, c, 0.2);
-      pillar(foot, 1.7, 4.6, c, 0.6, 0.6);
+      blast(V(foot.x, foot.y + 1, foot.z), 1.9); // 몸에서 터져 나오는 불덩이가 가운데, 나머지는 그 둘레로 퍼진다
+      pillar(foot, 1.5, 4.2, c, 0.45, 0.6);
       ring(foot, UP, q.r, 0.5, c);
-      ring(foot, UP, q.r * 0.62, 0.42, 0xffd9a0, 0.07);
       mark(foot, 3.4, c);
       bend(foot, q.r * 1.3);
-      round(18, (x, z, i) => emit(_f.set(foot.x + x * 0.8, foot.y + 0.3, foot.z + z * 0.8), _e.set(x * (8 + (i % 3) * 3), 1.6, z * (8 + (i % 3) * 3)), { k: K.flame, c, size: 1, life: 0.55, grow: 0.5, drag: 2.6, a: 0.9 }));
+      round(12, (x, z, i) => emit(_f.set(foot.x + x * 0.8, foot.y + 0.3, foot.z + z * 0.8), _e.set(x * (8 + (i % 3) * 3), 1.6, z * (8 + (i % 3) * 3)), { k: K.flame, c, size: 0.55 + (i % 3) * 0.22, life: 0.55, grow: 0.5, drag: 2.6, a: 0.9 }));
+      dust(foot, 12, 10, 0.5, 0x6a5a52);
       rays(p, 16, 14, c, UP, 1.2, 0.5);
-      after(0.2, () => round(8, (x, z) => smokeUp(V(foot.x + x * q.r * 0.5, foot.y + 0.4, foot.z + z * q.r * 0.5), 1, 0x36302f, 1.1)));
+      after(0.25, () => round(5, (x, z) => smokeUp(V(foot.x + x * q.r * 0.5, foot.y + 0.4, foot.z + z * q.r * 0.5), 1, 0x36302f, 1.1)));
     },
     ({ at, q, c }) => {
       surface(K.field, at, { size: q.r, c, life: q.t, ex: 0 });
       pillar(at, 1.3, 3.4, c, 0.5, 0.6);
       ring(at, UP, q.r * 1.1, 0.5, c);
-      round(10, (x, z) => fire(V(at.x + x * q.r * 0.7, at.y + 0.1, at.z + z * q.r * 0.7), 1, 0.4, 1, 3));
+      round(9, (x, z, i) => fire(V(at.x + x * q.r * 0.72, at.y + 0.1, at.z + z * q.r * 0.72), 1, 0.4, 0.42 + ((i * 0.618) % 1) * 0.5, 3));
     },
     ({ at, p, foot, c }) => {
       surface(K.field, at, { size: 7, c, life: 2, ex: 0.4, a: 0.55 });
@@ -234,7 +253,9 @@ const CASTS = [
     ({ p, d, c, g, A }) => {
       // 산탄: 총구에서 부채꼴로 퍼지는 줄기와 연기
       const m = A(0.9, 0.2);
+      flash(m, 0xffb060, 2.2);
       star(m, 2.4, 0xffc27a, 0.14);
+      for (let i = 0; i < 4; i++) emit(m, _e.set(-d.z * 2.4 + rv(), 2.2 + Math.random() * 1.6, d.x * 2.4 + rv()), { k: K.shard, c: 0xd9a24a, size: 0.06, life: 0.9, g: 14, drag: 0.4, a: 1, swirl: 0 });
       rays(m, 26, 26, 0xffb45a, d, 0.35, 0.35);
       for (let i = 0; i < 14; i++) line(m, V(m.x + d.x * 8 + rv() * 3.4, m.y + rv() * 1.6, m.z + d.z * 8 + rv() * 3.4), 0.07, i % 3 ? 0xffd9a0 : 0xffffff, 0.1 + Math.random() * 0.06);
       ring(m, d, 1.7, 0.25, 0xffb060);
@@ -243,8 +264,8 @@ const CASTS = [
     },
     ({ foot, q, c, g }) => {
       star(V(foot.x, foot.y + 0.6, foot.z), 2.6, 0xffc27a, 0.16);
-      round(10, (x, z) => fire(V(foot.x + x * 2.4, foot.y + 0.2, foot.z + z * 2.4), 1, 2.6, 0.9, 3.2));
-      round(6, (x, z) => after(0.08, () => smokeUp(V(foot.x + x * 3, foot.y + 0.4, foot.z + z * 3), 1, 0x3a3634, 1.1)));
+      flash(foot, 0xffb060, 2.6);
+      round(5, (x, z, i) => after(i * 0.035, () => blast(V(foot.x + x * 3.1, foot.y + 0.5, foot.z + z * 3.1), 1.25)));
       ring(foot, UP, q.r, 0.55, c);
       ring(foot, UP, q.r * 0.7, 0.5, g, 0.08);
       mark(foot, 3.8, g);
@@ -293,7 +314,7 @@ const CASTS = [
     ({ at, q, c }) => {
       pillar(at, 2.7, 7.5, c, q.t, 0.26, 0.8);
       pillar(at, 1.2, 6, 0xfff0cc, q.t, 0.3, 0.6);
-      surface(K.field, at, { size: q.r, c, life: q.t, ex: 1.2, a: 0.8 });
+      surface(K.field, at, { size: q.r, c, life: q.t, ex: 1.2, a: 0.45 });
       ring(at, UP, q.r, 0.5, c);
       dust(at, 10, 6, 0.5);
     },
@@ -313,7 +334,7 @@ const CASTS = [
     ({ p, d, foot, q, c }) => {
       [0.32, 0.56, 0.85].forEach((k, j) => slash(V(p.x, foot.y + 0.5 + j * 0.35, p.z), d, { r: q.r * k, w: 1.6 + j * 0.3, arc: j % 2 ? -5.6 : 5.6, c: j === 1 ? 0xfff0cc : c, life: 0.62, wait: j * 0.07, up: 0.9 }));
       pillar(foot, 3, 9.5, c, 1.2, 0.34, 0.75);
-      surface(K.field, foot, { size: q.r * 0.75, c, life: 1.3, ex: 1.4, a: 0.7 });
+      surface(K.field, foot, { size: q.r * 0.6, c, life: 1.3, ex: 1.4, a: 0.42 });
       ring(foot, UP, q.r, 0.6, c, 0.05);
       bend(foot, q.r * 1.2);
       dust(foot, 18, 13, 0.6);

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { G } from './core.js';
+import { CALM, G } from './core.js';
 import { SUN, sun } from './view.js';
 import { NOISE, U as SURF } from './surface.js';
 import { SEA } from './land.js';
@@ -26,10 +26,14 @@ uniform sampler2D tAO;void main(){float z=vz(vUv),s=0.,w=0.;for(int y=-1;y<=2;y+
 gl_FragColor=vec4(w>.001?s/w:1.);}`;
 const LOOK = (shaft, ssr) => `${COMMON}
 ${NOISE}
-uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom;uniform float t0,ex,uT;uniform vec2 apx,sp;uniform vec3 sc,sv,dof;uniform float sk,haze;uniform vec4 wv;
+uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom,tHeat;uniform float t0,ex,uT;uniform vec2 apx,sp,fxk;uniform vec3 sc,sv,dof;uniform float sk,haze;uniform vec4 wv;
 float coc(float m){return clamp((abs(m-dof.x)-dof.z)/max(dof.x*.55,.8),0.,1.)*dof.y;}
-void main(){vec2 v0=vUv;if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
-vec4 c=texture2D(tScene,v0);float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);
+void main(){vec2 v0=vUv;float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
+// 열 아지랑이: 뜨거운 알갱이를 따로 그린 작은 그림만큼 뒤의 풍경을 밀어 읽는다. 밀어 간 자리가 훨씬 앞의 물체면 그 물체가 번지므로 밀지 않는다
+if(fxk.x>0.){vec2 h=texture2D(tHeat,vUv).rg;float l=length(h);if(l>.004){vec2 v1=v0+h/max(1.,l)*fxk.x*vec2(px.x/px.y,1.);if(vz(v1)<z+1.+z*-.06)v0=v1;}}
+vec4 c=texture2D(tScene,v0);
+// 큰 충격이 오면 가장자리부터 색이 살짝 갈라진다
+if(fxk.y>0.){vec2 e=(vUv-.5)*fxk.y;c.r=texture2D(tScene,v0+e).r;c.b=texture2D(tScene,v0-e).b;}
 if(dof.y>0.){float c0=coc(-z);if(c0>.6){vec3 acc=c.rgb;float ws=1.;
 for(int i=1;i<=20;i++){float fi=float(i),an=fi*2.39996,rr=sqrt(fi/20.)*c0;vec2 u=v0+vec2(cos(an),sin(an))*rr*px;float zs=-vz(u),wg=zs>.25-z?1.:clamp(coc(zs)/max(rr,.5),0.,1.);
 acc+=min(texture2D(tScene,u).rgb,vec3(24.))*wg;ws+=wg;}c.rgb=acc/ws;}}
@@ -86,6 +90,8 @@ export function makePost(renderer, scene, camera, Q) {
     raw = half(),
     ao = half(),
     mid = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }),
+    dcopy = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }), // 알갱이를 그리기 직전의 깊이를 떠 두는 곳
+    heat = new THREE.WebGLRenderTarget(4, 4, { type: H, depthBuffer: false }), // 열 아지랑이가 밀어낼 만큼(화면의 1/4 크기)
     base = { tDepth: { value: main.depthTexture }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 900 }, ip: { value: new THREE.Matrix4() } },
     U = {
       ...base,
@@ -104,6 +110,8 @@ export function makePost(renderer, scene, camera, Q) {
       wet: SURF.uWet,
       uN: SURF.uN,
       tBloom: { value: null },
+      tHeat: { value: heat.texture },
+      fxk: { value: new THREE.Vector2() }, // 아지랑이 세기(화면 높이의 비율, 0 이면 끔), 충격의 색 갈라짐
       t0: { value: 0 },
       uT: SURF.uT,
       ex: { value: 1 },
@@ -118,6 +126,25 @@ export function makePost(renderer, scene, camera, Q) {
   U.tBloom.value = bloom.renderTargetsHorizontal[0].texture;
   // 코팅에 비친 해처럼 끝없이 밝은 점이 번져 화면을 덮지 않게 한다
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('65504.0', '9.0');
+  const _cc = new THREE.Color();
+  // 알갱이가 벽이나 몸과 만나는 자리를 부드럽게 지우려면 불투명한 것을 다 그린 뒤의 깊이가 필요하다. 그리는 중인 깊이는 읽을 수 없으므로 옮겨 적는다
+  G.grabDepth = () => {
+    const D = G.fxD; // fx.js 의 알갱이 셰이더가 읽는 값: 떠 둔 깊이, (1/폭, 1/높이, near, far). x 가 0 이면 쓰지 않는다
+    if (!D || renderer.getRenderTarget() !== main) return;
+    const gl = renderer.getContext(),
+      st = renderer.state,
+      a = renderer.properties.get(main),
+      from = a.__webglMultisampledFramebuffer || a.__webglFramebuffer,
+      to = renderer.properties.get(dcopy).__webglFramebuffer;
+    if (!from || !to) return;
+    st.buffers.depth.setMask(true);
+    st.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+    st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+    gl.blitFramebuffer(0, 0, main.width, main.height, 0, 0, main.width, main.height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    st.bindFramebuffer(gl.FRAMEBUFFER, from);
+    D.tD.value = dcopy.depthTexture;
+    D.uR.value.set(1 / main.width, 1 / main.height, camera.near, camera.far);
+  };
   const api = {
     resize() {
       const r = renderer.getPixelRatio(),
@@ -127,6 +154,9 @@ export function makePost(renderer, scene, camera, Q) {
       raw.setSize(w >> 1, h >> 1);
       ao.setSize(w >> 1, h >> 1);
       mid.setSize(w, h);
+      dcopy.setSize(w, h);
+      renderer.initRenderTarget(dcopy);
+      heat.setSize(w >> 2, h >> 2);
       bloom.setSize(w >> 1, h >> 1);
       U.px.value.set(1 / w, 1 / h);
       aoU.px.value.set(1 / (w >> 1), 1 / (h >> 1));
@@ -140,8 +170,20 @@ export function makePost(renderer, scene, camera, Q) {
       return p;
     },
     render() {
+      const D = G.fxD;
+      if (D) D.uR.value.x = 0; // 이번 장면에서 깊이를 뜨기 전에는 쓰지 않는다
       renderer.setRenderTarget(main);
       renderer.render(scene, camera);
+      const hz = G.fxHeat; // 뜨거운 알갱이가 있을 때만 그린다
+      if (hz?.on && D?.uR.value.x) {
+        const ca = renderer.getClearAlpha();
+        renderer.getClearColor(_cc);
+        renderer.setClearColor(0, 0);
+        renderer.setRenderTarget(heat);
+        renderer.render(hz.scene, camera);
+        renderer.setClearColor(_cc, ca);
+      }
+      U.fxk.value.set(hz?.on && D?.uR.value.x ? 0.0085 : 0, CALM ? 0 : Math.min(0.012, (G.shake || 0) ** 2 * 0.006));
       base.near.value = camera.near;
       base.far.value = camera.far;
       base.ip.value.copy(camera.projectionMatrixInverse);
@@ -172,7 +214,10 @@ export function makePost(renderer, scene, camera, Q) {
     },
     free() {
       main.depthTexture.dispose();
-      for (const o of [main, raw, ao, mid, bloom]) o.dispose();
+      dcopy.depthTexture.dispose();
+      for (const o of [main, raw, ao, mid, bloom, dcopy, heat]) o.dispose();
+      if (G.fxD) G.fxD.uR.value.x = 0;
+      G.grabDepth = null;
       for (const q of [aoQ, soft, look, out]) {
         q.material.dispose();
         q.dispose();
