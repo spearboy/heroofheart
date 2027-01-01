@@ -362,7 +362,7 @@ def hair(b):
     return out
 
 # ───────────────────────── 재질 ─────────────────────────
-HAIR = (.0085, .0085, .0105); IRIS = (.055, .200, .400); EMIT = {'outfit': 1.15, 'skin': 2.0}
+HAIR = (.0085, .0085, .0105); IRIS = (.055, .200, .400); EMIT = {'outfit': 1.15, 'skin': 2.0}; MOUTH = True     # 입이 드러나 있어 이와 혀, 말하는 입 모양을 만든다
 HALF = ('orm',)      # 거칠기 그림은 반 크기로도 차이가 안 보인다
 SKIN = dict(tone=TONE, scar=0., beard=.30, brow=0., strands=1., ring=.62, lips=(.330, .150, .140))
 MATS = ('jleather', 'knit', 'wool', 'strap', 'hide', 'grip', 'fgl', 'iron', 'copper', 'glow', 'arcglow', 'cable', 'cord', 'liner', 'satin', 'flesh', 'boot', 'hairbase', 'wethair', 'bleach')

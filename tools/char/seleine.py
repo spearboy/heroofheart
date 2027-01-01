@@ -18,7 +18,7 @@ def spec():
 
 TAILS = []                                        # 옷자락 뼈: 뒤 t0 t1, 옆과 앞섶 t2 t3, 조끼 앞자락 t4, 별을 꿴 은줄 t5 t6
 EXTRA = [('lamp', 'pelvis', (-.140, .030, .090))]   # 멈춘 회중시계가 진자처럼 흔들린다
-HAIR = (.0095, .0095, .0115); IRIS = (.21, .23, .30); EMIT = {'outfit': 2.4, 'skin': .55}
+HAIR = (.0095, .0095, .0115); IRIS = (.21, .23, .30); EMIT = {'outfit': 2.4, 'skin': .55}; MOUTH = True     # 입이 드러나 있어 이와 혀, 말하는 입 모양을 만든다
 SKIN = dict(tone=(.585, .440, .400), scar=0., beard=0., brow=.82, strands=1., ring=.55, lips=(.270, .085, .098))
 LOOSE = ('strand',)
 BB = {}

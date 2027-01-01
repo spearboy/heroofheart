@@ -63,6 +63,13 @@ export function look(R, dt) {
     z = S.flin * 0.6 * sin(S.hurtYaw || 0);
   } else if (S.wall) z = side(S) * 0.16; // 벽 반대쪽으로 기울인다
   if (S.ground) z += sin(S.phase) * 0.035 * hp * R.runW;
+  const I = R.in;
+  if (I && S.ground && !(S.down > 0) && !(S.gasp > 0)) {
+    // 몸 상태(poseMove.js statePose): 숨을 고르면 눈이 내려가 땅을 보고 숨에 맞춰 끄덕인다. 옥상에 쪼그려 앉은 카젠도 낮다
+    const cb = I.cb || 0;
+    low += [0.3, 0.05, -0.02, 0.36, 0.03][R.ci] * cb + (R.ci === 3 ? 0.5 * (I.ov || 0) : 0);
+    x += [0.3, 0.06, -0.14, 0.12, 0.1][R.ci] * cb + (CALM ? 0 : sin(I.bph || 0) * 0.014 * (I.puff || 0));
+  }
   fpLook.x = damp(fpLook.x, x, 9, dt);
   fpLook.z = damp(fpLook.z, z, 9, dt);
   fpLook.low = damp(fpLook.low, low, S.roll > 0 ? 20 : 9, dt);
@@ -74,6 +81,18 @@ const side = (S) => (S.wall.n.x * -cos(cam.yaw) + S.wall.n.z * sin(cam.yaw) < 0 
 /* ───── 손의 자세 ─────
    [바깥, 위, 앞(m), 손끝 들기, 안쪽으로 돌리기, 엎기(rad), 쥠, 검지, 어깨 내밀기]. 카메라 기준이고 두 손 모두 제 쪽 바깥이 양수다.
    엎기 0 은 악수하는 손, 1.5 는 손바닥이 아래, -1.5 는 위. 손끝을 1.4 들고 엎으면 손바닥이 앞을 본다. 검지를 빼면 쥠과 같다 */
+// 숨을 고를 때 [오른손, 왼손]: 애셔는 한 손으로 무릎을 짚고, 제피라는 허리에 얹고(화면 밖), 카젠은 두 무릎을 짚고, 셀레인은 왼손을 가슴에 얹는다
+const KNEE = [0.18, -0.3, 0.43, -0.45, 0.1, 1.45, 0.22],
+  HIP = [0.36, -0.42, 0.16, -0.3, 0.6, 1.2, 0.5],
+  PANT = [[KNEE, [0.3, -0.37, 0.3, -0.5, 0, 0.4, 0.45]], [], [HIP, HIP], [KNEE, KNEE], [null, [0.03, -0.27, 0.2, 0.5, 1.2, 0.2, 0.1]]],
+  // 추울 때: 엇갈려 낀 팔뚝, 입 앞에 모은 두 손(카젠)
+  CROSS = [
+    [-0.03, -0.25, 0.3, 0.1, 1.2, 1.3, 0.6],
+    [-0.05, -0.29, 0.28, 0.1, 1.2, 1.3, 0.6],
+  ],
+  BLOW = [0.03, -0.11, 0.25, 0.9, 0.5, 0.2, 0.55],
+  // 높은 곳에서: 팔짱(애셔), 허리에 얹은 주먹(카르돈), 왼손만 허리(제피라), 무릎에 걸친 팔(카젠), 뒷짐(셀레인)
+  OVER = [CROSS, [HIP, HIP], [null, HIP], [KNEE, KNEE], [HIP, HIP]];
 const at = (a, i) => a[i] ?? (i === 7 ? a[6] : 0),
   mix = (a, b, w) => Array.from({ length: 9 }, (_, i) => lerp(at(a, i), at(b, i), w)),
   add = (a, ...d) => mix(a, a, 0).map((x, i) => x + (d[i] || 0));
@@ -377,6 +396,15 @@ function hands(R, dt) {
       u = ((id - 3.5) % 8) / 2.1;
     R.fpU = id > 3.5 && u < 1 && !S.fight ? u : 0;
     if (R.fpU) [r, l] = QUIRK[ci](u, bell(u), r, l, t);
+    // 몸 상태: 숨을 고르는 손(무릎, 허리, 가슴)과 추울 때의 팔짱, 입김
+    const cb = R.in?.cb || 0,
+      loose = 1 - (R.in?.hab || 0), // 버릇이 나오는 동안은 손을 풀어 준다
+      hug = (R.in?.hug || 0) * loose,
+      ov = (R.in?.ov || 0) * loose,
+      rub = sin(t * 7) * 0.012;
+    if (cb > 0.01) [r, l] = both((i) => (PANT[ci][i] ? mix(i ? l : r, PANT[ci][i], cb) : i ? l : r));
+    if (hug > 0.01) [r, l] = both((i) => mix(i ? l : r, add(ci === 3 ? BLOW : CROSS[i], i ? rub : -rub, 0, rub * 0.5), hug));
+    if (ov > 0.01) [r, l] = both((i) => (OVER[ci][i] ? mix(i ? l : r, OVER[ci][i], ov) : i ? l : r)); // 높은 곳에서 내려다보는 자세
   }
   if (!S.ground) R.fpU = 0;
   _g[0] = r;
@@ -414,9 +442,11 @@ function hands(R, dt) {
       k = Math.max(k, 22);
     }
     // 숨, 지침, 과열의 떨림
-    const br = sin(t * (1.8 + weak * 3) - i * 0.5),
-      j = CALM ? 0 : (weak * 0.0025 + Math.max(0, (S.heat || 0) - 0.75) * 0.012) * sin(t * 47 + i * 2);
-    _g[i] = add(_g[i], sin(t * 0.7 + i * 2) * 0.004 * calm, br * (0.005 + weak * 0.008) + j, 0, sin(t * (1.8 + weak * 3) - 0.7) * 0.025, 0, sin(t * 0.53 + i) * 0.04);
+    const ph = (R.in?.bph ?? t * 1.8) + t * weak * 3, // 몸의 숨과 같은 박자(statePose). 오래 달리면 가빠진다
+      puff = R.in?.puff || 0,
+      br = sin(ph - i * 0.5),
+      j = CALM ? 0 : (weak * 0.0025 + Math.max(0, (S.heat || 0) - 0.75) * 0.012 + (R.in?.cold || 0) * 0.002) * sin(t * 47 + i * 2);
+    _g[i] = add(_g[i], sin(t * 0.7 + i * 2) * 0.004 * calm, br * (0.005 + weak * 0.008 + puff * 0.011) + j, 0, sin(ph - 0.7) * (0.025 + puff * 0.03), 0, sin(t * 0.53 + i) * 0.04);
   }
   // 코앞이 벽이면 손을 당겨 파묻히지 않게 한다
   if (!m && !S.wall) {

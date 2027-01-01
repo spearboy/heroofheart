@@ -51,6 +51,7 @@ export function talk(w, t, sec = 4.2) {
   e.classList.toggle('who', w != null);
   e.classList.toggle('on', !!t);
   sayT = sec;
+  if (t && w === G.me?.ci) G.me.say = [t, sec]; // 내 영웅이 말한다: 얼굴이 읽는 값(models.js 의 faceOf)
 }
 const EDGE = [0, 35, 65, 100].map((y, k) => Array.from({ length: 17 }, (_, i) => [(i / 16) * 100, y + (y % 100 ? sin(i * 2.3 + k * 5) * 1.5 + sin(i * 5.1 + k) * 0.9 : 0)]));
 const clip = (i) => `polygon(${[...EDGE[i], ...[...EDGE[i + 1]].reverse()].map(([x, y]) => `${x.toFixed(1)}% ${y.toFixed(1)}%`).join()})`;
@@ -426,6 +427,7 @@ function cue(r, s, w, q, text) {
     end = q + talkT(text) + 0.3;
   if (sp && sp !== r.sp) r.ls = (r.sp !== sp && r.sp) || r.acts.filter((x) => x !== sp).sort((a, b) => a[2].distanceToSquared(sp[2]) - b[2].distanceToSquared(sp[2]))[0] || null;
   r.sp = sp;
+  if (sp?.[0].R) sp[0].R.say = [text, talkT(text)]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf)
   r.spT = q;
   r.spE = (s.say[r.say]?.[0] ?? s.t) - end > 1.3 ? end : 1e9; // 말이 끝나고 틈이 길면 넓은 화면으로 돌아간다
 }
@@ -491,6 +493,7 @@ function gaze(x, r, q, dt) {
     ut = q - r.spT;
   a.gy = (a.gy || 0) + (gy - (a.gy || 0)) * k;
   a.gp = (a.gp || 0) + (gp - (a.gp || 0)) * k;
+  if (a.R) a.R.look = to && to !== x ? [gy - a.gy * 0.85, gp - a.gp * 0.8] : null; // 고개가 돌고 남은 각도는 눈이 마저 본다(models.js 의 faceOf)
   joint(x, 'neck')?.rotateY(a.gy * 0.35);
   head.rotateY(a.gy * 0.5);
   head.rotateX(-a.gp * 0.8 + (r.sp === x ? sin(ut * 6.3) * 0.03 + sin(ut * 9.7 + 1) * 0.018 : 0));

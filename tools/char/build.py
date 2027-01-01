@@ -15,14 +15,15 @@ SIZE = getattr(C, 'SIZE', 2048) // (2 if FAST else 1); SKIN = getattr(C, 'SKINSI
 # ── 부품
 parts = C.build(b); H = b.H
 ids = np.unique(np.concatenate([H['F'][i] for i, q in enumerate(H['FG']) if q == 'helper-l-eye'])); b.eye = b.V[ids].mean(0)
-face = C.face(b) if hasattr(C, 'face') else [skin.head(b)] + skin.eyes(b); parts += C.under(b) if hasattr(C, 'under') else skin.suit(b) + skin.glove(b); hairs = hairlib.build(b, C)
+MOUTH = getattr(C, 'MOUTH', False)                                                   # 입이 보이는 캐릭터: 이와 혀, 입 모양 키를 더 만든다
+face = (C.face(b) if hasattr(C, 'face') else [skin.head(b)] + skin.eyes(b)) + (skin.mouth(b) if MOUTH else []); parts += C.under(b) if hasattr(C, 'under') else skin.suit(b) + skin.glove(b); hairs = hairlib.build(b, C)
 for p in parts:
     if 'q0' in p.A: p.A['hw'] = np.full(len(p.V), abs(p.A['q0']).max())
     p.A['mat_part'] = np.full(len(p.V), float(p.name.startswith('tread')))
 hd = face[0]; lip = np.zeros(len(b.V))
 for t in ('mouth/mouth-upperlip-volume-incr', 'mouth/mouth-lowerlip-volume-incr'):
     i, d = mh.target(t); m = np.linalg.norm(d, axis=1); lip[i] = np.maximum(lip[i], ss(.25, .6, m / m.max()))
-hd.A['lip'] = lip[hd.src]
+hd.A['lip'] = lip[hd.src]; hd.A['oral'] = skin.oral(b)[hd.src] if MOUTH else np.zeros(len(hd.V))
 say(len(parts), '부품', sum(len(p.F) for p in parts), '삼각형, 얼굴', sum(len(p.F) for p in face), '머리카락', sum(len(p.F) for p in hairs))
 
 # ── 뼈
@@ -92,8 +93,10 @@ def compose(group, size, others, tag):
             e0 = b.eye
             if hasattr(C, 'BONES'): dv = [0, .6394, .1219] - e0 * [0, 1, 1]; t['P'] = t['P'] + dv; b.eye = e0 + dv      # 눈썹, 입술, 머리선은 애셔의 눈 높이가 기준이라 빌런 얼굴을 그 자리로 옮겨 칠한다
             r = np.linalg.norm(t['P'] * [1, 1, 1] - np.where(t['P'][:, :1] > 0, b.eye, b.eye * [-1, 1, 1]), axis=1); t['lid'] = ss(.0182, .0164, r); a = np.arctan2(abs(t['P'][:, 0]), t['P'][:, 2] - .03); hl = np.interp(a, [0, .55, .95, 1.35, 1.6, 2.1, pi], [.708, .712, .690, .640, .640, .605, .570]); t['scalp'] = ss(-.004, .010, t['P'][:, 1] - hl + (noise(t['P'], 320) - .5) * .012); q = mats.skin(t, b, C.HAIR, **getattr(C, 'SKIN', {})); b.eye = e0
-        elif mt == 'eye': q = mats.eye(t, C.IRIS)
+        elif mt == 'eye': q = mats.eye(t, C.IRIS, b.eye[1])
+        elif mt in ('teeth', 'tongue'): q = getattr(mats, mt)(t)
         else: q = C.material(mt, t, mats)
+        if mt == 'skin' and MOUTH: q = mats.oral(q, t)
         for k, v in q.items(): out[k][m] = v
     C.finish(out, c, pid, group, mats) if tag == 'outfit' else None
     n = bake.normal_from_height(out['h'], mask, du); f = lambda x: bake.fill(x, mask, 10); srgb = lambda x: np.where(x <= .0031308, x * 12.92, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - .055)
@@ -145,8 +148,11 @@ def joined(nm, L, size, mt, keys=None):
         o.shape_key_add(name='Basis')
         for kn, d in keys.items(): s = o.shape_key_add(name=kn); s.data.foreach_set('co', (V + d).astype(np.float32).ravel())
     return o
-keys = {}; fi = np.concatenate([hd.src, np.full(sum(len(p.V) for p in face[1:]), -1)])
-for kn, L in dict(blinkL=[('eye-left-closure', 1)], blinkR=[('eye-right-closure', 1)], open=[('mouth-open', .8)], frown=[('eyebrows-left-down', 1), ('eyebrows-right-down', 1), ('nose-compression', .5)], up=[('eyebrows-left-up', .8), ('eyebrows-right-up', .8)], grit=[('mouth-retraction', .8), ('nose-left-elevation', .7), ('nose-right-elevation', .7)]).items():
+keys = {}; fi = np.concatenate([getattr(p, 'src', np.full(len(p.V), -1)) if p is hd or p.mat in ('teeth', 'tongue') else np.full(len(p.V), -1) for p in face])
+KEYS = dict(blinkL=[('eye-left-closure', 1)], blinkR=[('eye-right-closure', 1)], open=[('mouth-open', .8)], frown=[('eyebrows-left-down', 1), ('eyebrows-right-down', 1), ('nose-compression', .5)], up=[('eyebrows-left-up', .8), ('eyebrows-right-up', .8)], grit=[('mouth-retraction', .8), ('nose-left-elevation', .7), ('nose-right-elevation', .7)],
+            sad=[('eyebrows-left-inner-up', 1), ('eyebrows-right-inner-up', 1)] + [('mouth-depression', .8)] * MOUTH, squint=[('eye-left-slit', .8), ('eye-right-slit', .8)])      # 입을 가린 얼굴은 눈썹만 움직인다
+if MOUTH: KEYS.update(wide=[('mouth-retraction', 1)], round=[('mouth-pursing', .9), ('mouth-protusion', .6)], smile=[('mouth-corner-puller', 1)])     # 말할 때의 입 모양(이/에, 오/우)과 웃음
+for kn, L in KEYS.items():
     D = np.zeros((len(b.V), 3))
     for t, w in L:
         for race, k in zip(('caucasian', 'asian'), (.5, .5)): i, d = mh.target(f'expression/units/{race}/{t}'); D[i] += d * w * k
@@ -170,6 +176,6 @@ for o in objs:
 say('조립: 가까이', tri_n, '삼각형, 멀리', sum(len(o.data.polygons) for o in far))
 finish.faces(next(o for o in objs if o.name == 'm_head'))
 os.makedirs(os.path.join(HERE, 'blend'), exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'blend', name + '_fast' * FAST + '.blend'), compress=True)
-os.makedirs(os.path.join(ROOT, 'assets'), exist_ok=True); out = os.path.join(ROOT, 'test/out' if FAST else 'assets', name + '.glb')     # 빠른 제작은 게임 에셋과 원본을 건드리지 않는다
+out = os.path.join(os.environ.get('CHAR_OUT') or os.path.join(ROOT, 'test/out' if FAST else 'assets'), name + '.glb'); os.makedirs(os.path.dirname(out), exist_ok=True)     # 빠른 제작은 게임 에셋과 원본을 건드리지 않는다. CHAR_OUT=폴더 를 주면 GLB 를 거기에 쓴다
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=False, export_image_format='WEBP', export_image_quality=getattr(C, 'WEBP', 86), export_skins=True, export_all_influences=False, export_morph=True, export_morph_normal=False, export_animations=True, export_animation_mode='NLA_TRACKS', export_optimize_animation_size=True, export_def_bones=False, export_rest_position_armature=True, export_try_sparse_sk=True, export_extras=True, export_tangents=False)
 say('GLB', *(round(x / 1e6, 2) for x in finish.shrink(out)), 'MB')

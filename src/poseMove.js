@@ -1,9 +1,11 @@
 // 이동 자세: 차지, 벽 달리기, 벽 차기, 가속 줄. 관절 목표 T 를 덮어쓴다
 import { Matrix4 } from 'three';
 import { FOOT, G, HH, PI, Q, R as RAD, SH, TH, UP, V, cam, clamp, cos, damp, lerp, sin, wrap } from './core.js';
-import { RUN, T, pair, set } from './motion.js';
+import { RUN, T, armIK, pair, set } from './motion.js';
 import { near } from './city.js';
-import { foes } from './people.js';
+import { cast } from './rays.js';
+import { T as SKY } from './time.js';
+import { crowd, foes } from './people.js';
 import { ROPES } from './rig.js';
 import { ring } from './fx.js';
 
@@ -439,7 +441,10 @@ function body(R, dt, K, hs) {
   const dy = R.root.position.y - I.py;
   I.py = R.root.position.y;
   if (S.ground && I.was && Math.abs(dy) > 0.02 && Math.abs(dy) < 0.5 && !(S.slide && Math.abs(S.v.y) > 1)) I.hop.x -= dy; // 비탈진 전선(toys.js)은 턱이 아니다
-  if (!S.ground) I.hop.x *= Math.exp(-12 * dt);
+  if (!S.ground) {
+    I.hop.x *= Math.exp(-12 * dt);
+    I.fall = -v.y;
+  } else if (!I.was && I.fall > 2.5 && !(S.roll > 0)) I.hop.v -= Math.min(I.fall, 7) * 0.34 * (1 - clamp((S.landPow || 0) * 5, 0, 1)); // 착지 자세가 나오지 않는 낮은 착지도 무릎으로 받는다
   spring(I.hop, 0, 11, dt);
   I.was = S.ground;
   if (calm && !S.jcOn) {
@@ -461,6 +466,7 @@ function body(R, dt, K, hs) {
     T.head[2] -= I.r.x * 0.45;
   }
   I.drop = clamp(Math.abs(aL) / 45, 0, 1) * 0.07 + clamp(-aF / 40, 0, 1) * 0.07;
+  I.hab = 0;
   if (!calm || hs > 0.6 || S.fight || S.jc > 0 || S.land > 0) I.idle = 0;
   else idle(R, (I.idle += dt), dt);
   if (S.rope.on && !S.wall) swing(R, dt, I);
@@ -506,7 +512,7 @@ function idle(R, t, dt) {
     a = clamp(t / 1.2, 0, 1),
     s = clamp(sin(c * 0.42 + R.ci) * 2.2, -1, 1) * a,
     u = ((t - 3.5) % 8) / 2.1,
-    k = t > 3.5 ? bell(u) : 0;
+    k = (R.in.hab = t > 3.5 ? bell(u) : 0);
   T.pelvis[2] += s * 0.1;
   T.pelvis[1] += s * 0.1;
   T.spine[2] -= s * 0.13;
@@ -561,6 +567,234 @@ function idle(R, t, dt) {
     mix('head', k, 0.12, 0.42);
   }
 }
+/* ───── 몸 상태 ─────
+   숨참(오래 달리거나 싸운 뒤), 비와 눈, 젖은 몸, 과열을 자세에 얹는다. 리그마다 그 자리에서 쌓는 값이라 따로 보내지 않아도 남의 화면에서 같은 자세가 나온다.
+   싸울 자세와 기술 자세까지 다 정해진 뒤에 부른다(motion.js) */
+const TIRE = [1, 0.3, 0.8, 1.15, 0.9], // 숨이 차는 빠르기. 카르돈은 강화복이 대신 뛴다
+  BARE = [1, 0.12, 0.7, 1, 0.4], // 비와 추위를 타는 정도. 카르돈은 갑옷 속이고 셀레인은 추위를 모른다
+  BEND = [0.9, 0.2, -0.12, 1.1, 0.14], // 숨을 고를 때 윗몸을 숙이는 깊이. 제피라는 허리에 손을 얹고 뒤로 젖힌다
+  SQUAT = [0.3, 0.06, 0, 0.36, 0.03],
+  NOD = [-0.15, 0.1, -0.25, -0.7, 0.22]; // 고개. 카젠은 무릎을 짚고도 앞을 본다
+export function statePose(R, dt) {
+  const { S } = R,
+    I = R.in,
+    ci = R.ci;
+  if (!I) return;
+  const hs = Math.hypot(S.v.x, S.v.z),
+    busy = S.atk || S.cast || S.roll > 0 || S.hold?.spin,
+    work = Math.max(S.ground && !S.slide ? clamp((hs / R.ch.run - 0.62) * 3, 0, 1) : 0, S.wall ? 1 : 0, busy ? 0.8 : 0) * TIRE[ci];
+  I.tire = clamp((I.tire || 0) + (work > 0 ? work / 25 : hs < 2 ? -1 / 8 : -1 / 20) * dt, 0, 1); // 전력으로 25초 달리면 다 찬다. 서면 8초에 가라앉는다
+  if ((I.skyT = (I.skyT || 0) - dt) < 0) {
+    I.skyT = 0.5;
+    I.sky = cast(S.p, UP, 14) >= 14 ? 1 : 0; // 지붕이나 다리 밑에서는 젖지 않는다
+  }
+  const soak = clamp((S.soak || 0) / 2, 0, 1), // 물에서 막 나온 몸
+    hot = ci === 1 && S.hot > 0 ? clamp(S.hot / 1.5, 0, 1) : 0;
+  I.wet = damp(I.wet || 0, Math.max(SKY.rain * I.sky, soak * 0.8) * BARE[ci], 1.5, dt);
+  I.cold = damp(I.cold || 0, SKY.snow * I.sky * BARE[ci], 1.5, dt);
+  const ok = S.ground && !(S.down > 0) && !(S.gasp > 0) && !(S.sink > 0) && !S.bound && !S.ride && !S.slide && !S.quake,
+    play = R !== G.me || (S.mode === 'play' && !G.cine), // 메뉴와 연출 장면에서는 제멋대로 자세를 잡지 않는다
+    free = ok && play && !S.fight && !busy && !S.rope.on && !S.hold && !S.tug && !S.hook?.on && !S.jcOn && !(S.land > 0) && !(S.gun > 0) && !(S.flin > 0),
+    st = 1 - R.runW,
+    b = ease((Math.max(I.tire, hot * 0.8) - 0.15) / 0.55);
+  // 가쁜 숨: 들숨이 짧고 날숨이 길다. 어깨가 들썩이고 가슴이 부푼다
+  I.bph = (I.bph || 0) + dt * lerp(1.9, 6.4, b);
+  const br = sin(I.bph + 0.45 * sin(I.bph)),
+    a = (I.puff = ok ? b * lerp(1, 0.45, R.runW) * (busy ? 0.3 : 1) : 0); // 1인칭 손도 같은 숨을 쉰다(fpHands.js)
+  if (a > 0.01) {
+    T.chest[0] -= br * 0.075 * a;
+    T.spine[0] += (0.04 + br * 0.03) * a;
+    T.head[0] += (0.05 + br * 0.04) * a;
+    for (const X of LR) {
+      T['cl' + X][2] += sg(X) * (0.04 + br * 0.075) * a;
+      T['sh' + X][2] += sg(X) * br * 0.03 * a;
+    }
+  }
+  // 멈춰 서서 숨을 고른다. 영웅마다 다르다
+  const cb = (I.cb = damp(I.cb || 0, free ? ease((I.tire - 0.5) / 0.3) * st : 0, 5, dt));
+  if (cb > 0.3) I.idle = Math.min(I.idle, 1.5); // 숨을 다 고른 뒤에야 버릇이 나온다
+  if (cb > 0.01) {
+    const d = BEND[ci] * cb,
+      c = SQUAT[ci] * cb,
+      up = br * 0.05 * cb; // 숨에 맞춰 등이 오르내린다
+    T.pelvis[0] += d * 0.45; // 허리를 말지 않고 엉덩이를 빼며 숙인다
+    T.spine[0] += d * 0.35 - up;
+    T.chest[0] += d * 0.2;
+    T.neck[0] += NOD[ci] * 0.4 * cb;
+    T.head[0] += NOD[ci] * 0.6 * cb;
+    for (const X of LR) {
+      T['hip' + X][0] -= c + d * 0.63; // 골반이 숙인 만큼 다리는 되돌리고, 엉덩이가 발보다 뒤에 오도록 조금 더 접는다
+      T['kn' + X][0] += c * 2;
+      T['an' + X][0] -= c - d * 0.18;
+    }
+    if (ci === 0) {
+      // 애셔: 한 손으로 무릎을 짚고(stateIK) 다른 팔은 늘어뜨린 채 고개를 떨군다
+      T.spine[1] -= 0.14 * cb;
+      T.chest[2] -= 0.08 * cb;
+      mixP('sh', 'L', cb, -0.75, 0, 0.08);
+      mix('elL', cb, -0.35);
+    }
+  }
+  // 과열된 강화복: 열을 빼려고 팔을 벌린 채 늘어진다. 가끔 몸을 턴다
+  const hw = (I.hw = damp(I.hw || 0, hot && ok && !busy ? (S.fight ? 0.45 : 1) : 0, 4, dt));
+  if (hw > 0.01) {
+    const q = bell((R.clock * 0.4) % 1) * sin(R.clock * 34) * 0.03 * hw;
+    T.spine[0] += 0.24 * hw * st + q;
+    T.chest[0] += 0.16 * hw * st;
+    T.chest[1] += q * 2;
+    T.head[0] += 0.2 * hw * st;
+    for (const X of LR) {
+      T['sh' + X][2] += sg(X) * 0.26 * hw;
+      T['el' + X][0] -= 0.3 * hw * st;
+      T['kn' + X][0] += 0.16 * hw * st;
+      T['hip' + X][0] -= 0.08 * hw * st;
+      T['an' + X][0] -= 0.08 * hw * st;
+    }
+  }
+  // 비와 눈: 어깨를 움츠리고 고개를 숙인다. 눈 속에서는 떨고, 서 있으면 팔짱을 끼거나 손을 분다
+  const w = ok ? Math.max(I.wet, I.cold) : 0;
+  if (w > 0.01) {
+    const sv = sin(R.clock * 41) * Math.max(0, sin(R.clock * 0.9 + ci)) ** 2 * 0.02 * I.cold;
+    T.spine[0] += 0.06 * w;
+    T.chest[0] += 0.05 * w;
+    T.chest[1] += sv;
+    T.head[0] += (0.1 + 0.1 * R.runW) * w;
+    T.head[1] += sv * 0.8;
+    for (const X of LR) {
+      T['cl' + X][2] += sg(X) * 0.1 * w;
+      T['sh' + X][2] -= sg(X) * 0.05 * w * st;
+      T['sh' + X][0] += sv * 1.5;
+      T['el' + X][0] -= 0.14 * w * st;
+    }
+  }
+  // 추운데 서 있으면 팔짱을 끼고(카젠은 두 손을 입 앞에 모아 분다) 몸을 옹송그린다. 손은 stateIK 가 붙인다
+  const hug = (I.hug = damp(I.hug || 0, free && ci !== 1 && ci !== 4 && (I.idle || 0) > 1 ? ease((I.cold - 0.25) / 0.3) * (1 - cb) : 0, 4, dt));
+  if (hug > 0.01) {
+    T.spine[0] += 0.07 * hug;
+    T.chest[0] += 0.08 * hug;
+    T.head[0] += (ci === 3 ? 0.2 : 0.06) * hug;
+    for (const X of LR) T['cl' + X][1] += sg(X) * 0.12 * hug; // 어깨를 앞으로 만다
+  }
+  // 높은 곳에 가만히 서면 도시를 내려다보는 자세를 잡는다. 영웅마다 다르고, 손은 stateIK 가 붙인다
+  const ov = (I.ov = damp(I.ov || 0, free && (I.idle || 0) > 2 && S.p.y - HH > 12 && cb < 0.1 && hug < 0.1 && w < 0.4 ? 1 : 0, free && I.idle > 0 ? 2.2 : 9, dt)); // 움직이면 바로 푼다
+  if (ov > 0.01) {
+    if (ci === 0) {
+      // 애셔: 팔짱을 끼고 거리를 굽어본다
+      T.chest[0] -= 0.05 * ov;
+      T.head[0] += 0.2 * ov;
+    } else if (ci === 1) {
+      // 카르돈: 주먹을 허리에 얹고 가슴을 편다
+      T.spine[0] -= 0.05 * ov;
+      T.chest[0] -= 0.09 * ov;
+      T.head[0] += 0.04 * ov;
+    } else if (ci === 2) {
+      // 제피라: 한 손을 허리에 얹고 짝다리로 선다
+      T.pelvis[2] += 0.09 * ov;
+      T.spine[2] -= 0.12 * ov;
+      T.head[2] += 0.1 * ov;
+    } else if (ci === 3) {
+      // 카젠: 난간 위 짐승처럼 쪼그려 앉아 두 팔을 무릎에 걸친다
+      T.pelvis[0] += 0.3 * ov;
+      T.spine[0] += 0.32 * ov;
+      T.head[0] -= 0.5 * ov;
+      for (const X of LR) {
+        mix('hip' + X, ov, -2.15, 0, sg(X) * 0.32);
+        mix('kn' + X, ov, 2.35);
+        mix('an' + X, ov, -0.5);
+      }
+    } else {
+      // 셀레인: 뒷짐을 지고 하늘을 올려다본다
+      T.chest[0] -= 0.06 * ov;
+      T.head[0] -= 0.22 * ov;
+    }
+  }
+  // 아주 높은 데서 떨어지면 윗몸을 더 숙이고 한 손으로 땅을 짚는다(애셔, 카르돈, 카젠). 제피라와 셀레인은 가볍게 내려선다
+  const hard = (I.hard = damp(I.hard || 0, ok && S.land > 0.16 && ci !== 2 && ci !== 4 ? clamp((S.landPow - 0.72) / 0.2, 0, 1) : 0, 16, dt));
+  if (hard > 0.01) {
+    T.spine[0] += 0.3 * hard;
+    T.chest[0] += 0.22 * hard;
+    T.neck[0] -= 0.25 * hard;
+    T.head[0] -= 0.3 * hard;
+  }
+  // 물에서 막 나왔으면 몸을 턴다
+  const dry = S.soak > 9.6 && ok && !busy ? bell((12 - S.soak) / 2.4) : 0;
+  if (dry > 0.01) {
+    const q = sin(R.clock * 26) * dry;
+    T.spine[1] += q * 0.22;
+    T.chest[1] -= q * 0.16;
+    T.head[1] += q * 0.3;
+    for (const X of LR) {
+      T['sh' + X][2] += sg(X) * 0.3 * dry;
+      T['wr' + X][0] += q * 0.5;
+    }
+  }
+}
+// 숨을 고를 때 손이 가는 곳 [손, 뼈, 옆, 위, 앞]: 애셔는 한쪽 무릎, 제피라는 허리, 카젠은 두 무릎, 셀레인은 가슴
+const REST = [
+  [['R', 'kn', 0, 0.1, 0.07]],
+  [],
+  [
+    ['L', 'hip', 0.1, 0.1, 0.02],
+    ['R', 'hip', 0.1, 0.1, 0.02],
+  ],
+  [
+    ['L', 'kn', 0, 0.1, 0.07],
+    ['R', 'kn', 0, 0.1, 0.07],
+  ],
+  [['L', 'chest', -0.03, 0.05, 0.13]],
+];
+// 추울 때: 팔짱. 카젠은 두 손을 입 앞에 모은다
+const CROSS = [
+    ['L', 'chest', -0.12, -0.03, 0.15],
+    ['R', 'chest', -0.12, -0.1, 0.18],
+  ],
+  BLOW = [
+    ['L', 'head', 0.03, -0.02, 0.17],
+    ['R', 'head', 0.03, -0.02, 0.17],
+  ];
+// 손은 몸에 닿아야 하므로 다리가 놓인 뒤(footLock)에 역운동학으로 붙인다
+function reach(R, list, w, rub) {
+  const sc = R.ch.scale,
+    fx = sin(R.S.yaw),
+    fz = cos(R.S.yaw);
+  for (const [X, n, side, up, fw] of list) {
+    (R.J[n + X] || R.J[n]).getWorldPosition(_a);
+    const s = sg(X) * side,
+      y = rub ? sin(R.clock * 7 + sg(X)) * 0.025 : 0; // 팔뚝을 문지른다
+    _a.set(_a.x + (fz * s + fx * fw) * sc, _a.y + (up + y) * sc, _a.z + (-fx * s + fz * fw) * sc);
+    armIK(R, X, _a, ease(w), true, 0, rub && _h.set(fz * sg(X) * 0.45, -0.85, -fx * sg(X) * 0.45)); // 팔짱 낀 팔꿈치는 아래로 떨어진다
+  }
+}
+// 내려다보는 자세: 팔짱, 허리에 얹은 주먹, 한 손만 허리, 무릎에 걸친 팔, 뒷짐
+const PERCH = [
+  CROSS,
+  REST[2],
+  [REST[2][0]],
+  [
+    ['L', 'kn', 0.02, 0.1, 0.05],
+    ['R', 'kn', 0.02, 0.1, 0.05],
+  ],
+  [
+    ['L', 'pelvis', -0.05, 0.02, -0.15],
+    ['R', 'pelvis', -0.05, -0.02, -0.16],
+  ],
+];
+export function stateIK(R) {
+  const I = R.in,
+    S = R.S;
+  if (!I) return;
+  if (I.cb > 0.02) reach(R, REST[R.ci] || [], I.cb);
+  const loose = 1 - (I.hab || 0), // 버릇이 나오는 동안은 손을 풀어 준다
+    ov = (I.ov || 0) * loose;
+  if (I.hug * loose > 0.02) reach(R, R.ci === 3 ? BLOW : CROSS, I.hug * loose, true);
+  if (ov > 0.02) reach(R, PERCH[R.ci] || [], ov);
+  if (I.hard > 0.02) {
+    const sc = R.ch.scale,
+      fx = sin(S.yaw),
+      fz = cos(S.yaw);
+    armIK(R, 'R', _a.set(S.p.x + (fx * 0.42 - fz * 0.2) * sc, S.p.y - HH + 0.06, S.p.z + (fz * 0.42 + fx * 0.2) * sc), ease(I.hard), true);
+  }
+}
 /* 시선: 몸보다 눈과 머리가 먼저 간다. 가까운 적 > 줄 목표 > 나아갈 방향 > 카메라 */
 function gaze(R, dt, I, hs) {
   const { S } = R;
@@ -576,12 +810,26 @@ function gaze(R, dt, I, hs) {
       const d = f.p.distanceToSquared(S.p);
       if (d < b) (b = d), (I.see = f);
     }
+    // 적이 없으면 앞쪽 가까이 있는 사람
+    I.eye = null;
+    if (!I.see && S.ground) {
+      const fx = sin(S.yaw),
+        fz = cos(S.yaw);
+      b = 36;
+      for (const c of crowd) {
+        const dx = c.p.x - S.p.x,
+          dz = c.p.z - S.p.z,
+          d = dx * dx + dz * dz;
+        if (d < b && d > 0.6 && Math.abs(c.p.y - S.p.y + HH) < 1.5 && dx * fx + dz * fz > -0.3 * Math.sqrt(d)) (b = d), (I.eye = c);
+      }
+    }
   }
-  const at = I.see ? _a.copy(I.see.p).setY(I.see.p.y + 1.4) : S.rope.on ? _a.copy(S.rope.a) : null;
+  const peek = !I.see && !S.rope.on && I.eye && hs < 4 && (I.gl = ((I.gl || 0) + dt) % 5.5) < 2, // 지나가는 사람은 이따금 잠깐만 쳐다본다
+    at = I.see ? _a.copy(I.see.p).setY(I.see.p.y + 1.4) : S.rope.on ? _a.copy(S.rope.a) : peek ? _a.copy(I.eye.p).setY(I.eye.p.y + 1.5) : null;
   if (at) {
     at.sub(S.p).y -= 0.65;
     yaw = Math.atan2(at.x, at.z);
-    pit = clamp(-Math.atan2(at.y, Math.hypot(at.x, at.z)), -0.6, 0.45) * (I.see ? 1 : 0.35);
+    pit = clamp(-Math.atan2(at.y, Math.hypot(at.x, at.z)), -0.6, 0.45) * (I.see || peek ? 1 : 0.35);
   } else if (S.wish?.lengthSq() && hs > 0.5) yaw = Math.atan2(S.wish.x, S.wish.z);
   else if (S.ground && hs < 0.6 && R === G.me && S.mode === 'play' && !cam.fp) {
     yaw = cam.yaw;
@@ -618,6 +866,14 @@ function floorAt(x, z, y) {
   for (const b of near(x, z, x, z)) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + 0.42) m = Math.max(m, b.y1);
   return m < y - 0.42 ? y : m;
 }
+// 신발 뒤축과 앞코가 발목 뼈, 발끝 뼈에서 뻗은 길이와 바닥 폭의 절반(진짜 모델에서 잰 값). 발을 기울이면 이 끝이 먼저 땅에 닿는다
+export const SOLE = [
+  [0.075, 0.088, 0.055],
+  [0.135, 0.111, 0.075],
+  [0.057, 0.084, 0.048],
+  [0.076, 0.087, 0.055],
+  [0.054, 0.08, 0.055],
+];
 const foot0 = () => ({ s: '', p: V(), from: V(), yaw: 0, fy: 0, u: 0, res: V(), out: V(), w: 0, pit: 0 });
 export function rootShift(R) {
   // 기운 만큼 골반도 따라가 발 위에 무게가 실린다
@@ -631,7 +887,18 @@ export function rootShift(R) {
     R.root.position.x += sin(s.yaw) * f + cos(s.yaw) * l;
     R.root.position.z += cos(s.yaw) * f - sin(s.yaw) * l;
   }
-  return I.hop.x - (R.sag || 0);
+  const w = R.fon ? ease(R.fw || 0) : R.fw || 0; // 골반은 다리가 받아 주는 만큼만 낮춘다. 발을 떼는 동작(회피, 구르기)으로 넘어갈 때 그대로 두면 발이 땅에 묻힌다
+  return (I.hop.x < 0 ? I.hop.x * w : I.hop.x) - (R.sag || 0) * w;
+}
+// 발을 땅에 붙일지와 그 세기. 골반 높이를 정하기 전에 알아야 해서 먼저 따로 부른다(motion.js)
+export function footOn(R, dt) {
+  const S = R.S,
+    hs = Math.hypot(S.v.x, S.v.z),
+    act = S.atk || S.cast || (S.hook?.on && !S.hold),
+    on = (R.fon =
+      S.ground && !S.roof && R.lift == null && (Math.abs(sin(R.turn.y / 2)) < 0.1 || R.sp || S.tossT > 0) && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5));
+  R.fw = damp(R.fw || 0, on ? 1 : 0, on ? 16 : 26, dt);
+  return on ? ease(R.fw) : R.fw;
 }
 export function footLock(R, dt) {
   const { S, J, root } = R,
@@ -640,9 +907,7 @@ export function footLock(R, dt) {
     F = (R.ft ??= { L: foot0(), R: foot0() }),
     act = S.atk || S.cast || (S.hook?.on && !S.hold),
     ty = S.yaw + R.turn.y, // 몸통째 도는 공격은 발도 함께 돈다
-    on =
-      S.ground && !S.roof && R.lift == null && (Math.abs(sin(R.turn.y / 2)) < 0.1 || R.sp || S.tossT > 0) && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5);
-  R.fw = damp(R.fw || 0, on ? 1 : 0, on ? 16 : 26, dt);
+    on = R.fon;
   if (!on) {
     F.L.s = F.R.s = '';
     R.sag = damp(R.sag || 0, 0, 14, dt);
@@ -732,8 +997,8 @@ export function footLock(R, dt) {
         pit = (1 - u) ** 1.3 * (0.55 + run * 0.7) - 0.22 * u * (1 - run * 0.7);
       }
       lock = 1;
-    } else if (ay - base + (R.sag || 0) > (FOOT + 0.12) * sc && !S.jcOn) {
-      kind = 'free'; // 일부러 든 발(학 자세, 발차기)
+    } else if (ay - base + (R.sag || 0) > (FOOT + (o.s === 'free' ? 0.12 : 0.2)) * sc && !S.jcOn) {
+      kind = 'free'; // 일부러 든 발(학 자세, 발차기). 뒤꿈치만 든 뒷발이 경계에서 떴다 붙었다 하지 않게 드는 기준이 내리는 기준보다 높다
       _t2.set(ax, ay - FOOT * sc, az);
     } else {
       // 서 있을 때: 어긋난 발만 한 발씩 옮긴다
@@ -769,7 +1034,7 @@ export function footLock(R, dt) {
     o.pit = damp(o.pit, pit, 34, dt);
     const p = o.pit,
       z = p > 0 ? 0.115 * (1 - cos(p)) + 0.045 * sin(p) : 0,
-      y = p > 0 ? 0.035 + 0.045 * cos(p) + 0.115 * sin(p) : FOOT * cos(p) - 0.06 * sin(p);
+      y = p > 0 ? 0.035 + 0.045 * cos(p) + 0.115 * sin(p) : FOOT * cos(p) - (SOLE[R.ci] ?? SOLE[0])[0] * sin(p);
     _t2.x += sy * z * sc;
     _t2.z += cy * z * sc;
     _t2.y += (kind === 'free' ? FOOT : y) * sc;

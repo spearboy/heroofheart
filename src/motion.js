@@ -9,7 +9,7 @@ import { dust, emit, fire, flash, ring, rv, smokeUp, spark, streaks } from './fx
 import { sfx } from './audio.js';
 import { camera, scene } from './view.js';
 
-import { footLock, movePose, rootShift, spring, wallFoot, wallTilt } from './poseMove.js';
+import { SOLE, footLock, footOn, movePose, stateIK, statePose, rootShift, spring, wallFoot, wallTilt } from './poseMove.js';
 import { rideSeat, rideT } from './ride.js';
 import { fightIK, fightPose } from './poseFight.js';
 const _a = new THREE.Vector3(),
@@ -515,6 +515,7 @@ export function pose(R, dt) {
   const K = { leg: kLeg, arm: kArm, body: kBody, pitch, roll };
   movePose(R, dt, K);
   fightPose(R, dt, K);
+  statePose(R, dt);
   if (S.ride) rideT(R, dt, K);
   ({ leg: kLeg, arm: kArm, body: kBody, pitch, roll } = K);
   if (S.gun > 0 && !S.atk && !S.cast && !(S.roll > 0) && !(S.down > 0) && !S.ride) {
@@ -603,19 +604,25 @@ export function pose(R, dt) {
   let off = 0;
   if (S.ground) {
     let lo = 1e9;
+    const [heel, toe, wide] = SOLE[R.ci] ?? SOLE[0];
     for (const X of ['L', 'R']) {
-      lo = Math.min(lo, J['an' + X].localToWorld(_a.set(0, -FOOT, -0.06)).y, J['to' + X].localToWorld(_a.set(0, -0.035, 0.06)).y);
+      // 옆으로 누운 발(옆돌기, 벌린 다리)은 바닥의 옆 모서리가 먼저 닿는다
+      const an = J['an' + X],
+        to = J['to' + X];
+      lo = Math.min(lo, an.localToWorld(_a.set(0, -FOOT, -heel)).y - Math.abs(an.matrixWorld.elements[1]) * wide, to.localToWorld(_a.set(0, -0.035, toe)).y - Math.abs(to.matrixWorld.elements[1]) * wide);
     }
     off = rp.y - HH - lo + Math.abs(sin(S.phase)) ** 3 * RUN[R.ci].bounce * R.runW * clamp(hs / R.ch.run, 0, 1) * (1 - (R.skW || 0));
   }
-  if (R.hh != null) off = lerp(off, R.hh, R.runW * (R.fw || 0));
+  const fk = footOn(R, dt);
+  if (R.hh != null) off = Math.max(lerp(off, R.hh, R.runW * R.fw), off - 0.01 / (1.001 - fk)); // 골반은 다리가 받아 줄 만큼만 낮춘다. 발을 붙이는 중이거나 떼는 중에 걸음 높이까지 내리면 덜 붙은 발이 땅에 묻힌다
   if (R.lift != null) off = S.ground ? Math.max(off, R.lift) : R.lift; // 다리가 아직 펴져 있으면 발바닥이 먼저 닿는다
   // 일어설 때는 다리가 펴지는 만큼 곧바로 올린다. 늦으면 발이 땅에 묻힌다
-  R.offY = S.ground || R.lift != null ? damp(R.offY, off, off > R.offY ? 90 : 40, dt) : damp(R.offY, 0, 10, dt);
+  R.offY = S.ground || R.lift != null ? damp(R.offY, off, off > R.offY ? 300 : 40, dt) : damp(R.offY, 0, 10, dt);
   rp.y += R.offY + rootShift(R);
   root.updateMatrixWorld(true);
   wallFoot(R, dt);
   footLock(R, dt);
+  stateIK(R);
 
   // 줄 잡은 팔: 두 마디 역운동학. 하강하거나 가속할 때는 빈손도 같은 줄을 함께 당긴다
   const H = r.hand,

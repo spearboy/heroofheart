@@ -210,7 +210,7 @@ function prepare(g) {
     arm.add(o);
     for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (o.material[k]) o.material[k].anisotropy = Math.min(8, a);
   }
-  return { root, clips: g.animations };
+  return { root };
 }
 
 // 주먹을 쥐면 엄지가 검지와 중지 위로 감기는 각도(왼손, 손가락 굽힘 1 라디안당). 계산으로 맞춘 값
@@ -225,6 +225,205 @@ const _q = Q(),
   Y = V(0, 1, 0),
   Z = V(0, 0, 1),
   ID = Q();
+
+/* ───── 얼굴 ─────
+   모양키(tools/char/build.py)를 그때그때 움직인다: 눈 깜빡임과 시선, 상태에 따른 표정, 말하는 입 모양.
+   배우가 읽는 값 — R.say = [글, 초]: 말을 시작한다(자막을 띄우는 tale.js 가 넣는다). R.look = [좌우, 위아래]: 눈이 머리보다 더 돌아갈 각도(장면의 시선).
+   R.feel = { 모양키: 값 }: 장면이 시키는 표정(smile, sad, squint, up, frown …). 모양키가 없는 모델은 건너뛰고, 얼굴이 안 보이는 1인칭과 먼 거리에서는 쉰다 */
+// 모음 스물하나(ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ)를 낼 때의 입: [벌림, 옆으로 당김, 오므림]
+const VA = [0.5, 0.1, 0],
+  VE = [0.27, 0.5, 0],
+  VEO = [0.34, 0, 0.1],
+  VO = [0.22, 0, 0.5],
+  VWE = [0.25, 0.3, 0.2],
+  VU = [0.12, 0, 0.62],
+  VOW = [VA, VE, VA, VE, VEO, VE, VEO, VE, VO, [0.36, 0, 0.22], VWE, VWE, VO, VU, [0.28, 0, 0.28], VWE, [0.12, 0.3, 0.3], VU, [0.09, 0.45, 0], [0.09, 0.6, 0], [0.11, 0.8, 0]],
+  LIP = [6, 7, 8, 17], // 첫소리 ㅁㅂㅃㅍ: 입술을 붙였다 뗀다
+  LIPE = [16, 17, 18, 26]; // 받침 ㅁㅂㅄㅍ: 입술을 붙이며 끝난다
+/* 글 → 입 모양 시간표 [초, 벌림, 옆으로, 오므림, 눈썹]. 한글을 첫소리, 모음, 받침으로 풀어 모음에서 입을 열고 ㅁㅂㅍ 에서 입술을 붙인다.
+   낱말의 첫 글자는 또렷하게, 쉼표와 문장 끝에서는 다물고 쉰다. 물음표에서 눈썹이 올라가고(눈썹 +), 느낌표로 끝나는 문장은 크게 벌리며 눈썹을 모은다(눈썹 -).
+   sec(자막이 떠 있는 시간) 안에 말을 마치도록 빠르기를 맞춘다 */
+export function speech(text, sec) {
+  const K = [[0, 0, 0, 0, 0]],
+    key = (d, o = 0, w = 0, r = 0, b = 0) => K.push([(t += d), o, w, r, b]);
+  let t = 0.1,
+    loud = 1,
+    word = true,
+    first = true;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i],
+      c = ch.charCodeAt(0) - 0xac00;
+    if (c >= 0 && c < 11172) {
+      if (first) loud = /^[^.?…]*!/.test(text.slice(i)) ? 1.3 : 1;
+      const v = VOW[((c % 588) / 28) | 0],
+        e = c % 28,
+        k = loud * (word ? 1 : 0.72 + ((c * 7) % 10) * 0.026),
+        b = loud > 1 ? -0.6 : first ? 0.3 : 0;
+      if (LIP.includes((c / 588) | 0)) key(0.035, 0, 0, 0, b);
+      key(0.07, v[0] * k, v[1], v[2], b);
+      key(0.09, LIPE.includes(e) ? 0 : v[0] * k * (e ? 0.45 : 0.75), v[1] * 0.75, v[2] * 0.75, loud > 1 ? b : 0);
+      word = first = false;
+    } else if ('.!?…'.includes(ch)) {
+      if (!first) key(0.09, 0, 0, 0, ch === '?' ? 0.9 : 0), key(0.3, 0, 0, 0, ch === '?' ? 0.45 : 0);
+      word = first = true;
+    } else if (',:;—-~'.includes(ch)) key(0.08), key(0.14), (word = true);
+    else if (ch === ' ') word = true;
+    else if (ch > ' ') key(0.07, 0.3, 0.2), key(0.07, 0.15, 0.1), (word = first = false); // 숫자와 영문은 모양을 몰라 가볍게 여닫는다
+  }
+  key(0.12);
+  const k = Math.min(1, Math.max(0.4, sec - 0.2) / t);
+  for (const q of K) q[0] *= k;
+  return K;
+}
+// 표정마다 모양키의 바탕값 a, 숨 쉬듯 오가며 더해지는 값 b, 그 주기 T(초). lid 는 두 눈꺼풀, lidR 은 오른쪽이 더 감기는 만큼
+const MOOD = {
+    idle: { a: { lid: 0.14 }, b: { lid: 0.05 }, T: 6 }, // 윗눈꺼풀이 눈동자 위쪽을 살짝 덮는다(다 뜨면 놀란 눈이 된다)
+    fight: { a: { frown: 1, grit: 0.4, squint: 0.4, lid: 0.12 }, b: { grit: 0.2, lid: 0.08 }, T: 2.4 },
+    hurt: { a: { frown: 0.9, grit: 1, open: 0.2, lid: 0.55, lidR: 0.15 }, b: { frown: 0.1, open: 0.25, lid: 0.25 }, T: 1.4 },
+    strain: { a: { frown: 0.7, grit: 0.8, up: 0.1, squint: 0.3, lid: 0.12 }, b: { frown: 0.1, grit: 0.2, up: -0.1, lid: 0.08 }, T: 1.6 },
+  },
+  KEYS = ['frown', 'up', 'grit', 'sad', 'squint', 'smile', 'open', 'wide', 'round'],
+  TALK = { open: 0, wide: 1, round: 2 }; // 말할 때 움직이는 키 → 시간표의 칸
+function faceOf(m) {
+  const D = m?.morphTargetDictionary,
+    I = m?.morphTargetInfluences;
+  if (!D) return () => {};
+  const now = { lid: 0, lidR: 0, lookX: 0, lookY: 0, grit: 0 },
+    put = (k, v) => D[k] !== undefined && (I[D[k]] = v),
+    mouth = D.wide !== undefined, // 입이 드러난 얼굴만 말할 때 입을 움직인다. 가면과 투구 속의 턱은 그대로 둔다
+    sp = [0, 0, 0, 0];
+  let t = Math.random() * 9,
+    blink = 0.5 + Math.random() * 3,
+    shut = 0,
+    dart = 0,
+    gx = 0,
+    gy = 0,
+    lx = 0,
+    aim = false,
+    said,
+    K,
+    ki = 0,
+    kt = 0;
+  return (R, on, dt) => {
+    const S = R.S;
+    t += dt;
+    if (R.say !== said) (said = R.say), (K = said && speech(said[0], said[1])), (ki = kt = 0);
+    sp.fill(0);
+    if (K) {
+      kt += dt;
+      while (ki < K.length - 2 && kt > K[ki + 1][0]) ki++;
+      const a = K[ki],
+        b = K[ki + 1],
+        u = clamp((kt - a[0]) / (b[0] - a[0] || 1), 0, 1),
+        e = u * u * (3 - 2 * u);
+      for (let i = 0; i < 4; i++) sp[i] = lerp(a[i + 1], b[i + 1], e);
+      if (kt > b[0]) K = null;
+    }
+    if (!on) return;
+    const hurt = S.hp / (S.hpMax || 1) < 0.3 || S.gasp > 0 || S.down > 0 || S.flin > 0, // 방금 맞았거나 크게 다쳤다
+      calm = !hurt && !(S.atk || S.cast || S.fight),
+      M = MOOD[hurt ? 'hurt' : !calm ? 'fight' : S.rope?.on || S.boost || S.charge > 0 ? 'strain' : 'idle'],
+      w = 0.5 - 0.5 * Math.cos((t / M.T) * 6.283),
+      F = R.feel,
+      L = R.look;
+    // 눈 깜빡임: 60ms 에 감고 140ms 에 뜬다. 가끔 두 번 잇달아, 눈을 크게 돌릴 때도 한 번
+    if ((blink -= dt) < 0) (blink = (K ? 1.5 : 2.2) + Math.random() * 3.8), (shut = Math.random() < 0.15 ? 0.4 : 0.2);
+    // 시선: 볼 사람이 있으면 그 얼굴의 두 눈과 입을 오가고, 없으면 앞을 보다가 이따금 곁을 살핀다
+    if (!!L !== aim) (aim = !!L), (dart = 0); // 볼 사람이 생기거나 없어지면 곁눈질을 그만둔다
+    if ((dart -= dt) < 0) {
+      const far = !L && calm && !K && Math.random() < 0.4, // 말하는 동안에는 한눈팔지 않는다
+        x = (Math.random() - 0.5) * (far ? 0.9 : 0.14);
+      dart = L ? 0.5 + Math.random() * 1.2 : far ? 0.7 + Math.random() * 1.5 : 1 + Math.random() * 2.6;
+      if (Math.abs(x - gx) > 0.3 && shut <= 0) shut = 0.2;
+      gx = x;
+      gy = far ? Math.random() * 0.3 - 0.2 : Math.random() < 0.3 ? -0.1 : 0.03;
+    }
+    if (L && Math.abs(L[0] - lx) > 0.25 && shut <= 0) shut = 0.2; // 보던 사람이 바뀌었다
+    lx = L ? L[0] : 0;
+    shut = Math.max(0, shut - dt);
+    const p = (shut % 0.2) / 0.2,
+      bl = shut > 0 ? Math.min(1, p > 0.7 ? (1 - p) / 0.3 : p / 0.7) : 0;
+    put('lookX', (now.lookX = damp(now.lookX, clamp((L ? L[0] / 0.38 : 0) + gx, -1, 1), 30, dt))); // 모양키 1 이 0.38 라디안
+    put('lookY', (now.lookY = damp(now.lookY, clamp((L ? L[1] / 0.38 : hurt ? -0.25 : 0) + gy, -0.8, 0.7), 30, dt)));
+    now.lid = damp(now.lid, S.down > 0 ? 0.95 : Math.min(1, M.a.lid + (M.b.lid || 0) * w + Math.max(0, -now.lookY) * 0.3), 10, dt); // 쓰러지면 눈을 감는다. 아래를 보면 눈꺼풀이 따라 내려온다
+    now.lidR = damp(now.lidR, Math.min(1, now.lid + (M.a.lidR || 0)), 10, dt);
+    put('blinkL', now.lid + (1 - now.lid) * bl);
+    put('blinkR', now.lidR + (1 - now.lidR) * bl);
+    for (const k of KEYS) {
+      let v = (M.a[k] || 0) + (M.b[k] || 0) * w + (F?.[k] || 0);
+      if (k in TALK) v = (mouth ? Math.max(v, sp[TALK[k]]) : v) - (k === 'wide' ? now.grit * 0.8 : 0); // 이를 악문 입은 이미 옆으로 당겨져 있다
+      else if (k === 'up') v += Math.max(0, sp[3]);
+      else if (k === 'frown') v = Math.max(v, -sp[3]);
+      put(k, (now[k] = damp(now[k] || 0, clamp(v, 0, 1), k in TALK ? 34 : 10, dt)));
+    }
+  };
+}
+/* 머리 재질(살갗, 눈, 이)의 빛: 플라스틱처럼 매끈하게 빛나지 않게 한다.
+   눈구멍, 콧방울, 입술 사이 같은 좁은 틈에는 곧은 빛도 덜 들고(구운 차폐 그림을 곧은 빛에도 쓴다), 빛과 그늘의 경계에는 살 속에서 번진 붉은 빛이 돈다.
+   윤곽에 얹는 달빛(rig.js 의 scorch)은 살에서는 줄이고, 눈(거칠기 그림에서 아주 매끈한 곳)에는 반사광을 하나 찍는다 */
+function skinLook(m) {
+  const base = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    base(s, r);
+    s.fragmentShader = s.fragmentShader
+      .replace('mix(0.62, 0.12, uDay);', 'mix(0.62, 0.12, uDay) * 0.45;')
+      .replace(
+        '#include <lights_physical_pars_fragment>',
+        `#include <lights_physical_pars_fragment>
+void RE_Direct_Skin(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  IncidentLight l = directLight;
+#ifdef USE_AOMAP
+  l.color *= mix(1.0, texture2D(aoMap, vAoMapUv).r, 0.5);
+#endif
+  RE_Direct_Physical(l, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  float d = dot(geometryNormal, l.direction);
+  reflectedLight.directDiffuse += l.color * material.diffuseColor * RECIPROCAL_PI * vec3(1.0, 0.4, 0.27) * smoothstep(-0.4, 0.12, d) * (1.0 - smoothstep(0.12, 0.6, d)) * 0.13;
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Skin`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+if (roughnessFactor < 0.12) reflectedLight.directSpecular += vec3(1.0, 0.96, 0.9) * smoothstep(0.955, 0.985, dot(reflect(-geometryViewDir, geometryNormal), normalize(vec3(-0.3, 0.36, 0.88)))) * mix(0.55, 1.0, uDay);`,
+      );
+  };
+  m.customProgramCacheKey = () => 'dmg-skin';
+}
+/* 머리카락의 빛: 띠마다 가장자리가 하얗게 뜨던 윤곽 달빛은 줄이고, 매끈한 반사 대신 올을 가로질러 흐르는 윤기 두 줄을 얹는다
+   (흰 줄 하나, 머리 색을 띤 넓은 줄 하나. 올마다 자리가 조금씩 어긋난다). 올 방향은 결 그림의 좌표가 세로로 흐르는 쪽이다(tools/char/hair.py 의 card) */
+function hairLook(m) {
+  const base = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    base(s, r);
+    s.fragmentShader = s.fragmentShader
+      .replace('mix(0.62, 0.12, uDay);', 'mix(0.62, 0.12, uDay) * 0.55;')
+      .replace(
+        '#include <lights_physical_pars_fragment>',
+        `#include <lights_physical_pars_fragment>
+vec3 hairT, hairC;
+float hairS;
+void RE_Direct_Hair(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  vec3 sp = reflectedLight.directSpecular;
+  RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  vec3 H = normalize(directLight.direction + geometryViewDir);
+  float a = dot(normalize(hairT + geometryNormal * (hairS - 0.1)), H), b = dot(normalize(hairT + geometryNormal * (hairS + 0.24)), H);
+  reflectedLight.directSpecular = sp + directLight.color * smoothstep(-0.25, 0.5, dot(geometryNormal, directLight.direction)) * (vec3(0.045) * pow(max(0.0, 1.0 - a * a), 60.0) + hairC * 0.06 * pow(max(0.0, 1.0 - b * b), 9.0));
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Hair`,
+      )
+      .replace(
+        '#include <lights_fragment_begin>',
+        `vec3 hairD = dFdx(vViewPosition) * dFdy(vMapUv).x - dFdy(vViewPosition) * dFdx(vMapUv).x;
+hairT = dot(hairD, hairD) > 0.0 ? normalize(hairD) : vec3(0.0, 1.0, 0.0);
+hairS = (dmgN(vec3(vMapUv.x * 90.0, vMapUv.y * 3.0, 5.0)) - 0.5) * 0.5;
+hairC = mix(vec3(1.0), diffuseColor.rgb / max(0.02, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))), 0.6);
+#include <lights_fragment_begin>`,
+      );
+  };
+  m.customProgramCacheKey = () => 'dmg-hair';
+}
 
 export function modelBody(ci, scorch, glow) {
   const src = M[ci],
@@ -245,6 +444,8 @@ export function modelBody(ci, scorch, glow) {
       const m = o.material.clone();
       if (m.name === 'hair') m.alphaToCoverage = true;
       scorch(m, dmg, glow);
+      if (m.name === 'skin') skinLook(m);
+      if (m.name === 'hair' && m.map) hairLook(m);
       mats.set(o.material, m);
     }
     o.material = o.userData.mat = mats.get(o.material);
@@ -268,12 +469,9 @@ export function modelBody(ci, scorch, glow) {
     tails.push({ g: b[0], side: Math.abs(p.x) < 0.11 ? (p.z > 0 ? 2 : 0) : Math.sign(p.x) });
     lag.push({ b, x: [0, 0], z: [0, 0], vx: [0, 0], vz: [0, 0], px: 0, pz: 0 });
   }
-  const mixer = new THREE.AnimationMixer(body),
-    clip = Object.fromEntries(src.clips.map((c) => [c.name, mixer.clipAction(c)]));
-  let face = '',
-    lamp = 0,
+  const face = faceOf(mesh.head);
+  let lamp = 0,
     lampV = 0;
-  mixer.update(Math.random() * 5);
   // 위팔과 허벅지: 뼈 축을 도는 비틀림을 빼고 일부만 남긴다. 어깨와 엉덩이 살이 꼬이지 않는다
   const untwist = (b, u, keep) => {
     const q0 = rest[u];
@@ -287,7 +485,6 @@ export function modelBody(ci, scorch, glow) {
     B[u].quaternion.copy(_s).multiply(_r.slerp(ID, 1 - keep)).multiply(q0);
   };
   function drive(R, dt) {
-    const S = R.S;
     for (const X of ['L', 'R']) {
       const s = X === 'L' ? -1 : 1;
       untwist('sh' + X, 'shU' + X, 0.3);
@@ -327,17 +524,10 @@ export function modelBody(ci, scorch, glow) {
       B.lamp.rotation.set(lamp, 0, lampV * 0.03);
     }
     const mine = R === G.me;
-    const hurt = S.hp / (S.hpMax || 1) < 0.3 || S.gasp > 0 || S.down > 0 || S.flin > 0, // 방금 맞았거나 크게 다쳤다
-      want = hurt ? 'face_hurt' : S.atk || S.cast || S.fight ? 'face_fight' : S.rope?.on || S.boost || S.charge > 0 ? 'face_strain' : 'face_idle';
-    if (want !== face && clip[want]) {
-      clip[want].reset().play();
-      if (clip[face]) clip[want].crossFadeFrom(clip[face], 0.25, false);
-      face = want;
-    }
     const fp = R === G.spy || (mine && cam.fp && !cam.dist && ME.mode === 'play'), // G.spy: 관전 중 눈높이로 보는 사람
       d = camera.position.distanceTo(root.position) / Math.max(1, root.scale.x * 0.8), // 큰 빌런은 멀리서도 자세한 모델로
       near = fp || d < (mesh.far.visible ? 13 : 15);
-    if (near) mixer.update(dt);
+    face(R, near && !fp, dt);
     for (const n in mesh) {
       const o = mesh[n],
         f = n === 'far' || n === 'headfar';

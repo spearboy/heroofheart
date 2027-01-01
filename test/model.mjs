@@ -23,6 +23,10 @@ G.setView(false); run(5); view('3인칭', Object.keys(mesh).filter((n) => !/far/
 // 표정: 상태에 맞는 표정이 실제 얼굴 모양에 닿는가
 const face = (name, set, key, min) => { S.hp = S.hpMax; S.fight = false; G.red = 0; set(); for (let i = 0; i < 40; i++) { set(); G.frame(1 / 60); } const m = mesh.head, v = m.morphTargetInfluences[m.morphTargetDictionary[key]]; ok(`표정 ${name}: ${key} ${v.toFixed(2)}`, min < 0 ? v < -min : v > min); };
 face('평소', () => (S.rope.on = S.rope2.on = false), 'frown', -0.25); face('전투', () => (S.fight = true), 'frown', 0.8); face('맞음', () => (S.flin = 0.3), 'grit', 0.8); S.flin = 0; face('크게 다침', () => (S.hp = S.hpMax * 0.2), 'grit', 0.8); S.hp = S.hpMax; S.fight = false;
+// 얼굴: 눈을 깜빡이고, 시선 값을 따라 눈이 돌고, 말하는 글대로 입이 열렸다 닫힌다(입이 드러난 영웅만. 쉼표, 받침 ㅁ, 문장 끝에서 다문다)
+{ const m = mesh.head, K = m.morphTargetDictionary, v = (k) => m.morphTargetInfluences[K[k]] ?? 0; let lo = 9, hi = 0; for (let i = 0; i < 900; i++) { G.frame(1 / 60); lo = Math.min(lo, v('blinkL')); hi = Math.max(hi, v('blinkL')); } ok(`눈 깜빡임: 눈꺼풀 ${lo.toFixed(2)}~${hi.toFixed(2)}`, lo < 0.3 && hi > 0.9);
+  R().look = [0.3, -0.1]; run(20); ok(`시선: 좌우 ${v('lookX').toFixed(2)} 위아래 ${v('lookY').toFixed(2)}`, v('lookX') > 0.5 && v('lookY') < -0.1); R().look = null;
+  if (K.wide !== undefined) { R().say = ['아 이 우, 엄마.', 4]; let o = 0, w = 0, r = 0, dips = 0, up = false; for (let i = 0; i < 240; i++) { G.frame(1 / 60); const a = v('open'); o = Math.max(o, a); w = Math.max(w, v('wide')); r = Math.max(r, v('round')); if (a > 0.2) up = true; else if (a < 0.04 && up) { dips++; up = false; } } ok(`말하기: 벌림 ${o.toFixed(2)} 옆으로 ${w.toFixed(2)} 오므림 ${r.toFixed(2)} 다문 횟수 ${dips} 끝 ${v('open').toFixed(2)}`, o > 0.3 && w > 0.5 && r > 0.4 && dips >= 3 && v('open') < 0.02); } }
 const t0 = performance.now(); for (let i = 0; i < 2000; i++) R().drive(R(), 1 / 60); console.log('보조 뼈 계산', ((performance.now() - t0) / 2000).toFixed(3), 'ms');
 if (G.conf) { G.mods.stats && 0; } G.classic?.(true); G.setChar(CI); let old = 0; R().root.traverse((o) => o.isSkinnedMesh && old++); ok('비교용 예전 모델로 되돌리기', old === 0); run(5); G.classic?.(false); G.setChar(CI);
 process.exit(process.exitCode || 0);

@@ -517,7 +517,7 @@ export function watchZone(dt) {
     const q = ZONES[k],
       e = $('zone');
     e.children[0].innerHTML = lettering(q.ko);
-    e.children[1].textContent = `${DNAME[DISTRICT[k]]}  ${q.en}`;
+    e.children[1].textContent = DNAME[DISTRICT[k]]; // 제목 말고는 영어를 쓰지 않는다
     e.classList.toggle('on', true);
     zoneT = 2.8;
   }

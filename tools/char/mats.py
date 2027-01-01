@@ -112,11 +112,25 @@ def skin(c, b, hair=(.016, .013, .013), tone=(.500, .300, .218), scar=1., beard=
     pore = ss(.60, .80, noise(P, 620, 5)); h = -.00010 * pore - .00006 * (n3 - .5) + .0003 * (n1 - .5) + .00016 * brow + .0002 * hl * noise(P * [1, .2, 1], 900) + .0004 * scar - .00025 * lip * ss(.4, .7, noise(P * [3, .5, 1], 300))
     oil = blob(0, .610, .165, [.02, .04, .04]) + .6 * blob(0, .690, .14, [.05, .025, .04]); r = .56 - .13 * clamp(oil) + .10 * (n2 - .5) - .18 * lip + .25 * hl + .12 * beard; col = col * (.62 + .38 * ss(.05, .8, ao))[..., None]
     return dict(col=np.maximum(col, 0), rough=r, metal=0 * n1, h=h)
-def eye(c, iris=(.85, .34, .05)):
+def oral(q, c):
+    """입 안과 콧구멍 속: 살빛 대신 젖은 검붉은 살. 빛나는 무늬도 지운다"""
+    k = clamp(c['oral']); n = fbm(c['P'], 240, 2, 21); q = dict(q); q['col'] = mix(q['col'], rgb(.105, .022, .026) * (.8 + .4 * n)[..., None], k); q['rough'] = lerp(q['rough'], .34, k); q['h'] = q['h'] * (1 - k)
+    if 'emi' in q: q['emi'] = q['emi'] * (1 - k)[..., None]
+    return q
+def teeth(c):
+    """이: 세로 틈과 잇몸"""
+    a, h = abs(c['arc']), c['crown']; n = fbm(c['P'], 300, 2, 31); gap = g(np.mod(a + .0042, .0084) - .0042, 0, .00045); gum = ss(.0068, .0085, h + .0006 * sin(a / .0084 * 2 * pi))
+    col = rgb(.58, .545, .47) * ((.88 + .2 * n) * (1 - .25 * ss(.02, .03, a)))[..., None]; col = mix(col, rgb(.12, .09, .07), clamp(gap * .85)); col = mix(col, rgb(.30, .075, .08), gum)
+    return dict(col=col, rough=lerp(.2, .42, gum), metal=0 * h, h=-.00025 * gap + .0002 * gum)
+def tongue(c):
+    n = fbm(c['P'], 180, 3, 33); return dict(col=rgb(.36, .10, .105) * (.8 + .4 * n)[..., None], rough=.40 + .1 * n, metal=0 * n, h=.00012 * (n - .5))
+def eye(c, iris=(.85, .34, .05), ey=None):
+    """ey: 눈 중심의 높이. 주면 윗눈꺼풀이 드리우는 그늘을 눈알 위쪽에 칠한다(눈이 얼굴에 박혀 보인다)"""
     a, t = c['ang'], c['tha']; P = c['P']; n = noise(np.stack([cos(t) * 14, sin(t) * 14, a * 9], -1), 1); fib = noise(np.stack([cos(t) * 34, sin(t) * 34, a * 3], -1), 1); R = .40; pu = .155
-    wh = rgb(.66, .60, .56) * (1 - .30 * ss(.6, 1.2, a))[..., None]; v = ss(.60, .72, noise(np.stack([cos(t) * 9 + a * 5, sin(t) * 9 - a * 4, a * 12], -1), 1)) * ss(.5, 1., a); wh = mix(wh, rgb(.55, .16, .12), v * .5)
+    wh = rgb(.62, .565, .53) * (1 - .30 * ss(.6, 1.2, a))[..., None]; v = ss(.60, .72, noise(np.stack([cos(t) * 9 + a * 5, sin(t) * 9 - a * 4, a * 12], -1), 1)) * ss(.5, 1., a); wh = mix(wh, rgb(.55, .16, .12), v * .5)
     k = a / R; ir = np.asarray(iris) * (.40 + 1.0 * fib * n + .5 * ss(.75, .45, k))[..., None]; ir = mix(ir, rgb(.10, .02, .005), ss(.80, 1.0, k) * .9); col = mix(ir, wh, ss(R * .97, R * 1.05, a)); col = mix(rgb(.004, .003, .003) + 0 * P, col, ss(pu * .9, pu * 1.1, a))
-    glow = ss(pu, pu * 1.4, a) * ss(R * 1.0, R * .80, a); return dict(col=col, rough=np.full(a.shape, .06), metal=0 * a, h=0 * a, emi=(ir * 1.0) * glow[..., None])
+    glow = ss(pu, pu * 1.4, a) * ss(R * 1.0, R * .80, a); sh = 1 - .55 * ss(.0005, .0095, P[..., 1] - ey) if ey is not None else 1 + 0 * a
+    return dict(col=col * sh[..., None], rough=np.full(a.shape, .06), metal=0 * a, h=0 * a, emi=(ir * 1.0) * (glow * sh)[..., None])
 
 # ───────────────────────── 마감 (나중에 더한 것. finish 에서 부품 고유의 층과 선을 얹는다. k 는 0~1 마스크) ─────────────────────────
 def trimmed(out, c, k, rim=.0115, drop=.0011, field=.86, rough=.09, line=.0075, lw=.0012, light=(.62, .595, .56), lit=.50, dark=.75):
