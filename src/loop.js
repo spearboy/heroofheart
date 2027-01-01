@@ -16,7 +16,7 @@ import { cullSlots } from './pool.js';
 import { fpEye, fpLook } from './fpHands.js';
 import { orbs } from './orbs.js';
 import { drawBig, drawMini } from './map.js';
-import { updateHud } from './hud.js';
+import { msg, updateHud } from './hud.js';
 import { ambience } from './ambience.js';
 import { menuView } from './ui.js';
 import { updateTale } from './tale.js';
@@ -215,6 +215,28 @@ export function loop(n) {
   const dt = Math.min((n - last) / 1000, 0.05);
   last = n;
   net.now = n / 1000;
-  if (!G.paused) frame(Math.max(dt, 0));
+  if (!G.paused)
+    try {
+      frame(Math.max(dt, 0));
+    } catch (e) {
+      oops(e);
+    }
   requestAnimationFrame(loop);
+}
+// 프레임 안에서 오류가 나도 게임은 이어진다. 전에는 오류 한 번에 화면이 영영 멈췄다(3.1.1 의 레이드).
+// 같은 오류는 한 번만 알리고, 그리다 만 화면은 마저 그린다
+let said = '';
+const HOME = S.p;
+function oops(e) {
+  const t = String(e?.message || e);
+  if (t !== said) {
+    console.error(e);
+    msg(`오류가 났습니다. 이 글을 알려 주세요: ${t}`);
+    G.msgT = 15;
+  }
+  said = t;
+  S.p = HOME; // 이야기 장면이나 관전 중에 바꿔 끼운 자리를 되돌린다
+  try {
+    draw();
+  } catch {}
 }

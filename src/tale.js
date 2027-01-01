@@ -47,7 +47,7 @@ export function talk(w, t, sec = 4.2) {
   const e = $('say');
   e.children[0].textContent = nameOf(w);
   e.children[1].textContent = t;
-  if (w != null) e.style.setProperty?.('--c', tint(w));
+  if (w != null) e.style.setProperty('--c', tint(w));
   e.classList.toggle('who', w != null);
   e.classList.toggle('on', !!t);
   sayT = sec;

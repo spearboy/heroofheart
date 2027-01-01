@@ -10,5 +10,7 @@ S.p.set(22,36,-22);S.prev.copy(S.p);S.v.set(0,0,18);S.ground=false;run(3);G.grab
 const b=N.pack();for(let f=0;f<90;f++){if(f%3===0)for(let i=1;i<5;i++)N.gotState(i,{...b,id:i,c:i,n:'시험'+i,p:[20+i*4,33,-9],v:[0,0,0],jc:.8});G.frame(1/60)}
 ok('다른 참가자 차지 전달',G.net.players.size===4&&[...G.net.players.values()].every(q=>Math.abs(q.R.S.jc-.8)<.01));
 N.gotState(1,{...b,id:1,c:1,n:'x',jc:'x'});N.gotState(1,{...b,id:1,c:1,n:'x',jc:1e9});run(5);ok('잘못된 차지 값 무시',[...G.net.players.values()].every(q=>q.R.S.jc>=0&&q.R.S.jc<=1));for(let i=1;i<5;i++)N.drop(i);
+// 프레임 안에서 오류가 나도 다음 프레임이 이어진다
+{const loop=globalThis.__raf,v=S.v,ce=console.error;let threw=0,logged=0;console.error=()=>logged++;G.pause(false);S.v=null;globalThis.__raf=null;try{loop(performance.now()+16)}catch{threw=1}S.v=v;console.error=ce;ok('오류가 나도 게임이 멈추지 않고 화면에 알림: '+E('msg').textContent.slice(0,40),!threw&&globalThis.__raf===loop&&logged===1&&/오류가 났습니다/.test(E('msg').textContent));loop(performance.now()+32);G.pause(true);run(5)}
 const t=[];for(let i=0;i<900;i++){const a=performance.now();G.frame(1/60);t.push(performance.now()-a)}t.sort((x,y)=>x-y);console.log('프레임 계산 중앙값',t[450].toFixed(2),'ms / 99%',t[890].toFixed(2),'ms');
 let bad=0;for(let c=0;c<5;c++){G.setChar(c);bad+=G.selfTest(9000).bad.length}ok('다섯 명 물리',!bad);process.exit()

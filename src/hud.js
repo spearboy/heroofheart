@@ -13,6 +13,7 @@ import { M, MT, board, gimText } from './gimmick.js';
 import { BOSS } from './boss.js';
 import { HOOK, icon, skillIcons } from './ui.js';
 import { net } from './net.js';
+import { CHARS } from './rig.js';
 import { CLUE, PART, partOf } from './story.js';
 import { docHtml, lead, next, opened } from './tale.js';
 import { canRide, nearBike } from './ride.js';
@@ -188,7 +189,7 @@ export function updateHud(dt) {
     e = S.tug && EV.find((x) => x.car);
   bar('hp', hp);
   bar('hpg', hp);
-  once('beat', hp < 0.3 ? 0.5 : hp < 0.6 ? 0.85 : 1.25, (v) => $('core').style.setProperty?.('--beat', v + 's')); // 다칠수록 심장이 빨리 뛴다
+  once('beat', hp < 0.3 ? 0.5 : hp < 0.6 ? 0.85 : 1.25, (v) => $('core').style.setProperty('--beat', v + 's')); // 다칠수록 심장이 빨리 뛴다
   const wind = S.hold?.spin || 0; // 돌려 던지기로 모은 힘
   bar('bari', wind || (S.jc > 0.1 ? S.jc : S.energy / 100));
   once('full', wind >= 1, (v) => v && !CALM && $('bar').animate?.([{ filter: 'brightness(4)' }, { filter: 'none' }], 450)); // 한계에 닿은 순간 한 번
@@ -231,7 +232,7 @@ export function updateHud(dt) {
     once('bk', RAID.k, (k) => {
       $('bn').textContent = `${BOSS[k].ko}  레벨 ${RAID.lv}`;
       $('bs').textContent = BOSS[k].sub;
-      $('boss').style.setProperty?.('--b', '#' + BOSS[k].c.toString(16).padStart(6, '0'));
+      $('boss').style.setProperty('--b', '#' + BOSS[k].c.toString(16).padStart(6, '0'));
     });
     bar('bh', u);
     bar('bg', u);
@@ -263,7 +264,7 @@ export function updateHud(dt) {
       show('dp' + i, r);
       if (!r) continue;
       const e = $('dp' + i);
-      once('dpc' + i, r.ci ?? 0, (c) => e.style.setProperty?.('--c', '#' + CHARS[c].col[4].toString(16).padStart(6, '0')));
+      once('dpc' + i, r.ci ?? 0, (c) => e.style.setProperty('--c', '#' + CHARS[c].col[4].toString(16).padStart(6, '0')));
       once('dpm' + i, r.id === net.id, (v) => e.classList.toggle('me', v));
       txt('dpn' + i, r.name || '참가자'); // 이름은 남이 정한 글이라 글자로만 넣는다
       txt('dpd' + i, big(r.d));
@@ -281,7 +282,7 @@ export function updateHud(dt) {
   const heat = G.me.ch.fly && !S.bound && S.heat > 0.01;
   show('heat', heat);
   if (heat) {
-    once('heatv', (S.heat * 90).toFixed(1), (v) => $('heat').style.setProperty?.('--h', v + 'deg'));
+    once('heatv', (S.heat * 90).toFixed(1), (v) => $('heat').style.setProperty('--h', v + 'deg'));
     once('heatw', S.hot > 0 ? 2 : S.heat > 0.75 ? 1 : 0, (v) => ($('heat').className = ['', 'near', 'out'][v]));
     txt('heatt', S.hot > 0 ? `과열 ${Math.ceil(S.hot)}` : '');
   }

@@ -285,7 +285,7 @@ function banner(on) {
     e.dataset.k = RAID.k;
     e.children[0].textContent = q.sub;
     e.children[1].innerHTML = lettering(q.ko);
-    e.style.setProperty?.('--b', '#' + q.c.toString(16).padStart(6, '0'));
+    e.style.setProperty('--b', '#' + q.c.toString(16).padStart(6, '0'));
   }
   if (B.ban !== on) e.classList.toggle('on', (B.ban = on));
 }

@@ -120,7 +120,7 @@ export function showHero(ci, lv, text) {
   $('cdesc').textContent = text;
   if (shown === ci) return;
   shown = ci;
-  document.body.style?.setProperty('--acc', hex(q.col[4]));
+  document.body.style.setProperty('--acc', hex(q.col[4]));
   $('wname').innerHTML = $('mname').innerHTML = lettering(q.name);
   $('past').textContent = q.past;
   const I = skillIcons(ci);
@@ -160,7 +160,7 @@ $('tale').onpointerdown = () => S.mode !== 'play' && stopTale(true);
 export const load = (t, u) => {
   $('desc').textContent = t;
   $('loadi').style.transform = `scaleX(${u})`;
-  $('logo').style.setProperty?.('--u', u); // 불러올수록 심장이 달아오른다
+  $('logo').style.setProperty('--u', u); // 불러올수록 심장이 달아오른다
   return new Promise((ok) => setTimeout(ok, 16));
 };
 // 들어오면 먼저 전체 화면을 권한다. 이미 전체 화면이거나 지원하지 않는 곳에서는 묻지 않는다
@@ -184,7 +184,7 @@ G.scr = 'boot';
 export function initUi() {
   $('logo').classList.add('lit');
   all('[data-let]').forEach((e) => (e.innerHTML = lettering(e.textContent)));
-  CHARS.forEach((q, i) => document.documentElement?.style.setProperty('--c' + i, hex(q.col[4])));
+  CHARS.forEach((q, i) => document.documentElement.style.setProperty('--c' + i, hex(q.col[4])));
   $('embers').innerHTML = Array.from({ length: 16 }, () => {
     const r = Math.random;
     return `<i style="--x:${(r() * 100) | 0}%;--z:${(2 + r() * 3).toFixed(1)}px;--t:${(7 + r() * 9).toFixed(1)}s;--d:${(-r() * 14).toFixed(1)}s;--dx:${((r() - 0.3) * 260) | 0}px"></i>`;

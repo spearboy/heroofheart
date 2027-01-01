@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { G, HH, PI, S, UP, V, cam, clamp, cos, keys, lerp, sin, wrap } from './core.js';
 import { PITCH } from './city.js';
 import { scene, warm } from './view.js';
-import { NOISE } from './surface.js';
+import { NOISE, U as SURF } from './surface.js';
 import { BOSS, bossRig, elFx } from './boss.js';
 import { K, bend, burst, dust, emit, flash, line, ring, rv, smokeUp, spark, star, surface } from './fx.js';
 import { box, cyl, join, orb, paint, ringG, turn } from './geo.js';
@@ -1197,7 +1197,7 @@ const MAKE = {
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
-          uniforms: { t: sea.t, uN: { value: null } },
+          uniforms: { t: sea.t, uN: SURF.uN },
           vertexShader: 'varying vec3 p;varying vec2 q;void main(){q=uv;vec4 w=modelMatrix*vec4(position,1.);p=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
           fragmentShader: `${NOISE}
 varying vec3 p;varying vec2 q;uniform float t;
