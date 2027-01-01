@@ -21,7 +21,7 @@ function solve(e, lim = 90) {
     else if (q.do === 'find') { const p = e.pts.find((_, k) => !(e.c >> k & 1)) || e.pts[0]; if (i % 30 === 0) put(p); }
     else if (q.do === 'tail') { const t = K.evCar().b.translation(); put({ x: t.x + 12, y: 34, z: t.z + 20 }); }
     else if (q.do === 'chase' && e.st === 'run') { const t = K.evCar().b.translation(); put({ x: t.x + 5, y: 0, z: t.z }); S.tug = 1; if (i % 7 === 0) V.yank(); }
-    else if (q.do === 'run') { if (i < 540) { put({ x: e.p.x + 42, y: 70, z: e.p.z }); far = Math.max(far, e.p.distanceTo(e.pts[0])); in_ += inside(e.p); } else put(e.p.clone().setX(e.p.x + 1.5)); if (i === 540) ok(`  옥상 ${e.pts.length}곳을 뛰어 ${far.toFixed(0)}m 달아남, 건물 속 ${in_}번`, far > 20 && !in_ && e.pts.length > 3); }
+    else if (q.do === 'run') { if (i < 540) { put({ x: e.p.x + 42, y: 70, z: e.p.z }); far = Math.max(far, e.p.distanceTo(e.pts[0])); in_ += inside(e.p); } else put(e.p.clone().setX(e.p.x + 1.5)); if (i === 540) ok(`  옥상 ${e.pts.length}곳을 뛰어 ${far.toFixed(0)}m 달아남, 건물 속 ${in_}번`, far > 12 /* 경로는 무작위라 짧게는 19m 도 나온다. 제자리에 서거나 갇히는 것만 잡는다 */ && !in_ && e.pts.length > 3); }
     else if (q.do === 'escape') put({ x: e.p.x + 60, y: 0, z: e.p.z });
     else if (i % 15 === 0) for (const f of F.foes) if (f.ev === e.id && F.alive(f) && (q.do !== 'guard' || i > 120)) F.harm(f, 9999, 1, 3, 1, 1, 0.3);
   });

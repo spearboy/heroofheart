@@ -6,12 +6,15 @@ import { G, V, clamp } from './core.js';
 export const GFX = ['매우 낮음', '낮음', '중간', '높음', '매우 높음'];
 // near: 영웅 둘레 near 미터는 촘촘한 그림자 지도를 따로 쓴다. 4096 한 장보다 선명하고 훨씬 싸다
 // mp: 그리는 픽셀 수의 상한(백만). 화면이 넓을수록 해상도만 낮추고, 음영과 빛 번짐과 색 보정은 어느 등급에서도 끄지 않는다
+// night: 밤거리 빛 가운데 표면 셰이더가 그릴 부분(surface.js 의 NIGHT). 1 길 바닥의 가로등 빛, 2 길가 상가빛, 4 골목, 8 외벽, 16 옥상과 높은 곳.
+//   지금은 모든 등급이 전부(31) 그린다. 잰 값: 낮음(1)에서 골목과 옥상 빛을 빼면(11) 그래픽카드 0.3~0.44ms(4~5%)가 줄지만 골목이 매우 낮음보다 밋밋해져 빼지 않았다.
+//   외벽과 상가빛은 빼도 0.1ms 가 안 되고, 매우 낮음(0)에서는 무엇을 빼도 잡음에 묻힌다. 더 느린 기기가 나오면 낮은 등급의 값을 11 로 내린다
 const LV = [
-  { ratio: 0.8, mp: 0.95, shadow: 1024, area: 40, near: 0, msaa: 0, post: 1, tex: 1, detail: 0, rooms: 1, view: 250, aniso: 4 },
-  { ratio: 1, mp: 1.4, shadow: 1024, area: 50, near: 0, msaa: 0, post: 1, tex: 1, detail: 1, rooms: 1, view: 340, aniso: 4 },
-  { ratio: 1, mp: 2.3, shadow: 2048, area: 60, near: 0, msaa: 0, post: 2, tex: 1, detail: 1, rooms: 1, view: 460, aniso: 4 },
-  { ratio: 1.25, mp: 3.7, shadow: 2048, area: 90, near: 24, msaa: 2, post: 2, tex: 2, detail: 1, rooms: 1, view: 460, aniso: 16 },
-  { ratio: 2, mp: 8.3, shadow: 2048, area: 110, near: 19, msaa: 4, post: 3, tex: 2, detail: 1, rooms: 1, view: 560, aniso: 16 },
+  { ratio: 0.8, mp: 0.95, shadow: 1024, area: 40, near: 0, msaa: 0, post: 1, tex: 1, detail: 0, rooms: 1, view: 250, aniso: 4, night: 31 },
+  { ratio: 1, mp: 1.4, shadow: 1024, area: 50, near: 0, msaa: 0, post: 1, tex: 1, detail: 1, rooms: 1, view: 340, aniso: 4, night: 31 },
+  { ratio: 1, mp: 2.3, shadow: 2048, area: 60, near: 0, msaa: 0, post: 2, tex: 1, detail: 1, rooms: 1, view: 460, aniso: 4, night: 31 },
+  { ratio: 1.25, mp: 3.7, shadow: 2048, area: 90, near: 24, msaa: 2, post: 2, tex: 2, detail: 1, rooms: 1, view: 460, aniso: 16, night: 31 },
+  { ratio: 2, mp: 8.3, shadow: 2048, area: 110, near: 19, msaa: 4, post: 3, tex: 2, detail: 1, rooms: 1, view: 560, aniso: 16, night: 31 },
 ];
 let level = 3,
   chosen = false;

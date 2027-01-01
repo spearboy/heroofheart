@@ -3,7 +3,7 @@ import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, keys, sin } from './core.js';
 import { BOSS, bossRig } from './boss.js';
 import { manRig } from './cast.js';
 import { CHARS, makeRig } from './rig.js';
-import { loadModel } from './models.js';
+import { feel, loadModel } from './models.js';
 import { circus, house, shut, trapeze } from './circus.js';
 import { clearCars } from './cars.js';
 import { crowd, react } from './people.js';
@@ -411,6 +411,28 @@ export const SCENE = {
     { t: 5.4, set: 'ruin', h: 6.6, black: true, role: ['HEART OF HERO', '남을 위해 뛰는 심장은 멎지 않는다'] },
   ],
 };
+/* 표정: 대사에 실린 감정(models.js 의 FEEL). 장면 → 대사의 앞머리 → [말하는 얼굴, 듣는 얼굴]. 영웅의 얼굴만 움직이고(간부의 말과 해설에는 듣는 얼굴만 적는다. 해설을 듣는 얼굴은 그 샷의 첫 배우), 감정이 실린 줄에만 붙인다.
+   대사를 고치면 앞머리도 맞춘다(어긋난 앞머리는 test/talecam.mjs 가 잡는다). 줄의 여섯째 값으로 들어간다 */
+export const ACTING = {
+  open: { '휴전하는 날에': ['firm'], '음악 소리가 난다': ['shock'], '위에 사람이 있다는': ['anger'], '접는다. 선부터': ['firm'] },
+  hero0: { '달무리 참사 일 년': [, 'sad'], '이백열둘.': ['sad'], '끝까지 읽는 데': ['guilt'], '영감은 내가': ['wry'], '가방을 든 손은': ['firm'] },
+  hero1: { '문이 밖에서 잠겨': ['firm'], '그날 밤 저는 천막': ['sad'], '배지는 두고': ['firm'] },
+  hero2: { '그녀는 천막에서': [, 'broken'], '놓지 않았어, 리오': ['broken'], '문을 잠근 사람을': ['firm'] },
+  hero3: { '달무리 서커스 마지막 공연': [, 'shock'], '아니야. 아니야': ['shock'], '전기는 나를': ['firm'], '이제 어느 선을': ['anger'] },
+  hero4: { '엄마! 이제 그네': [, 'warm'], '엄마는 오늘 별': ['warm'], '응. 아홉 시에': [, 'warm'], '표는 선생님이': ['warm'], '그녀는 언덕길': [, 'broken'], '별은 떨어지지': ['sad'], '끝까지 볼게요': ['firm'] },
+  c2: { '설계도에서 운반한': ['firm', 'guilt'], '애셔. 형님 이름': ['anger', 'guilt'], '너는 팔 분': ['firm', 'sad'], '형님은 제시간에': ['wry', 'guilt'], '그래. 그래도 터졌다': ['guilt'], '헬을 무너뜨릴': ['firm'], '우리가 한 일은': ['firm'], '그 때라는 게': ['wry'] },
+  c3: { '단장님은 나를': ['sad'], '그런 사람이 문에': ['firm'], '빚이 있었대요': ['wry'] },
+  c4: { '그럼 저는 그때': ['shock'], '유죄를 받지': [, 'broken'], '그 배에 탄 증인이': ['sad', 'guilt'], '한 명도 못 내렸습니다': ['broken'], '신문에는 당신이': ['firm', 'guilt'], '이은 건 맞습니다': ['guilt'], '그 말을 한 입부터': ['firm'] },
+  c5: { '그건 산 놈한테': ['anger'] },
+  c6: {
+    '가방을 든 손이': ['shock', 'guilt'], '그래. 나였다': ['guilt', 'broken'], '언제부터 알고': ['anger', 'guilt'], '처음부터.': ['guilt', 'anger'], '일 년을 찾았어': ['anger', 'guilt'], '빈 창고라고 들었다': ['broken'], '문 앞에서 멈췄다고': ['broken', 'broken'],
+    '명단 둘째 장': ['sad', 'guilt'], '안다.': ['guilt'], '나는 놀라지 않았다': ['firm'], '하지만 저 둘한테는': ['firm', 'guilt'],
+  },
+  c7: { '압니다. 수갑을': ['wry'], '달아나면 진짜': ['sad'], '이번에는 내가': ['firm'] },
+  c8: { '우리 안의 조각은': ['firm'], '용서한 거 아니야': ['firm', 'guilt'], '안다.': ['guilt'], '리오는 내 손을': ['sad', 'guilt'], '끝나면 내 발로': ['firm'], '끝나고 말해': ['firm'] },
+  c9: { '남을 위해 뛰는 심장은': ['firm'], '그 자리에는 이제': ['firm'], '막을 내릴게': ['sad'], '둘째 장, 셋째 줄': ['sad'], '보고서를 새로': ['firm'], '제 이름은 산 사람': ['warm'], '약속대로다': ['guilt'], '옥상. 이 도시에는': ['warm', 'shock'] },
+};
+for (const n in ACTING) for (const k in ACTING[n]) for (const s of SCENE[n]) for (const L of s.say || []) if (L[2].startsWith(k)) L[5] = ACTING[n][k];
 
 /* ───── 상영 ───── */
 let run = null; // { shots, i, t, done, cast, was }
@@ -662,6 +684,23 @@ function body(x, r, q, dt) {
     J['el' + X].rotateX(-0.5 * k);
   }
 }
+// 표정: 카메라가 말하는 사람에게 갈 때 그 줄의 감정을 말하는 얼굴과 듣는 얼굴에 싣는다 [감정, 말이 끝나는 때, 세기]
+function mood(r, s, i) {
+  const [q, , text, , , F] = s.say[i];
+  if (!F) return;
+  const ls = r.sp ? r.ls : r.acts[0]; // 해설이 흐르는 동안에는 화면의 첫 배우가 듣는 얼굴을 한다
+  if (F[0] && r.sp) r.sp[0].fe = [F[0], q + talkT(text), 1];
+  if (F[1] && ls) ls[0].fe = [F[1], q + talkT(text), 0.8];
+}
+// 말하는 동안은 온전히, 말이 끝나면 천천히 풀려 옅게 남는다(같은 자리의 대화가 이어지는 동안). 고개도 감정만큼 숙이거나 든다
+function mien(x, q, dt) {
+  const [a, c] = x,
+    f = a.fe;
+  if (!a.R) return;
+  a.R.feel = f ? feel((a.ff ??= {}), f[0], f[2] * (1 - 0.6 * clamp((q - f[1]) / 1.6, 0, 1)), c.w) : null;
+  a.nod += ((f ? a.ff.nod : 0) - a.nod) * (1 - Math.exp(-4 * dt));
+  if (!c.swing && !(a.s?.down > 0)) a.R.head.rotateX(a.nod);
+}
 function film(eye, dt) {
   const r = run,
     ov = $('tale').classList;
@@ -707,7 +746,7 @@ function film(eye, dt) {
     r.acts = (s.cast || []).map((c) => {
       const a = r.cast.get(castKey(s, c));
       if (a?.s) Object.assign(a.s, newState(), { swing: false });
-      if (a) a.gy = a.gp = 0;
+      if (a) (a.gy = a.gp = a.nod = 0), (a.fe = null);
       if (a?.R) for (let i = 0; i < 20; i++) act(a, c, 0, 0.05); // 앞 장면의 자세와 옷자락을 지운다
       return a && [a, c, c.p.clone()];
     }).filter(Boolean);
@@ -736,7 +775,7 @@ function film(eye, dt) {
     const who = typeof w === 'number' ? r.acts.find((x) => x[1].w === w && !x[1].swing) : null;
     if (who?.[0].R) who[0].R.say = [text, talkT(text)]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf). 카메라는 먼저 가도 입은 자막과 함께 뗀다
   }
-  while (s.say && r.cue < s.say.length && q >= s.say[r.cue][0] - (r.cue && s.say[r.cue][1] !== s.say[r.cue - 1][1] ? LEAD : 0)) cue(r, s, r.cue++); // 카메라는 말보다 한 박자 먼저 간다
+  while (s.say && r.cue < s.say.length && q >= s.say[r.cue][0] - (r.cue && s.say[r.cue][1] !== s.say[r.cue - 1][1] ? LEAD : 0)) cue(r, s, r.cue), mood(r, s, r.cue++); // 카메라는 말보다 한 박자 먼저 간다. 표정도 입을 떼기 전에 잡힌다
   for (const [w, a] of r.cast) {
     if (!a) continue;
     const on = r.acts.find((x) => x[0] === a);
@@ -744,7 +783,7 @@ function film(eye, dt) {
     if (a.R) a.R.scarf.visible = a.R.root.visible && !!a.R.ch.ribbon;
     if (on) act(a, on[1], q, dt, on[2]);
   }
-  for (const x of r.acts) body(x, r, q, dt), gaze(x, r, q, dt), x[1].f?.(x[0], q);
+  for (const x of r.acts) body(x, r, q, dt), gaze(x, r, q, dt), x[1].f?.(x[0], q), mien(x, q, dt);
   G.me.root.visible = !!s.me;
   G.me.scarf.visible = !!s.me && !!G.me.ch.ribbon;
   view(s, e * e * (3 - 2 * e));

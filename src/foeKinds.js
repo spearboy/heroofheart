@@ -1,6 +1,6 @@
 // 적의 종류 표, 공격 표, 종류마다 다른 몸짓, 화염병. 판단은 foes.js
 import * as THREE from 'three';
-import { HH, S, UP, V, cos, sin } from './core.js';
+import { HH, S, UP, V, clamp, cos, sin } from './core.js';
 import { set } from './people.js';
 import { hurt } from './combat.js';
 import { K, emit, fire, flash, rv, spark, star, surface } from './fx.js';
@@ -75,6 +75,19 @@ export function stand(f, slow) {
   const L = STAND[f.r.type];
   put(f.T, slow ? L : L.slice(0, 8)); // 움직일 때는 다리를 걸음에 맡긴다
   if (f.bare && f.r.type === 3) (f.T[3] = -0.7), (f.T[5] = -1.4);
+  if (f.hp < f.max * 0.3) {
+    // 얼마 남지 않은 몸: 격분한 앞줄은 어깨로 숨을 몰아쉬고, 나머지는 옆구리를 감싸 쥔 채 비틀거린다. 체력과 격분은 모든 화면이 아는 값이다
+    const T = f.T,
+      b = sin(f.t * (f.rage ? 9 : 5) + f.fi);
+    T[0] += f.rage ? 0.18 + b * 0.04 : 0.28 + b * 0.025;
+    T[1] = f.rage ? -0.12 : 0.3;
+    if (!f.rage) {
+      T[3] = -0.35;
+      T[4] = -0.55;
+      T[5] = -1.9;
+      T[14] = sin(f.t * 2.3 + f.fi) * 0.1;
+    }
+  }
 }
 /* 공격, 막기, 피하기, 맞음의 자세. 방장과 참가자가 같은 함수로 그린다 */
 export function posed(f) {
@@ -101,11 +114,22 @@ export function posed(f) {
       const a = f.v.x * sin(f.yaw) + f.v.z * cos(f.yaw),
         b = f.v.x * cos(f.yaw) - f.v.z * sin(f.yaw);
       f.hk = a > 1.2 && a > Math.abs(b) ? 2 : Math.abs(b) > 1.2 && Math.abs(b) > -a ? (b > 0 ? 3 : 4) : Math.round(f.hp) & 1;
+      f.hw = clamp((Math.hypot(a, b) * Math.exp(4 * t)) / 3.4, 0.55, 1.5); // 밀려난 빠르기가 곧 맞은 세기다. 굳은 동안 초당 e⁴ 배로 줄어드는 만큼(foes.js 의 stun) 되돌려 잰다
     }
     if (f.hk === 2) set(T, 0.55, 0.4, 0, 0.7, 0.5, -0.5, 0.5, -0.6, -0.7, -0.75, 0.3, 0.9, 0.15, 0.15, 0, 0.12);
     else if (f.hk > 2) set(T, 0.1, -0.1, -0.35, -0.2, 1.1, -0.5, -0.6, -0.3, -1.2, -0.2, 0.15, 0.35, 0.5, 0.3, 0, 0.2);
     else set(T, -0.25, -0.3, 0.3, -0.5, 0.7, -0.9, -0.3, -0.8, -0.9, -0.35, 0.25, 0.6, 0.25, -0.3, 0, 0.1);
     if (f.hk === 1 || f.hk === 4) flip(T);
+    // 세게 맞을수록 크게 꺾인다. 밀려나는 동안에는 미끄러지지 않고 발을 번갈아 디디며 버틴다
+    const w = f.hw || 1,
+      sp = Math.hypot(f.v.x, f.v.z),
+      s = sp > 0.8 ? sin(t * 19) * Math.min(0.45, sp * 0.13) : 0;
+    for (const i of [0, 1, 2, 13]) T[i] *= w;
+    T[9] += s;
+    T[10] -= s;
+    T[11] += Math.max(0, s) * 1.3;
+    T[12] += Math.max(0, -s) * 1.3;
+    if (t < 0.02) for (let i = 0; i < 17; i++) f.C[i] += (T[i] - f.C[i]) * 0.5; // 맞는 순간 절반은 바로 꺾인다. 멈칫하는 동안 맞은 모습이 보인다
   }
 }
 

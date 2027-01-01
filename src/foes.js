@@ -21,7 +21,7 @@ const _v = V(),
   FWD = V(0, 0, 1);
 // 조절 손잡이. hp 레벨 하나에 늘어나는 체력, crew 사람 하나에 늘어나는 체력, hit 피해 배율, rise 레벨 하나에 늘어나는 피해
 export const TUNE = { hp: 0.37, crew: 0.5, hit: 0.43, rise: 0.19 };
-export const FRESH = { st: 'guard', t: 0, stun: 0, mark: 0, scared: 0, hop: 0, hv: 0, todo: null, cross: null, umb: false, from: null, wake: false, aimAt: null, fell: false, h: null, hT: 0, mv: 0, pick: -1, n: 0, len: 0, jabs: 0, jabT: 0, pz: 0, numb: 0, tough: 0, buf: 0, rage: false, low: false, bare: false, back: 0, stuck: 0, rallyT: 5, spot: null, seeT: 0, see: false, once: null, prey: null, bit: 0.8 };
+export const FRESH = { st: 'guard', t: 0, stun: 0, mark: 0, scared: 0, hop: 0, hv: 0, todo: null, cross: null, umb: false, from: null, wake: false, aimAt: null, fell: false, dead: false, wince: 0, jolt: 0, ohp: 0, h: null, hT: 0, mv: 0, pick: -1, n: 0, len: 0, jabs: 0, jabT: 0, pz: 0, numb: 0, tough: 0, buf: 0, rage: false, low: false, bare: false, back: 0, stuck: 0, rallyT: 5, spot: null, seeT: 0, see: false, once: null, prey: null, bit: 0.8 };
 export const party = () => 1 + net.players.size;
 const targets = () => (G.boss ? [...foes, ...G.marks] : foes); // 레이드 빌런과 그 부속은 시민의 몸을 쓰지 않는 큰 과녁이다 (gimmick.js 의 MARK)
 const above = (f, y) => (f.big ? Math.max(0, y - f.p.y - f.tall, f.p.y - y) : Math.abs(f.p.y + 0.9 - y));
@@ -673,6 +673,13 @@ function tick(dt, heroes) {
     const lead = f.r.type === 7;
     if (f.tag) f.tag.visible = false;
     if (f.st === 'off') continue;
+    if (f.hp < f.ohp) f.jolt = 0.2; // 깎인 체력은 모든 화면이 안다
+    f.ohp = f.hp;
+    if (f.hp <= 0 && !f.dead) {
+      // 쓰러지는 것을 본 둘레의 동료가 그쪽을 돌아보며 움찔한다. 자세만이고 판단은 fallen 이 한다. 체력은 모든 화면이 아는 값이라 참가자 화면에서도 같다
+      f.dead = true;
+      for (const o of foes) if (o !== f && alive(o) && o.ev === f.ev && o.p.distanceToSquared(f.p) < 120) (o.wince = 0.5 + (o.fi % 3) * 0.08), (o.wy = Math.atan2(f.p.x - o.p.x, f.p.z - o.p.z));
+    }
     const dist = Math.hypot(f.p.x - S.p.x, f.p.z - S.p.z);
     if (f.st === 'doll') {
       if (f.r.type === 3 && !f.bare && holder(f)) {
@@ -729,6 +736,27 @@ function tick(dt, heroes) {
       f.p.z += (f.p.z - S.p.z) * o;
     }
     f.ram = Math.max(0, (f.ram || 0) - dt);
+    if (f.jolt > 0 && ((f.jolt -= dt), f.st !== 'stun' && f.st !== 'getup')) {
+      // 굳지 않고 버티는 적(파괴자, 붉은 공격을 하는 중)도 맞은 티는 난다: 고개가 젖혀지고 어깨가 돌아간다
+      const k = Math.max(0, f.jolt) / 0.2,
+        T = f.T;
+      T[0] -= 0.14 * k;
+      T[1] -= 0.25 * k;
+      T[13] += (f.fi % 2 ? 0.28 : -0.28) * k;
+    }
+    if (f.wince > 0 && ((f.wince -= dt), f.st === 'chase' || f.st === 'guard')) {
+      const k = Math.min(1, f.wince / 0.18),
+        T = f.T;
+      f.kr = 30; // 움찔은 빠르다
+      T[0] -= 0.3 * k; // 허리가 뒤로 빠지고
+      T[2] = clamp(wrap(f.wy - f.yaw), -1.2, 1.2) * k; // 쓰러진 쪽으로 고개가 돌고
+      T[4] += 0.35 * k; // 어깨가 솟으며 팔꿈치가 벌어지고
+      T[7] -= 0.35 * k;
+      T[9] -= 0.22 * k; // 무릎이 움츠러든다
+      T[10] -= 0.22 * k;
+      T[11] += 0.45 * k;
+      T[12] += 0.45 * k;
+    }
     pose(f, dt);
     draw(f, dt, dist);
     if (f.st === 'aim' && f.aimAt && f.t < MOVE[f.mv].w) {

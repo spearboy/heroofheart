@@ -11,7 +11,9 @@ function segDist(p1, q1, p2, q2) {
   if (t < 0) { t = 0; s = Math.min(1, Math.max(0, -c / a)); } else if (t > 1) { t = 1; s = Math.min(1, Math.max(0, (b - c) / a)); }
   return [V().copy(p1).addScaledVector(d1, s).distanceTo(V().copy(p2).addScaledVector(d2, t)), s];
 }
-let warn = 0;
+let warn = 0, faces = 0;
+// 표정 표(ACTING)의 앞머리가 모두 실제 대사에 맞는지: 대사를 고치고 표를 잊으면 그 줄의 얼굴이 조용히 굳는다
+for (const n in A.ACTING) for (const k in A.ACTING[n]) if (!A.SCENE[n].some((s) => (s.say || []).some((x) => x[2].startsWith(k)))) { warn++; console.log(`${n} 표정 표의 [${k}]\n   경고: 맞는 대사가 없음`); }
 for (const n of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(A.SCENE)) {
   // 대사가 다음 대사나 샷 끝에 잘리지 않는지(읽을 시간 talkT)
   A.SCENE[n].forEach((s, i) => (s.say || []).forEach(([t, , x], k) => { const nx = s.say[k + 1]?.[0] ?? s.t - 0.3; if (t + A.talkT(x) > nx + 0.01) { warn++; console.log(`${n} 샷${i} ${t}초 [${x.slice(0, 14)}…]\n   경고: 읽을 시간 ${A.talkT(x).toFixed(1)}초인데 ${(nx - t).toFixed(1)}초 뒤에 ${s.say[k + 1] ? '다음 말' : '샷 끝'}`); } }));
@@ -21,7 +23,7 @@ for (const n of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(A.
   for (let f = 0; f < 60 * 400 && A.at(); f++) {
     G.frame(1 / 30);
     const r = A.peek(); if (!r || !r.acts || r.i < 0) continue;
-    if (r.i !== last) { last = r.i; k = 0; }
+    if (r.i !== last) { last = r.i; k = 0; for (const x of r.acts) if (x[0].R?.feel) { warn++; console.log(`${n} 샷${r.i} 시작\n   경고: ${name(x[1].w)}의 얼굴에 앞 샷의 표정이 남음`); } }
     const m = marks[r.i]?.[k]; if (!m || r.t < m[0]) continue; k++;
     cam.updateMatrixWorld(); cam.updateProjectionMatrix();
     const rows = r.acts.map((x) => { const h = headJ(x).getWorldPosition(V()), ndc = h.clone().project(cam), ft = rootOf(x).getWorldPosition(V()); return { x, h, ndc, ft, d: h.distanceTo(cam.position), big: x[0].boss && !x[0].man ? 0.55 : 0.3 }; });
@@ -54,6 +56,9 @@ for (const n of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(A.
         if (size / ms < 1.7) W.push(`넓은 화면과 크기 차이가 작음(${ms.toFixed(2)} → ${size.toFixed(2)})`);
       }
     }
+    // 감정을 붙인 줄: 말하는 얼굴과 듣는 얼굴에 표정 값이 실렸는지
+    const F = m[1] !== 'M' && sh.say.find((x) => x[2] === m[2])?.[5];
+    if (F) for (const [who, mood] of [[r.sp, F[0]], [r.sp ? r.ls : r.acts[0], F[1]]]) if (mood && who?.[0].R) { faces++; if (!Object.values(who[0].R.feel || {}).some((v) => Math.abs(v) > 0.05)) W.push(`${name(who[1].w)}의 얼굴에 ${mood} 표정이 실리지 않음`); }
     for (const o of rows) { const [d] = segDist(cam.position, cam.position, o.ft, o.h); if (d < o.big + 0.12) W.push(`카메라가 ${name(o.x[1].w)}의 몸에 붙음(${d.toFixed(2)}m)`); }
     for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) if (rows[i].ft.distanceTo(rows[j].ft) < rows[i].big + rows[j].big - 0.05) W.push(`${name(rows[i].x[1].w)}와 ${name(rows[j].x[1].w)}가 겹침`);
     warn += W.length;
@@ -61,4 +66,4 @@ for (const n of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(A.
   }
   A.stopTale();
 }
-console.log(warn ? `실패 장면 배치 경고 ${warn}개` : '통과 장면 배치 경고 없음'); process.exit();
+console.log(warn ? `실패 장면 배치 경고 ${warn}개` : `통과 장면 배치 경고 없음(표정이 실린 얼굴 ${faces}번)`); process.exit();

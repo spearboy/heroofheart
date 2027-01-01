@@ -1,11 +1,11 @@
 {
   "name": "heroofheart",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node test/undef.mjs && node test/html.mjs && node test/htmlweb.mjs && node test/base.mjs && node test/world.mjs && node test/river.mjs && node test/cityart.mjs && node test/traffic.mjs && node test/people.mjs && node test/crowd.mjs && node test/peopleSkin.mjs && node test/life.mjs && node test/move.mjs && node test/smooth.mjs && node test/gait.mjs && node test/flyer.mjs && node test/sound.mjs && node test/model.mjs 0 && node test/model.mjs 1 && node test/model.mjs 2 && node test/model.mjs 3 && node test/model.mjs 4 && node test/fphands.mjs && node test/state.mjs && node test/fx.mjs && node test/fight.mjs && node test/grab.mjs && node test/ui.mjs && node test/story.mjs && node test/talecam.mjs && node test/raid.mjs && node test/net.mjs && node test/snare.mjs && node test/ride.mjs && node test/room.mjs && node test/lag.mjs"
+    "test": "node build.mjs && node test/undef.mjs && node test/html.mjs && node test/htmlweb.mjs && node test/base.mjs && node test/world.mjs && node test/river.mjs && node test/cityart.mjs && node test/traffic.mjs && node test/people.mjs && node test/crowd.mjs && node test/peopleSkin.mjs && node test/life.mjs && node test/move.mjs && node test/smooth.mjs && node test/gait.mjs && node test/flyer.mjs && node test/sound.mjs && node test/model.mjs 0 && node test/model.mjs 1 && node test/model.mjs 2 && node test/model.mjs 3 && node test/model.mjs 4 && node test/fphands.mjs && node test/state.mjs && node test/fx.mjs && node test/fight.mjs && node test/grab.mjs && node test/ui.mjs && node test/story.mjs && node test/talecam.mjs && node test/raid.mjs && node test/net.mjs && node test/snare.mjs && node test/ride.mjs && node test/drive.mjs && node test/room.mjs && node test/lag.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

@@ -230,6 +230,30 @@ const _q = Q(),
    모양키(tools/char/build.py)를 그때그때 움직인다: 눈 깜빡임과 시선, 상태에 따른 표정, 말하는 입 모양.
    배우가 읽는 값 — R.say = [글, 초]: 말을 시작한다(자막을 띄우는 tale.js 가 넣는다). R.look = [좌우, 위아래]: 눈이 머리보다 더 돌아갈 각도(장면의 시선).
    R.feel = { 모양키: 값 }: 장면이 시키는 표정(smile, sad, squint, up, frown …). 모양키가 없는 모델은 건너뛰고, 얼굴이 안 보이는 1인칭과 먼 거리에서는 쉰다 */
+/* 감정마다 얼굴에 얹는 값(R.feel 에 넣는다). lid 는 눈꺼풀을 더 내리고(음수면 치켜뜬다) lidR 은 오른쪽만 더 내린다.
+   look 은 눈길을 아래로 떨구는 만큼(시선 모양키 단위, 음수가 아래), nod 는 얼굴이 아니라 고개를 숙이는 각(라디안)이고 부른 쪽이 돌린다(tale.js). 값은 클로즈업에서 찍어 보고 고른 것: 조금만 넘쳐도 만화가 된다 */
+export const FEEL = {
+  anger: { frown: 0.8, squint: 0.35, grit: 0.25, nod: 0.04 }, // 분노: 눈썹이 모이고 눈이 가늘어진다
+  firm: { frown: 0.4, squint: 0.2, lid: 0.03, nod: 0.025 }, // 단호: 턱을 당기고 눈에 힘을 준다
+  sad: { sad: 0.7, up: 0.1, lid: 0.12, look: -0.12, nod: 0.07 }, // 슬픔: 눈썹 안쪽이 올라가고 눈꺼풀이 내려온다
+  guilt: { sad: 0.45, frown: 0.18, lid: 0.18, look: -0.3, nod: 0.09 }, // 죄책: 눈을 내리깔고 고개를 떨군다
+  broken: { sad: 0.9, frown: 0.3, squint: 0.15, grit: 0.15, lid: 0.22, look: -0.2, nod: 0.12 }, // 무너짐: 슬픔에 힘이 들어간다
+  shock: { up: 0.75, open: 0.14, lid: -0.14, nod: -0.05 }, // 놀람: 눈썹이 올라가고 눈을 다 뜬다
+  wry: { squint: 0.35, smile: 0.14, frown: 0.15, sad: 0.12, lidR: 0.12, nod: -0.02 }, // 냉소: 한쪽 눈이 더 감기는 쓴웃음(웃음기가 많으면 비웃음이 된다)
+  warm: { smile: 0.45, squint: 0.2, up: 0.06, lid: 0.04, nod: 0.01 }, // 다정: 눈이 먼저 웃는다
+};
+// 영웅마다 보이는 부위가 달라 세기를 달리한다: 가면 위로 눈만 보이는 애셔와 도자기 가면을 쓴 제피라는 눈썹과 눈으로만 말해서 더 쓰고, 투구를 쓴 카르돈과 제피라는 고개로 더 말한다.
+// 애셔는 깊은 후드 때문에 조금만 숙여도 눈이 가려지고, 눈이 감기거나 눈길이 떨어지면 보이는 표정이 없어져서 고개와 눈꺼풀과 떨구는 눈길을 덜 쓴다
+const SHOW = [1.3, 1, 1.15, 1, 1],
+  NOD = [0.5, 1.7, 1.4, 1, 1],
+  LID = [0.5, 1, 1, 1, 1];
+// 감정 name 을 세기 k(0~1)로 out 에 채운다. ch 는 영웅 번호
+export function feel(out, name, k = 1, ch = 0) {
+  for (const i in out) out[i] = 0;
+  const F = FEEL[name];
+  for (const i in F) out[i] = F[i] * k * (i === 'nod' ? NOD[ch] || 1 : i === 'lid' || i === 'lidR' || i === 'look' ? LID[ch] || 1 : SHOW[ch] || 1);
+  return out;
+}
 // 모음 스물하나(ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ)를 낼 때의 입: [벌림, 옆으로 당김, 오므림]
 const VA = [0.5, 0.1, 0],
   VE = [0.27, 0.5, 0],
@@ -344,9 +368,9 @@ function faceOf(m) {
     const p = (shut % 0.2) / 0.2,
       bl = shut > 0 ? Math.min(1, p > 0.7 ? (1 - p) / 0.3 : p / 0.7) : 0;
     put('lookX', (now.lookX = damp(now.lookX, clamp((L ? L[0] / 0.38 : 0) + gx, -1, 1), 30, dt))); // 모양키 1 이 0.38 라디안
-    put('lookY', (now.lookY = damp(now.lookY, clamp((L ? L[1] / 0.38 : hurt ? -0.25 : 0) + gy, -0.8, 0.7), 30, dt)));
-    now.lid = damp(now.lid, S.down > 0 ? 0.95 : Math.min(1, M.a.lid + (M.b.lid || 0) * w + Math.max(0, -now.lookY) * 0.3), 10, dt); // 쓰러지면 눈을 감는다. 아래를 보면 눈꺼풀이 따라 내려온다
-    now.lidR = damp(now.lidR, Math.min(1, now.lid + (M.a.lidR || 0)), 10, dt);
+    put('lookY', (now.lookY = damp(now.lookY, clamp((L ? L[1] / 0.38 : hurt ? -0.25 : 0) + gy + (F?.look || 0), -0.8, 0.7), 30, dt)));
+    now.lid = damp(now.lid, S.down > 0 ? 0.95 : clamp(M.a.lid + (M.b.lid || 0) * w + Math.max(0, -now.lookY) * 0.3 + (F?.lid || 0), 0, 1), 10, dt); // 쓰러지면 눈을 감는다. 아래를 보면 눈꺼풀이 따라 내려온다
+    now.lidR = damp(now.lidR, Math.min(1, now.lid + (M.a.lidR || 0) + (F?.lidR || 0)), 10, dt);
     put('blinkL', now.lid + (1 - now.lid) * bl);
     put('blinkR', now.lidR + (1 - now.lidR) * bl);
     for (const k of KEYS) {

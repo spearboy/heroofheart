@@ -10,7 +10,7 @@ import { ELEM, sfx } from './audio.js';
 import { msg } from './hud.js';
 import { camera, scene } from './view.js';
 import { cast } from './rays.js';
-import { alive, strike, nearestFoe, wound } from './foes.js';
+import { alive, foes, party, strike, nearestFoe, wound } from './foes.js';
 import { carry, crowd, holder, lead, leash, limp, sway, tie, toss } from './people.js';
 import { walkers } from './cars.js';
 import { GROUP, RAPIER, before, world } from './physics.js';
@@ -123,20 +123,51 @@ export function attack() {
   S.dash = 0.14;
   sfx('swing', null, fin ? 1.2 : 0.8, fin ? 0.8 : 1);
 }
+// 둘레에 서 있는 적의 수. 레이드 빌런과 그 부속은 세지 않는다
+const left = () => foes.reduce((n, f) => n + (alive(f) && f.p.distanceToSquared(S.p) < 1600), 0);
+/* 마지막 일격: 무리의 마지막 적을 마무리 평타나 스킬로 쓰러뜨리면 화면이 잠깐 느려지고 카메라가 다가선다.
+   여럿이 할 때는 시간이 모두의 것이므로 느려지지 않고 카메라만 다가선다.
+   맞힌 뒤 S.fin 초 안에 둘레가 비면 마지막 일격이다: 참가자는 방장이 깎은 체력이 돌아와야 알 수 있다 */
+const FIN = 0.4;
+let finS = 0;
+function finCam(camera) {
+  if (!(G.fin > 0)) return void (G.cine = null);
+  const u = 1 - G.fin / FIN,
+    k = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75; // 멈칫하는 0.1초에 다가서고 느린 화면 동안 천천히 물러난다
+  camera.position.addScaledVector(_w.set(finS, 0.25, -1.2).applyQuaternion(camera.quaternion), k * k * (3 - 2 * k));
+}
+function finish() {
+  if (G.boss || S.mode !== 'play' || CALM) return;
+  G.fin = FIN;
+  G.finK = party() > 1 ? 1 : 0.3;
+  G.stop = 0.08 * G.finK; // 멈칫도 느려진 시간으로 센다(loop.js)
+  G.shake = Math.max(G.shake, 0.6);
+  sfx('slam', null, 0.7, 0.8);
+  if (G.cine || cam.fp) return; // 대화나 레이드의 연출 카메라가 있으면 건드리지 않는다
+  // 날아가는 적이 영웅의 몸에 가리지 않게 어깨 너머로 비켜서며 다가선다. 벽이 있는 쪽으로는 비켜서지 않는다
+  const r = _w.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(),
+    s = r.x * sin(S.face) + r.z * cos(S.face) < 0 ? -1 : 1,
+    free = (s) => cast(camera.position, _p.copy(r).multiplyScalar(s), 2.1) >= 2.1;
+  finS = free(s) ? s * 1.4 : free(-s) ? -s * 1.4 : 0;
+  G.cine = finCam;
+}
 function land(a) {
   a.hit = true;
   const d = _d.set(sin(S.face), 0, cos(S.face)),
-    n = strike(S.p, d, a.reach, a.fin ? 2.6 : 1.7, D.dmg * a.mul, { kb: a.fin ? 9 : 2.6, up: a.fin ? 4.5 : 0, down: a.fin, stun: 0.35, jab: 1 });
+    w = a.fin ? 1 : clamp(a.mul - 0.75, 0, 0.8), // 타격의 무게: 잽 0, 강타 0.4~0.75, 마무리 1
+    n = strike(S.p, d, a.reach, a.fin ? 2.6 : 1.7, D.dmg * a.mul, { kb: a.fin ? 9 : 2.2 + w * 3.2, up: a.fin ? 4.5 : 0, down: a.fin, stun: 0.35, jab: 1 });
   const p = V().copy(S.p).addScaledVector(d, 1.25);
   p.y += /kick|spinK/.test(a.mv) ? 0.25 : a.mv === 'slam' ? -HH + 0.15 : 0.5;
   if (n || a.fin) hitFx(G.me.ci, p, d, a.fin ? 2 : 1);
   if (a.mv === 'slam') shock(p, UP, 0.5);
   else if (n) shock(p, d, 0.14, false);
   if (n) {
-    G.shake = Math.max(G.shake, a.fin ? 0.5 : 0.2);
-    G.stop = a.fin ? 0.075 : 0.035; // 타격 순간 멈칫
-    sfx(a.fin ? 'punchhard' : 'punch', p);
+    // 무게만큼 멈칫하고 흔들린다: 잽은 두 프레임, 강타는 네 프레임, 마무리는 다섯 프레임
+    G.shake = Math.max(G.shake, 0.16 + 0.36 * w);
+    G.stop = 0.03 + 0.055 * w;
+    sfx(w > 0.5 ? 'punchhard' : 'punch', p, 0.8 + 0.3 * w);
     sfx('acc' + G.me.ci, p, a.fin ? 1.3 : 0.8, 1 + a.n * 0.05);
+    if (a.fin) S.fin = 0.3;
   }
 }
 export function dodge() {
@@ -177,6 +208,7 @@ function fire4(c) {
     dmg = D.dmg * D.skill * q.dmg * (G.me.S.over > 0 ? 1.2 : 1),
     foot = at(S.p, S.p.y - HH + 0.08),
     big = c.i === 3;
+  if (left()) S.fin = 0.3;
   flash(S.p, col(), big ? 2 : 1.1);
   G.shake = Math.max(G.shake, big ? 0.8 : 0.35);
   sfx(ELEM[ci], null, big ? 1.2 : 0.85);
@@ -594,6 +626,7 @@ export function hurt(d, from, o = {}) {
   }
   if (from) S.hurtYaw = wrap(Math.atan2(from.x - S.p.x, from.z - S.p.z) - cam.yaw);
   G.shake = Math.max(G.shake, clamp(d / S.hpMax, 0.03, 0.2) * 4);
+  if (d > S.hpMax * 0.12) G.stop = 0.06; // 크게 맞으면 화면도 멈칫한다
   G.red = clamp((G.red || 0) + 0.35 + (d / S.hpMax) * 2, 0, 1);
   sfx('hurt');
   number(S.p, Math.max(1, Math.round(d)), 1);
@@ -641,7 +674,7 @@ function ashore() {
 
 /* ───── 매 프레임 ───── */
 export function updateCombat(dt) {
-  for (const n of ['iv', 'comboT', 'flin', 'dodgeCd', 'roll', 'gasp', 'soak', 'calm']) S[n] = Math.max(0, (S[n] || 0) - dt);
+  for (const n of ['iv', 'comboT', 'flin', 'dodgeCd', 'roll', 'gasp', 'soak', 'calm', 'fin']) S[n] = Math.max(0, (S[n] || 0) - dt);
   for (let i = 0; i < 4; i++) S.sk[i] = Math.max(0, S.sk[i] - dt);
   if (S.buff && (S.buff.t -= dt) <= 0) S.buff = null;
   if (S.hp > 0 && !S.calm && S.hp < S.hpMax && S.mode === 'play') S.hp = Math.min(S.hpMax, S.hp + S.hpMax * 0.012 * dt);
@@ -707,7 +740,7 @@ export function updateCombat(dt) {
     flash(z.p, HC[z.ci], 0.4); // 장판이 켜져 있는 동안 둘레를 은은히 비춘다
     if ((z.n -= dt) <= 0) {
       z.n = 0.5;
-      strike(z.p.clone().setY(z.p.y + 1), UP, z.q.r, 7, z.dmg, { pull: z.q.pull ? z.p : null, stun: z.q.pull ? 0.5 : 0.1, kb: 0 });
+      if (strike(z.p.clone().setY(z.p.y + 1), UP, z.q.r, 7, z.dmg, { pull: z.q.pull ? z.p : null, stun: z.q.pull ? 0.5 : 0.1, kb: 0 })) S.fin = 0.3;
       if (z.ci === 2) slash(at(z.p, z.p.y + 0.3 + Math.random() * 0.6), front(), { r: z.q.r * 0.75, w: 1.1, arc: 5.6, c: 0xffcf6a, life: 0.6, up: 0.6 });
       else if (z.ci === 4) ring(z.p, UP, z.q.r, 0.55, 0xb3a6ff).grow = -1; // 안으로 모여드는 고리
       else surface(K.column, _p.set(z.p.x + rv() * z.q.r * 0.6, z.p.y, z.p.z + rv() * z.q.r * 0.6), { size: 0.7, x: V(0, 2.6, 0), c: 0xff7a2a, life: 0.6, ex: 0.5 });
@@ -721,10 +754,11 @@ export function updateCombat(dt) {
       p = t ? at(t.p, t.p.y + 0.05) : at(q.p).add(_w.set(rv() * q.q.r * 0.7, 0, rv() * q.q.r * 0.7)).clone();
     if (t) q.used.add(t);
     dropFx(q.ci, p);
-    strike(p.clone().setY(p.y + 0.8), UP, 2.6, 7, q.dmg, q.q);
+    if (strike(p.clone().setY(p.y + 0.8), UP, 2.6, 7, q.dmg, q.q)) S.fin = 0.3;
     shock(p, UP, 0.4, false);
   }
   for (const L of [zones, rains]) for (let i = L.length; i--; ) if (L === zones ? L[i].t <= 0 : L[i].n <= 0) L.splice(i, 1);
+  if (S.fin > 0 && !left()) (S.fin = 0), finish();
   shots(dt);
   numbers(dt);
 }

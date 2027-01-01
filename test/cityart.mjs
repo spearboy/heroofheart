@@ -30,4 +30,12 @@ ok(`큰 옥상 간판 ${D.detailBigs.length}개가 모두 28m 보다 높은 지�
 if (!T.shop.slots) G.start();
 const frac = Object.keys(T).filter((k) => ![...T[k].slots.used, ...T[k].slots.free].every(Number.isInteger));
 ok('세부 종류의 자리 번호가 모두 정수 ' + frac.join(','), !frac.length);
+// 그래픽 단계가 바뀌면 밤거리 빛의 범위(view.js 의 night)가 벽과 길 재질에 바로 실린다. 느려서 저절로 내려갈 때도, 설정에서 고를 때도
+const V = G.mods.viewMod, night = () => [...new Set([...C.cityMats, ...C.streetMats].map((m) => m.defines.NIGHT))].join('');
+V.setGfx(2, true);
+const got = [night()];
+V.setGfx(1, true, { night: 11 }); got.push(night()); // 지금은 어느 등급도 빛을 빼지 않으므로 값을 넣어 스위치가 재질까지 닿는지 본다
+for (let i = 0; i < 4000 && V.gfx() > 0; i++) V.watchSpeed(40); got.push(V.gfx() + ':' + night());
+V.setGfx(4); got.push(night());
+ok('밤거리 빛의 범위가 재질에 실린다(넣어 본 11, 자동 낮춤 1→0, 고르기 4) ' + got.join(' '), got.join(' ') === '31 11 0:31 31');
 process.exit();

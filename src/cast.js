@@ -225,7 +225,9 @@ export function manRig(k) {
   mat ??= surf(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 }), 'paint');
   for (const [at, g, when] of (GEAR[k] ??= m.gear())) {
     const o = new THREE.Mesh(g, mat);
-    o.castShadow = o.receiveShadow = true;
+    g.boundingSphere || g.computeBoundingSphere();
+    o.receiveShadow = true;
+    o.castShadow = g.boundingSphere.radius > 0.09; // 열쇠, 약병, 브로치처럼 작은 것은 그림자가 보이지 않고 그리기 호출만 늘린다
     if (at === 'chest' || at === 'hips') o.scale.set(L.w, 1, L.w); // 몸통은 몸집만큼 넓다
     (hand[at.slice(4)] || J[at]).add(o);
     if (when) shown.push([o, when]);

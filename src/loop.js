@@ -22,6 +22,7 @@ import { menuView } from './ui.js';
 import { updateTale } from './tale.js';
 import { TAG, watched } from './tag.js';
 import { rideEye, rideShift, roofLead } from './ride.js';
+import { carCast } from './cars.js';
 
 const _a = new THREE.Vector3(),
   _c = new THREE.Vector3(),
@@ -47,6 +48,7 @@ export const eye = new THREE.Vector3();
 export let last = performance.now();
 export function frame(dt) {
   const root = G.me.root;
+  if (G.fin > 0) (G.fin -= dt), (dt *= G.finK); // 마지막 일격의 느린 화면(combat.js 의 finish)
   if (G.stop > 0) {
     G.stop -= dt;
     dt *= 0.05;
@@ -125,8 +127,16 @@ export function frame(dt) {
     _a.z -= sin(yaw) * o;
   } // 일반 모드는 어깨 너머 시점
   _c.set(-sin(yaw) * cos(pit), sin(pit), -cos(yaw) * cos(pit));
-  const hitD = Math.max(0.6, cast(_a, _c, D + 0.4) - 0.4);
+  const hitD = Math.max(0.6, Math.min(cast(_a, _c, D + 0.4), carCast(_a, _c, D + 0.4)) - 0.4); // 벽과 차
   free = damp(Math.min(free, D + 0.5), hitD, hitD < free ? 26 : 6, dt); // 벽에 가릴 때는 빠르게, 풀릴 때는 천천히. 모서리를 스칠 때 화면이 튀지 않게 한다
+  // 빠르게 날 때는 0.4초 앞까지 갈 자리에서도 가려지는지 미리 보고, 가려질 때가 가까울수록 더 당겨 둔다. 벽이 끼어드는 순간 한 번에 당겨져 화면이 튀지 않게.
+  // 줄을 탈 때는 갈 자리를 맞히지 못해 괜히 당겼다 놓게 되므로(평균 떨림이 는다) 나는 영웅에게만 쓴다
+  if (sp > 12 && H.fly && !menu && !cam.dist)
+    for (let i = 1; i <= 5; i++) {
+      const h = Math.max(0.6, cast(_e.copy(_a).addScaledVector(H.v, i / 12), _c, D + 0.4) - 0.4),
+        to = h + (D - h) * Math.max(0, (i - 2) / 4);
+      if (h > 0.6 && to < free) free = damp(free, to, 10, dt); // h 가 바닥값이면 갈 자리가 벽 속이다(곧 부딪힌다): 당기지 않는다
+    }
   camera.position.copy(_a).addScaledVector(_c, Math.min(D, free));
   camera.position.y = Math.max(camera.position.y, 0.35);
   if (first && !menu && !cam.dist) {

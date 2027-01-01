@@ -468,7 +468,7 @@ function body(R, dt, K, hs) {
   I.drop = clamp(Math.abs(aL) / 45, 0, 1) * 0.07 + clamp(-aF / 40, 0, 1) * 0.07;
   I.hab = 0;
   if (!calm || hs > 0.6 || S.fight || S.jc > 0 || S.land > 0) I.idle = 0;
-  else idle(R, (I.idle += dt), dt);
+  else idle(R, (I.idle = G.cine ? Math.min(I.idle + dt, 3) : I.idle + dt), dt); // 연출 카메라가 도는 동안에는 버릇(기지개, 팔 벌리기)이 나오지 않는다: 3.5초 뒤부터 나온다
   if (S.rope.on && !S.wall) swing(R, dt, I);
   else if (I.rope && !S.ground && !S.wall && !(S.zip > 0)) I.fling = 0.42; // 놓는 순간 몸을 던진다
   I.rope = S.rope.on && !S.wall;

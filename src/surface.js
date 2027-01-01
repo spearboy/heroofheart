@@ -33,12 +33,12 @@ float lampE(vec2 a){vec2 l1=a-vec2(11.5,17.45),l2=a-vec2(17.45,11.5),l3=a-vec2(1
 vec4 d=vec4(dot(l1,l1),dot(l2,l2),dot(l3,l3),dot(l4,l4))+10.;d=31.62/(d*sqrt(d));return d.x+d.y+d.z+d.w;}
 float lampWall(vec2 a,float y,vec2 n){vec3 v=vec3(11.5-a.x,5.2-y,17.45-a.y);float d=dot(v,v),i=inversesqrt(d),e=max(0.,dot(v.xz,n))*i/d*smoothstep(-.25,.45,v.y*i);
 v=vec3(17.45-a.x,5.2-y,11.5-a.y);d=dot(v,v);i=inversesqrt(d);return 12.*(e+max(0.,dot(v.xz,n))*i/d*smoothstep(-.25,.45,v.y*i));}
-vec4 bayAt(vec2 b,float s,float t){return texture2D(uBay,vec2(((b.x+29.)*16.+1.+(t+14.)*.5)/944.,((b.y+29.)*4.+s+.5)/236.));}
-vec3 lampC(vec2 w){return texture2D(uZone,(w/44.+29.5)/vec2(59.,180.)).rgb;}
-float kindOf(vec2 b){return texture2D(uZone,(b+29.5)/vec2(59.,180.)).a*3.;}
-float alleyBits(vec2 b){return texture2D(uZone,(b+vec2(29.5,89.5))/vec2(59.,180.)).r*15.;}
+vec4 bayAt(vec2 b,float s,float t){return textureLod(uBay,vec2(((b.x+29.)*16.+1.+(t+14.)*.5)/944.,((b.y+29.)*4.+s+.5)/236.),0.);}
+vec3 lampC(vec2 w){return textureLod(uZone,(w/44.+29.5)/vec2(59.,180.),0.).rgb;}
+float kindOf(vec2 b){return textureLod(uZone,(b+29.5)/vec2(59.,180.),0.).a*3.;}
+float alleyBits(vec2 b){return textureLod(uZone,(b+vec2(29.5,89.5))/vec2(59.,180.),0.).r*15.;}
 float bitOf(float v,float s){return mod(floor((v+.5)/exp2(s)),2.);}
-float roofLamp(vec2 b,vec2 q,float y,vec3 n){float sz=step(0.,q.y),e=0.;vec4 hs=texture2D(uZone,(b+vec2(29.5,149.5))/vec2(59.,180.))*318.75;
+float roofLamp(vec2 b,vec2 q,float y,vec3 n){float sz=step(0.,q.y),e=0.;vec4 hs=textureLod(uZone,(b+vec2(29.5,149.5))/vec2(59.,180.),0.)*318.75;
 for(int k=0;k<2;k++){float hl=hs[k+int(sz)*2];vec3 v=vec3(float(k)*15.-2.7-q.x,hl+2.3-y,sz*15.-7.2-q.y);float d=dot(v,v)+.2;
 if(hl>1.)e+=5.3*max(dot(n,v),0.)/(d*sqrt(d))*smoothstep(-.25,.3,v.y*inversesqrt(d));}return e;}
 float alleyLamp(float a,float l,float y,float na){vec3 v=vec3(.8-a,2.7-y,5.6-l),w=vec3(-.8-a,2.7-y,9.8-l);float d=dot(v,v)+.15,e=dot(w,w)+.15;
@@ -219,8 +219,11 @@ dirt=smoothstep(.2,.95,dirt*(.2+1.5*a)+.4*(st-.5)*step(.02,dirt));
 #ifdef BAKED
 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.2+vec3(.004,.0035,.003),dirt*.85);roughnessFactor=mix(roughnessFactor,.93,dirt*.6*(1.-pane));
 #endif
+#if NIGHT>0
 if(uLamp>.01){vec2 bi=floor(vW.xz/44.+.5),qb=vW.xz-bi*44.;vec3 zc=lampC(vW.xz),rc=mix(zc,vec3(1.,.8,.55),.6)*.5,gl=vec3(0.);
-if(abs(vWN.y)<.5){vec2 n2=normalize(vWN.xz);float fo=dot(qb,n2);
+if(abs(vWN.y)<.5){
+#if (NIGHT&8)!=0
+vec2 n2=normalize(vWN.xz);float fo=dot(qb,n2);
 if(vW.y<16.){gl=zc*lampWall(abs(qb),vW.y,n2*sign(qb))*.36;
 if(fo>13.4&&fo<15.){bool xs=abs(n2.x)>.5;vec4 by=bayAt(bi,xs?(n2.x>0.?1.:3.):(n2.y>0.?0.:2.),xs?qb.y:qb.x);float yy=vW.y-6.4;
 gl+=by.rgb*1.2*exp(-yy*yy*.12);
@@ -232,11 +235,21 @@ float bq=vMapUv.x*8.;
 #endif
 float bf=fract(bq),bh=hc(vec2(floor(bq)+bi.x*31.+n2.x*3.,bi.y*17.+n2.y*5.));
 totalEmissiveRadiance+=(bh<.55?vec3(1.,.8,.52):bh<.8?vec3(.8,.92,1.):vec3(1.,.66,.42))*by.a*uShop*.5*step(.16,bh)*(.4+.6*fract(bh*7.3))*smoothstep(.04,.1,bf)*smoothstep(.96,.9,bf)*smoothstep(.5,.7,vW.y)*smoothstep(3.,2.8,vW.y)*(1.-bare)*uLamp;}
+#if (NIGHT&4)!=0
 else if(fo<-.4&&fo>-1.6){bool xs=abs(n2.x)>.5;float l=xs?qb.y:qb.x;
-if(abs(l)<14.&&bitOf(alleyBits(bi),xs?(l>0.?0.:2.):(l>0.?1.:3.))>.5)gl+=vec3(1.,.6,.28)*alleyLamp(xs?qb.x:qb.y,abs(l),vW.y,xs?n2.x:n2.y)*.45;}}
-gl+=zc*.06*exp(-vW.y*.05)*(.3+.7*max(dot(n2,normalize(qb+1e-4)),0.));}
-else if(vWN.y>.5)gl=vW.y>1.?vec3(.03,.045,.075)+rc*roofLamp(bi,qb,vW.y,vec3(0.,1.,0.)):zc*lampE(abs(qb))*.36;
-totalEmissiveRadiance+=diffuseColor.rgb*gl*uLamp;}`,
+if(abs(l)<14.&&bitOf(alleyBits(bi),xs?(l>0.?0.:2.):(l>0.?1.:3.))>.5)gl+=vec3(1.,.6,.28)*alleyLamp(xs?qb.x:qb.y,abs(l),vW.y,xs?n2.x:n2.y)*.45;}
+#endif
+}
+gl+=zc*.06*exp(-vW.y*.05)*(.3+.7*max(dot(n2,normalize(qb+1e-4)),0.));
+#endif
+}
+else if(vWN.y>.5)gl=vW.y>1.?vec3(.03,.045,.075)
+#if (NIGHT&16)!=0
++rc*roofLamp(bi,qb,vW.y,vec3(0.,1.,0.))
+#endif
+:zc*lampE(abs(qb))*.36;
+totalEmissiveRadiance+=diffuseColor.rgb*gl*uLamp;}
+#endif`,
       street: `
 #ifdef BAKED
 float bAO=texelRoughness.r;diffuseColor.rgb*=mix(1.,bAO,.5);
@@ -268,16 +281,24 @@ if(pud>.02){vec3 fl=normalize((viewMatrix*vec4(vWN,0.)).xyz);vec2 rq=vW.xz*2.6,r
 float wv=sin((rl-rt*.5)*46.)*smoothstep(.1,0.,abs(rl-rt*.5))*(1.-rt)*step(.75,uWet);
 fl=normalize(fl+(viewMatrix*vec4(rd.x/max(rl,.01)*wv*.25,0.,rd.y/max(rl,.01)*wv*.25,0.)).xyz);
 normal=normalize(mix(normal,fl,pud));}}
+#if NIGHT>0
 {vec2 bi=floor(vW.xz/44.+.5),qb=vW.xz-bi*44.,ab=abs(qb);float le=lampE(ab),df=max(ab.x,ab.y)-14.,am=min(ab.x,ab.y);vec3 lp=lampC(vW.xz)*le*uLamp,gl=lp*.36;
+#if (NIGHT&2)!=0
 if(df>-.4&&df<8.){bool zs=ab.y>ab.x;float t=zs?qb.x:qb.y,d0=max(df,0.);vec4 by=bayAt(bi,zs?(qb.y>0.?0.:2.):(qb.x>0.?1.:3.),t);
 gl+=(vec3(1.,.78,.5)*by.a*uShop*.6*exp(-d0*.8)+by.rgb*.8/(1.+d0*d0*.12))*(1.-uDay)*smoothstep(16.,13.2,abs(t));}
+#else
+if(false){}
+#endif
 // 골목: 바닥은 때가 타고 군데군데 물이 고였다. 벽등 아래에만 빛이 고인다
+#if (NIGHT&4)!=0
 else if(am<1.7){bool zs=ab.x<ab.y;float l=zs?qb.y:qb.x;
 if(bitOf(alleyBits(bi),zs?(l>0.?0.:2.):(l>0.?1.:3.))>.5){float ai=smoothstep(1.7,1.1,am);
 diffuseColor.rgb*=mix(1.,.42+.4*fb(vec3(vW.xz*1.3,3.)),ai);roughnessFactor=mix(roughnessFactor,.16,ai*smoothstep(.5,.66,fb(vec3(vW.xz*.8,17.))));
 gl+=vec3(1.,.6,.28)*alleyLamp(zs?qb.x:qb.y,abs(l),vW.y,0.)*.45*uLamp*ai;}}
+#endif
 // 어두운 아스팔트에서도 등 바로 아래는 빛이 고여 보이게 바탕색과 상관없는 빛을 조금 더한다
-totalEmissiveRadiance+=diffuseColor.rgb*gl+lp*(.01+.05*le);}`,
+totalEmissiveRadiance+=diffuseColor.rgb*gl+lp*(.01+.05*le);}
+#endif`,
       paint: `
 #ifdef USE_COLOR_ALPHA
 float ma=abs(vColor.a),mk=floor(ma);roughnessFactor=ma-mk;metalnessFactor=mk==1.?1.:0.;${kind === 'car' ? '' : 'if(mk==3.)totalEmissiveRadiance+=diffuseColor.rgb*(1.-uDay)*3.;'}
@@ -287,11 +308,20 @@ diffuseColor.rgb*=mix(.72,1.,smoothstep(.1,.55,vW.y));
 if(DETAIL>0){float a=fb(vO*5.5),b=n3(vO*34.);float fade=1.-smoothstep(12.,45.,vDist);
 diffuseColor.rgb*=1.+((a-.5)*.3+(b-.5)*.1)*fade;roughnessFactor=clamp(roughnessFactor*(1.+(a-.5)*.7*fade),.04,1.);}${kind === 'car' ? `
 if(mk>=3.){vec3 cb=cabin(vO,normalize(vO-vCam),fract(ma)+.5,mk==3.?.46:mk==4.?.62:.95);diffuseColor.rgb=vec3(.01);roughnessFactor=.045;totalEmissiveRadiance+=cb*(.06+.62*uDay);}` : ''}${/^(shop|paint)$/.test(kind) ? `
+#if (NIGHT&20)!=0
 if(uLamp>.01){vec2 bi=floor(vW.xz/44.+.5),qb=vW.xz-bi*44.,ab=abs(qb);float hi=smoothstep(7.,13.,vW.y);
-if(hi>0.){vec3 zc=lampC(vW.xz);
-totalEmissiveRadiance+=diffuseColor.rgb*((zc*.22*(1.-abs(vWN.y))*(.25+.75*max(dot(normalize(vWN.xz+1e-4),normalize(qb+1e-4)),0.))+vec3(.02,.03,.055)*max(vWN.y,0.))*hi+mix(zc,vec3(1.,.8,.55),.6)*.6*roofLamp(bi,qb,vW.y,vWN))*uLamp;}
+if(hi>0.){
+#if (NIGHT&16)!=0
+vec3 zc=lampC(vW.xz);
+totalEmissiveRadiance+=diffuseColor.rgb*((zc*.22*(1.-abs(vWN.y))*(.25+.75*max(dot(normalize(vWN.xz+1e-4),normalize(qb+1e-4)),0.))+vec3(.02,.03,.055)*max(vWN.y,0.))*hi+mix(zc,vec3(1.,.8,.55),.6)*.6*roofLamp(bi,qb,vW.y,vWN))*uLamp;
+#endif
+}
+#if (NIGHT&4)!=0
 else if(min(ab.x,ab.y)<1.25&&max(ab.x,ab.y)<13.9){bool zs=ab.x<ab.y;float l=zs?qb.y:qb.x;
-if(bitOf(alleyBits(bi),zs?(l>0.?0.:2.):(l>0.?1.:3.))>.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.6,.28)*alleyLamp(zs?qb.x:qb.y,abs(l),vW.y,zs?vWN.x:vWN.z)*.45*uLamp;}}` : ''}`,
+if(bitOf(alleyBits(bi),zs?(l>0.?0.:2.):(l>0.?1.:3.))>.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.6,.28)*alleyLamp(zs?qb.x:qb.y,abs(l),vW.y,zs?vWN.x:vWN.z)*.45*uLamp;}
+#endif
+}
+#endif` : ''}`,
       leaf: `if(vMapUv.y>.975&&vMapUv.x<.025)diffuseColor.rgb*=vColor.r>vColor.b*1.6?.4+.75*n3(vO*vec3(24.,2.5,24.)):.85+.3*fb(vO*7.);else diffuseColor.rgb*=1.15+.5*h3(floor(vO*3.));totalEmissiveRadiance+=diffuseColor.rgb*uDay*.2;`,
     }[/shop|car|sign|neon/.test(kind) ? 'paint' : kind];
     s.fragmentShader =
@@ -317,6 +347,7 @@ if(uSnow>.01){float sn=uSnow*smoothstep(.45,.85,vWN.y+(n3(vW*1.7)-.5)*.35);diffu
   m.customProgramCacheKey = () => kind + (old ? old.toString().length : '');
   const set = () => {
     m.defines = { ...(m.defines || {}), DETAIL: Q.detail };
+    if (/^(wall|street|shop|paint)$/.test(kind)) m.defines.NIGHT = Q.night; // 밤거리 빛의 어느 부분을 그릴지(view.js 의 night)
     if (Q.rooms && (kind === 'wall' || kind === 'shop')) m.defines.ROOMS = 1;
     else delete m.defines.ROOMS;
     m.needsUpdate = true;

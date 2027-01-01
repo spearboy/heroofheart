@@ -700,7 +700,7 @@ const roofV = V(),
 let roofY = 0;
 const heading = (q) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 export function roofOn(c) {
-  if (S.roof === c || S.ride || !c.half || S.p.y - HH < c.b.translation().y + 0.9) return;
+  if (S.roof === c || S.ride || !c.half || S.p.y - HH < c.b.translation().y + 0.7) return; // 보닛과 짐칸 덮개(0.88)도 딛는 자리다
   roofOff(false);
   const v = c.b.linvel();
   S.roof = c;
