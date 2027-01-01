@@ -1,6 +1,7 @@
 import { $, CALM, G, S, cam, clamp, sin } from './core.js';
 import { D, MAXLV, STAT, me, need, points, save, spend, total } from './stats.js';
-import { EV, KIND, accept, atBase, evName, goalText, jackCar, lawHere, offers, played } from './events.js';
+import { EV, KIND, accept, alarm, atBase, evName, goalText, jackCar, lawHere, offers, played } from './events.js';
+import { canRetry } from './mission.js';
 import { ZONES, zoneAt } from './city.js';
 import { SK } from './combat.js';
 import { alive, foes } from './foes.js';
@@ -320,13 +321,20 @@ export function updateHud(dt) {
         }).join('\n') ||
         (RAID.st === 'off' ? aim() : ''),
   );
-  const near = !tag && !G.panel && atBase();
+  const near = !tag && !G.panel && atBase(),
+    re = !near && !G.panel && canRetry(); // 방금 실패한 이야기 임무(mission.js)
+  if (re?.tell) {
+    re.tell = 0;
+    alarm(`${evName(re)} 실패  ${key('KeyF')} 키로 이 대목부터 다시 합니다`, 0xff4a3a);
+  }
   txt(
     'hint',
     G.chat
       ? 'Enter 키로 건너뛰기'
       : near
       ? `${key('KeyF')}  기지 이용: 임무, 기술 강화, 레이드`
+      : re
+      ? `${key('KeyF')}  실패한 임무를 이 대목부터 다시 하기`
       : it && !(TAG.cd > 0) && snareAt() !== null
         ? `${key('KeyF')}  사슬로 잡기`
         : tipT > 0 && !G.panel && !S.hold

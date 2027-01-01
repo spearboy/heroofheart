@@ -51,6 +51,7 @@ export function frame(dt) {
     G.stop -= dt;
     dt *= 0.05;
   } // 타격 순간 멈칫
+  if (G.slow > 0) dt *= 1 - 0.75 * Math.min(1, (G.slow -= dt) / 0.35); // 레이드의 마지막 일격: 느려졌다가 끝에서 제 빠르기로 풀린다
   G.clock += dt;
   for (const q of net.players.values()) updateRemote(q, dt);
   acc += dt;

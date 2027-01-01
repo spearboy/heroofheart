@@ -6,6 +6,7 @@ import { CHARS, makeRig } from './rig.js';
 import { loadModel } from './models.js';
 import { circus, house, shut, trapeze } from './circus.js';
 import { clearCars } from './cars.js';
+import { crowd, react } from './people.js';
 import { CLUE, PART, partOf } from './story.js';
 import { K, bend, emit, fire, flash, line, ring, rv, smokeUp, surface } from './fx.js';
 import { shock } from './impact.js';
@@ -116,6 +117,17 @@ const blast = () => {
 const souls = (n, y0 = 0.5) => {
   for (let i = 0; i < n; i++) emit(C(rv() * 11, y0 + Math.random() * 3, rv() * 11), V(rv() * 0.35, 1.6 + Math.random() * 2.2, rv() * 0.35), { k: K.star, c: i % 3 ? 0xffd9a0 : 0xfff4e0, size: 0.34 + Math.random() * 0.3, life: 6, drag: 0.15, a: 1, swirl: 0.7 }); // 객석이 있던 자리에서 오른다
 };
+// 타는 천막 곁의 행인: 걷던 대로 지나가지 않고 서서 보거나 찍거나 달아난다. 반응이 끝나 다시 걷는 사람만 다시 놀란다
+const CALMLY = new Set(['walk', 'wait', 'go', 'with', 'hang', 'chat', 'sit']),
+  onlook = () => {
+    const at = C(0, 4, 0);
+    for (const p of crowd) {
+      const d = p.p.distanceTo(at);
+      if (d > 70) continue;
+      if (p.fix && (p.st === 'gawk' || p.st === 'film')) p.stay = Math.max(p.stay, p.t + 2.5); // 불이 타는 동안은 계속 본다
+      else if (CALMLY.has(p.st)) react(p, at, d < 30 ? 0.7 : 0.45, 0.5, 1);
+    }
+  };
 // 등 뒤를 치는 아자르: 서막과 배신에서 다른 쪽에서 찍는다. 천막 뒷문 앞. 애셔는 천막을 보고 서 있고 아자르는 등 뒤에서 말한다. t 초에 베고 tail 초를 더 비춘다
 const strike = (cam, t, say, tail = 1) => ({
   t: t + tail,
@@ -716,6 +728,7 @@ function film(eye, dt) {
   T.fog = s.fog ?? r.was.fog;
   while (s.fx && r.fx < s.fx.length && q >= s.fx[r.fx][0]) s.fx[r.fx++][1](s);
   s.each?.(s, q, dt);
+  if (s.set === 'burn' && (r.gawk = (r.gawk || 0) - dt) < 0) (r.gawk = 1), onlook();
   while (s.say && r.say < s.say.length && q >= s.say[r.say][0]) {
     const [t0, w, text] = s.say[r.say++],
       nx = s.say[r.say];

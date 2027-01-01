@@ -183,7 +183,7 @@ function toll() {
     }
     if (k < 1) continue;
     for (const f of flocks) if (f.p.distanceTo(p) < 45) scatter(f, p);
-    for (const q of crowd) if (q.st === 'walk' && q.p.distanceTo(p) < 55 && Math.random() < 0.6) react(q, p, 0.1); // 고개를 들어 종탑을 본다
+    for (const q of crowd) if (q.st === 'walk' && q.p.distanceTo(p) < 55 && Math.random() < 0.6) react(q, p, 0.1, 0.1, 1); // 고개를 들어 종탑을 본다
   }
 }
 

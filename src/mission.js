@@ -1,7 +1,7 @@
 // 이야기 임무의 진행. 방장이 단계를 넘기고, 인물과 물건, 대사는 사람마다 자기 화면에 그린다. 대본은 jobs.js
-import { G, HH, PI, S, UP, V, cam, clamp, cos, keys, sin } from './core.js';
+import { G, HH, PI, S, UP, V, cam, clamp, cos, keys, sin, wrap } from './core.js';
 import { CAST, PLAY } from './jobs.js';
-import { EV, alarm, boom, finish, foeLv, gang, site, size, waves } from './events.js';
+import { EV, alarm, begin, boom, finish, foeLv, gang, site, size, waves } from './events.js';
 import { PITCH, near, wet } from './city.js';
 import { callCar, evCar } from './cars.js';
 import { buried, floorBelow } from './rays.js';
@@ -16,6 +16,7 @@ import { net } from './net.js';
 import { fit, scene } from './view.js';
 import { sfx } from './audio.js';
 import { talk } from './tale.js';
+import { RAID } from './raid.js';
 import { burst, flash, ring, smokeUp } from './fx.js';
 import { storyProp } from './storyProps.js';
 
@@ -29,8 +30,19 @@ const steps = (e) => PLAY[e.cl[0]]?.[e.cl[1]],
   who = () => [S, ...[...net.players.values()].map((p) => p.R.S)];
 export const played = (cl) => !!PLAY[cl[0]]?.[cl[1]];
 // 실패한 단계에서 다시 시작한다
-let stop = { key: '', n: 0 };
-export const mark = (e, ok) => (stop = { key: ok ? '' : e.cl.join(), n: e.n });
+let stop = { key: '', n: 0 },
+  again = null; // 방금 실패한 임무. 기지로 돌아가지 않고 그 자리에서 다시 맡을 수 있는 동안 { cl, p, z, lv, t 남은 초, tell 알림을 바꿀 차례 }
+export const mark = (e, ok) => {
+  stop = { key: ok ? '' : e.cl.join(), n: e.n };
+  again = ok || !e.p ? null : { cl: e.cl, p: e.p.clone(), z: e.z, lv: e.lv, t: 25, tell: 1 };
+};
+// 방장(과 혼자 하는 사람)만 다시 맡는다. 참가자는 방장이 맡으면 따라온다
+export const canRetry = () => !net.up && S.ground && !(S.down > 0) && RAID.st === 'off' && !EV.some((e) => e.quest) && again;
+export function retry() {
+  const a = again;
+  again = null;
+  begin('story', S.p.distanceTo(a.p) > 60 ? site(V(S.p.x, 0, S.p.z), 0.5, 1.5) : a.p, a.z, a.lv, true, a.cl); // 놓친 차나 달아난 사람을 따라 멀리 와 있으면 내가 선 곳 둘레에서 다시 벌어진다
+}
 export function from(cl) {
   if (stop.key !== cl.join()) return 0;
   let n = stop.n;
@@ -104,7 +116,12 @@ export function enter(e, n, grip = 40) {
   Object.assign(e, { n, c: 0, t: 0, t0: 0, far: 0, T: q.T || 1200, st: 'run', pts: [], grip: q.do === 'guard' ? 100 : q.do === 'tail' ? 0 : grip, car: q.do === 'chase' });
   if ((q.do === 'tail' || q.do === 'chase') && c.ev !== e.id) callCar(e.id, site(at, 1.2, 2.4));
   if (q.do === 'run') Object.assign(e, { pts: trail(at, 8), leg: 0, u: 0, rest: 2.5, way: 1 });
-  else if (q.who) e.pts = [n && steps(e)[n - 1].who === q.who && (q.do === 'talk' || at.y < 1) ? at : curb(site(at, 0.5, 1.8))]; // 방금 이야기하던 사람은 그 자리에 그대로 있다. 옥상에서 붙잡은 사람만 지킬 때 길로 내려온다
+  else if (q.who) {
+    // 방금 이야기하던 사람은 그 자리에 그대로 있다. 옥상에서 붙잡은 사람만 지킬 때 바로 아래 보도로 데리고 내려온다(적은 길로만 다닌다)
+    const same = n && steps(e)[n - 1].who === q.who,
+      cx = Math.round(at.x / PITCH) * PITCH;
+    e.pts = [!same ? curb(site(at, 0.5, 1.8)) : q.do === 'talk' || at.y < 1 ? at : curb(V(cx + Math.sign(at.x - cx || 1) * 15.4, 0.12, at.z))];
+  }
   if (q.do === 'find') e.pts = q.on === 'car' ? [V().copy(c.b.translation()).setY(0.12)] : q.on === 'roof' ? roofs(at, q.n) : corners(at, q.n);
   if (e.pts[0]) e.p.copy(e.pts[0]);
   if (q.do === 'fight' || q.do === 'guard') {
@@ -202,6 +219,9 @@ const say = (w, t, air) => {
   if (air) sfx('click', null, 0.5, 1.5);
   talk(w === 'me' ? G.me.ci : air ? w + ' (무전)' : w, Array.isArray(t) ? t[G.me.ci] : t, secs(t) + 0.2);
 };
+// 말의 결에 맞춘 내 영웅의 표정(models.js 의 faceOf 가 읽는다). 다그치면 찌푸리고, 잃은 것을 말할 때는 눈썹이 처지고, 달랠 때는 풀린다. 듣는 동안(t 없음)에는 눈을 가늘게 뜨고 새겨듣는다
+const feel = (t) =>
+  !t ? { squint: 0.25, frown: 0.12 } : /!/.test(t) ? { frown: 0.7, squint: 0.3 } : /고마|괜찮|천천히|미안|금방/.test(t) ? { up: 0.3, smile: 0.45, sad: 0.15 } : /죽|잃|불 속|아이|두드리|태웠|묻혔/.test(t) ? { sad: 0.6, frown: 0.2 } : { frown: 0.3, squint: 0.12 };
 function cast(name, p) {
   const i = CAST[name],
     q = who().some((h) => h.hold?.p === crowd[i]) ? crowd[i + 100] : crowd[i];
@@ -250,7 +270,7 @@ const shot = (c, side, mine, tight) => {
     k = (mine ? side : -side) * (tight ? 0.55 : mine ? 0.7 : 0.7 * Math.max(1, ch.w) ** 2); // 누가 말하든 카메라는 선의 같은 쪽에 있다. 어깨가 넓은 영웅의 뒤에서는 더 비켜 선다
   _u.subVectors(L, H).setY(0).normalize(); // 말하는 사람이 보는 쪽
   tight ? c.copy(H).addScaledVector(_u, 1.05) : c.copy(L).addScaledVector(_u, 0.9);
-  c.set(c.x + _u.z * k, tight ? H.y + 0.03 : Math.max(L.y, H.y - 0.25) + 0.1, c.z - _u.x * k);
+  c.set(c.x + _u.z * k, tight ? H.y + (npc.solo ? -0.32 : 0.03) : Math.max(L.y, H.y - 0.25) + 0.1, c.z - _u.x * k); // 혼자 내려다보는 얼굴은 아래에서 올려 잡는다(위에서는 두건만 보인다)
   return H;
 };
 // a 에서 b 까지, 그리고 조금 더 뒤까지 막는 것이 없나
@@ -263,10 +283,28 @@ function stage() {
   const N = npc.p,
     was = S.p.clone(),
     a0 = Math.atan2(was.x - N.x, was.z - N.z),
-    body = new RAPIER.Capsule(0.6, 0.4);
+    body = new RAPIER.Capsule(0.6, 0.4),
+    // 함께 온 참가자와 겹쳐 서지 않게, 이미 자리를 잡고 선 사람 쪽과 번호가 앞선 사람이 다가온 쪽은 비워 둔다. ponytail: 앞선 사람이 막혀서 다른 쪽에 서면 겹칠 수 있다. 자주 보이면 선 자리를 서로 알린다
+    took = [...net.players]
+      .map(([id, o]) => [id, o.R.S, Math.hypot(o.R.S.p.x - N.x, o.R.S.p.z - N.z)])
+      .filter(([id, s, d]) => d < 9 && (id < net.id || (Math.abs(d - GAP) < 0.35 && s.v.lengthSq() < 0.3)))
+      .map(([, s]) => Math.atan2(s.p.x - N.x, s.p.z - N.z));
+  if (npc.solo) {
+    // 혼자 살펴보는 장면: 선 자리에서 돌아서며 카메라의 눈길이 트인 쪽을 찾는다. 인물 자리는 내 앞의 손 높이, 곧 들여다보는 물건이다
+    if (Math.abs(floorBelow(S.p) - (S.p.y - HH)) > 0.3) return 0; // 차 지붕 같은 데 올라서 있으면 찍지 않는다(발 접지 보정이 몸을 낮춰 얼굴이 화면 밖으로 나간다). ponytail: 다리 위에서도 자막으로만 듣는다
+    const l = Math.hypot(now.p.x - S.p.x, now.p.z - S.p.z),
+      to = l > 0.8 && l < 7 ? Math.atan2(now.p.x - S.p.x, now.p.z - S.p.z) : S.yaw; // 방금 찾은 물건이 곁에 있으면 그쪽부터
+    for (let i = 0; i < 12; i++) {
+      const a = to + ((i + 1) >> 1) * (i & 1 ? 1 : -1) * (PI / 6);
+      N.set(S.p.x + sin(a) * GAP, S.p.y, S.p.z + cos(a) * GAP);
+      for (const s of [1, -1]) if ([0, 2].every((m) => open(shot(_d, s, 1, m), _d))) return s;
+    }
+    return 0;
+  }
   for (const lv of [0.05, 0.3]) // 인물과 같은 바닥부터. 없으면 보도 턱 아래의 찻길도 본다
     for (let i = 0; i < 12; i++) {
       const a = a0 + ((i + 1) >> 1) * (i & 1 ? 1 : -1) * (PI / 6);
+      if (took.some((t) => Math.abs(wrap(a - t)) < 0.8)) continue;
       S.p.set(N.x + sin(a) * GAP, npc.y + HH, N.z + cos(a) * GAP);
       const fl = floorBelow(S.p);
       if (Math.abs(fl - npc.y) > lv || (fl < 0.05 && !land(S.p.x, S.p.z)) || buried(S.p).length) continue;
@@ -281,6 +319,9 @@ function stage() {
 function film(c, dt) {
   if (!npc) return;
   chat.t += dt;
+  const nod = chat.t - chat.len + 1.1; // 듣는 동안에는 말이 끝날 즈음 고개를 한 번 끄덕인다
+  cam.pitch = chat.pit + (!chat.me && nod > 0 && nod < 0.63 ? 0.45 * sin(nod * 5) : 0);
+  for (const R of [G.me, ...[...net.players.values()].map((o) => o.R)]) if (R.in?.idle > 3) R.in.idle = 3; // 이야기하는 동안에는 서 있을 때의 버릇(기지개, 손목 돌리기)이 나오지 않는다(poseMove.js 의 idle 은 3.5초부터)
   const tight = chat.n & 1,
     H = shot(c.position, chat.side, chat.me, tight),
     k = chat.me ? chat.side : -chat.side,
@@ -314,18 +355,24 @@ function setChat(e, on) {
     Object.assign(S, { ground: true, fly: false, boost: false });
     S.yaw = S.face = cam.yaw = Math.atan2(npc.p.x - S.p.x, npc.p.z - S.p.z);
     npc.yaw = S.yaw + PI;
-    chat = { side, fp: cam.fp, md: [S.swing, S.fight], me: false, i: -1, n: 0, t: 0 };
+    chat = { side, fp: cam.fp, md: [S.swing, S.fight], pit0: cam.pitch, me: !!npc.solo, i: -1, n: 0, t: 0, len: 9 }; // 혼자 찍는 장면은 처음부터 나를 잡는다
     cam.fp = S.swing = S.fight = false; // 말을 나눌 때는 싸울 자세도 날 자세도 풀고 선다
+    // 상대의 눈높이를 본다. 머리는 cam.pitch 를 따라 움직이고(poseMove.js 의 gaze) 눈은 상대의 얼굴에 머문다(models.js 의 faceOf)
+    chat.pit = cam.pitch = 0.18 + clamp(-Math.atan2(npc.y + 1.55 * npc.r.h - (S.p.y - HH + (HH + 0.66) * G.me.ch.scale), GAP), -0.3, 0.4) / 0.6;
+    G.me.look = [0, 0];
     S.atk = S.cast = null;
     G.cine = film;
     G.chat = () => (net.up ? (skip = now.key) : (e.t = 999)); // 참가자는 자기 화면만 건너뛴다
   } else {
     cam.fp = chat.fp;
+    cam.pitch = chat.pit0;
+    if (G.me.in) G.me.in.idle = 0; // 이야기가 끝나자마자 버릇 몸짓이 나오지 않게 처음부터 센다
     [S.swing, S.fight] = chat.md;
-    chat = G.cine = G.chat = G.dof = G.rimAt = null;
+    chat = G.cine = G.chat = G.dof = G.rimAt = G.me.look = G.me.feel = null;
   }
 }
 export function showMission(dt) {
+  if (again && ((again.t -= dt) <= 0 || EV.some((x) => x.quest))) again = null;
   const e = EV.find(stepOf),
     q = e && stepOf(e),
     key = e ? e.id + ':' + e.n : '';
@@ -336,12 +383,34 @@ export function showMission(dt) {
     }
     objs.forEach((o) => scene.remove(o));
     objs = [];
-    if (!q?.who) free();
+    if (q?.who !== now?.q.who) free(); // 다른 사람이 나올 차례면 앞사람을 돌려보낸다
+    if (npc?.solo) npc = null;
     now = e && { key, q, p: e.p.clone() };
     line = -1;
     got = 0;
     goalT = e?.n ? 0.01 : 3; // 첫 단계는 임무 이름을 먼저 보여 준다
     if (q?.prop) objs = (e.pts.length ? e.pts : [e.p]).map((p) => put(q.prop, p));
+    // 붙잡은 사람을 데리고 길로 내려온다: 인물이 멀리 옮겨지는 단계는 화면을 끊고, 곁에 있던 나도 그 옆에 선다
+    if (npc?.st === 'cast' && q?.who && q.do !== 'run' && e.pts[0] && npc.p.distanceTo(e.pts[0]) > 4) {
+      const by = S.p.distanceTo(npc.p) < 16 && !(S.down > 0) && !G.raidP;
+      npc.p.copy(e.pts[0]);
+      npc.y = npc.p.y;
+      if (by) {
+        if (S.ride) off();
+        releaseAll();
+        const old = S.p.clone();
+        S.p.set(npc.p.x + Math.sign(npc.p.x - Math.round(npc.p.x / PITCH) * PITCH) * 3, npc.y + HH, npc.p.z); // 적이 달려오는 찻길 쪽에 선다
+        if (stage()) {
+          S.prev.copy(S.p);
+          S.v.set(0, 0, 0);
+          Object.assign(S, { ground: true, fly: false, boost: false });
+          S.yaw = cam.yaw = Math.atan2(npc.p.x - S.p.x, npc.p.z - S.p.z); // 인물을 마주 보고 선다. 카메라가 트인 찻길 쪽에 놓인다(건물 쪽에 두면 가게 차양이 화면을 가린다)
+          cam.pitch = 0.18;
+          if (chat) chat.pit0 = 0.18; // 이 뒤에 대화 장면이 꺼지며 되돌리는 값
+          G.dark = 1;
+        } else S.p.copy(old); // 설 자리가 없으면 옥상에 남는다
+      }
+    }
   }
   if (!q) return setChat(e, false);
   if (goalT > 0 && (goalT -= dt) <= 0) alarm(q.goal, 0xffd76a);
@@ -365,10 +434,15 @@ export function showMission(dt) {
   if (i >= 0 && i !== line) say(L[i][2], L[i][3], ((q.do === 'talk' && !q.who) || q.do === 'tail') && typeof L[i][2] === 'string' && L[i][2] !== 'me');
   line = i;
   if (npc) npc.say = i >= 0 && L[i][2] === q.who;
+  // 혼자 증거를 들여다보며 하는 말도 장면으로 찍는다. 무전으로 먼저 걸려 온 말은 움직이면서 듣는다
+  if (!npc && q.do === 'talk' && !q.who && e.c && e.t < 1 && L[0] && (L[0][2] === 'me' || L[0][2] === null) && skip !== key && S.ground && S.v.lengthSq() < 9)
+    npc = { solo: true, p: S.p.clone(), y: S.p.y - HH - 0.55, r: { h: ((HH + 0.66) * G.me.ch.scale) / 1.55 } };
   setChat(e, !!npc && q.do === 'talk' && !!e.c && skip !== key && !G.raidP && !(S.down > 0) && S.p.distanceTo(npc.p) < 9);
   if (chat && i >= 0 && i !== chat.i) {
-    const me = L[i][2] === 'me';
-    Object.assign(chat, { i, n: chat.i >= 0 && me === chat.me ? chat.n + 1 : 0, me, t: 0 });
+    const mine = L[i][2] === 'me',
+      me = mine || !!npc.solo; // 혼자 찍는 장면은 줄곧 나를 잡는다
+    Object.assign(chat, { i, n: chat.i >= 0 && me === chat.me ? chat.n + 1 : 0, me, t: 0, len: L[i][1] - L[i][0] });
+    G.me.feel = feel(mine && (Array.isArray(L[i][3]) ? L[i][3][G.me.ci] : L[i][3]));
   }
   // 찾은 물건
   const n = bits(e.c);

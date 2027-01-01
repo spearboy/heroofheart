@@ -1,4 +1,4 @@
-// 재료, 기술 강화, 레이드. 묶음 이름을 주면 그것만: craft first5 last5 gim0~gim9 dmg flow
+// 재료, 기술 강화, 레이드. 묶음 이름을 주면 그것만: craft first5 last5 gim0~gim9 dmg flow show fin half
 import { G, key } from './env.mjs';
 const S = G.S, { raid: R, craft: C, boss: Q, stats: X, combat: K, foes: F, events: E, tag: T } = G.mods, only = process.argv[2], on = (x) => !only || only === x;
 G.pause(true);
@@ -33,8 +33,8 @@ for (let k = 0; k < 10; k++) {
   const st = R.RAID.st, on1 = G.mods.raid.B.st, seq = R.B.seq;
   for (const h of [0, 1]) { if (h) R.takeHit(R.B.max * 0.55); run(h ? 34 : 26, () => { S.hp = 1e6; S.p.set(R.RAID.p.x + 9, 0.98, R.RAID.p.z); S.v.set(0, 0, 0); if (R.B.at < 0.05 && R.B.act) used.add(R.B.act); if (![R.B.p.x, R.B.p.y, R.B.p.z, R.B.yaw, S.hp].every(Number.isFinite)) nan++; const x = R.B.p.x - Math.round(R.B.p.x / 44) * 44, z = R.B.p.z - Math.round(R.B.p.z / 44) * 44; if (!R.B.air && Math.max(Math.abs(x), Math.abs(z)) < 14.6) out++; R.RAID.wreck = 5; }, 1 / 20); }
   const ph = R.B.ph; for (let i = 0; i < 40 && R.RAID.st === 'fight'; i++) R.takeHit(R.B.max / 20); run(0.3);
-  const end = R.RAID.st; run(7);
-  ok(`${nm}: 등장, 공격 ${R.B.seq}번, 폭주, 격파, 보상`, st === 'fight' && on1 === 'on' && R.B.seq - seq > 8 && ph === 2 && end === 'end' && R.RAID.st === 'off' && X.me().won[k] === won + 1 && X.me().mat[8] > core && !nan && !out && !G.boss, `${st} ${end} ${R.RAID.st} 이상값 ${nan} 건물 속 ${out}`);
+  const end = R.RAID.st; run(15); // 처치 연출(마지막 말의 길이만큼)과 결과를 보는 시간
+  ok(`${nm}: 등장, 공격 ${R.B.seq}번, 폭주, 격파, 보상`, st === 'fight' && on1 === 'on' && R.B.seq - seq > 6 && ph === 2 && end === 'end' && R.RAID.st === 'off' && X.me().won[k] === won + 1 && X.me().mat[8] > core && !nan && !out && !G.boss, `${st} ${end} ${R.RAID.st} 이상값 ${nan} 건물 속 ${out}`);
 }
 // 기믹: 빌런마다 풀면 큰 빈틈, 놓치면 벌, 가만히 있어도 끝남. 다른 공격은 막아 두고 기믹만 본다
 const Gm = R.gimmick, M = Gm.M, B = R.B, sum = () => [...Gm.MT.m.values()].reduce((a, r) => a + r.d, 0);
@@ -104,7 +104,7 @@ for (let k = 0; k < 10; k++) {
   for (const x of junk) { for (const q of ['n', 's', 'u', 'i', 'v', 'w', 'g', 'f', 'p', 'q', 'b']) { const m = { ...JSON.parse(was), [q]: x }; if (!(q === 'i' && x === -1) && !(q === 'w' && x === 'd') && !(Array.isArray(x) && !x.length && 'pq'.includes(q))) Gm.gotGim(m); } Gm.gotGim(x); for (const w of ['me', 'tie', 'pull', 'cut', 'hit', 'bad', 'ok', 'use', 'inf']) { Gm.gimDo(3, { w, n: M.n, i: x, v: x, b: x }); Gm.gimDo(0, { w: x, n: x }); } Gm.gotGim({ t: 'bg', w: 'd', u: x, l: x }); }
   ok(`${nm}: 망가진 기믹 메시지를 견딤`, JSON.stringify(Gm.snap()) === was); Gm.gotGim(JSON.parse(was)); ok(`${nm}: 받은 상태가 보낸 상태와 같음`, JSON.stringify(Gm.snap()) === was);
   const $ = (id) => document.getElementById(id); run(0.4); const seen = !$('dps').hidden && $('dpsh').textContent === '딜량' && $('dpn0').textContent === G.CHARS[0].name && /^[\d.]+만?$/.test($('dpd0').textContent) && $('dp1').hidden === Gm.board().length < 2 && (!$('gim').hidden === !!Gm.gimText());
-  R.takeHit(1e9); run(0.4); ok(`${nm}: 미터기가 화면에 나오고 끝나면 결과로 남음`, seen && !$('dps').hidden && $('dpsh').textContent === '전투 결과' && /가장 많이 준 사람 {2}\S+\n가장 많이 맞은 사람 {2}.+\n풀어낸 기믹 \d+번, 놓친 기믹 \d+번/.test($('dpsf').textContent), $('dpsf').textContent.replaceAll('\n', ' / ')); ok(`${nm}: 기믹 도중에 쓰러져도 정리됨`, R.RAID.st === 'end' && !M.s && !M.tie.size && !M.p.length && Gm.board()[0]?.d > 0); R.stopRaid(); run(0.2); if (!$('dps').hidden) ok(`${nm}: 미터기가 치워짐`, false);
+  R.takeHit(1e9); run(1.2); ok(`${nm}: 미터기가 화면에 나오고 끝나면 결과로 남음`, seen && !$('dps').hidden && $('dpsh').textContent === '전투 결과' && /가장 많이 준 사람 {2}\S+\n가장 많이 맞은 사람 {2}.+\n풀어낸 기믹 \d+번, 놓친 기믹 \d+번/.test($('dpsf').textContent), $('dpsf').textContent.replaceAll('\n', ' / ')); ok(`${nm}: 기믹 도중에 쓰러져도 정리됨`, R.RAID.st === 'end' && !M.s && !M.tie.size && !M.p.length && Gm.board()[0]?.d > 0); R.stopRaid(); run(0.2); if (!$('dps').hidden) ok(`${nm}: 미터기가 치워짐`, false);
 }
 if (on('dmg')) {
   // 피해의 갈래마다 미터기 합이 잃은 체력과 같다
@@ -133,7 +133,7 @@ if (on('flow')) {
   }
   ok('딜량 미터기의 합이 빌런이 잃은 체력과 같음', Math.abs(sum() - (R.B.max - Math.max(0, R.B.hp))) < 1 && Gm.board()[0].name === G.CHARS[0].name && Gm.MT.t > 60, `${sum().toFixed(0)} / ${R.B.max.toFixed(0)}, ${Gm.MT.t.toFixed(0)}초`);
   ok('레벨 1 혼자서 이길 수 있는 난이도(세 번 안에)', tries.some((x) => x.ok), tries.map((x) => x.s).join(' / '));
-  run(7);
+  run(15);
   R.request(0, 'now', 9); run(6.6); const law = E.law[R.RAID.z]; R.RAID.wreck = 99.99; run(1); ok('파괴도가 차면 실패하고 치안이 떨어짐', R.RAID.st === 'end' && !R.RAID.ok && E.law[R.RAID.z] < law - 20); run(7); ok('실패 뒤 정리', R.RAID.st === 'off' && !G.boss);
   R.request(0, 'now', 9); run(6.6); const law3 = E.law[R.RAID.z], left = [];
   for (let i = 0; i < 3; i++) { Object.assign(S, { iv: 0, gasp: 0, down: 0, hp: 50 }); K.hurt(1e6, R.B.p); left.push(R.RAID.falls + R.RAID.st); if (i < 2) run(4); }
@@ -154,6 +154,36 @@ if (on('show')) {
   let quiet = null; for (let k = 0; k < 10 && !quiet; k++) for (let c = 0; c < 5 && !quiet; c++) { await open(k, c); if (!b.show.b) quiet = [k, c]; }
   if (quiet) { till(b.cut + 0.8); ok('연출: 따로 받는 말이 없는 영웅도 첫마디를 듣고 돌아옴', !b.bars && b.said === 2 && away() < 7 && b.cut < 13, `빌런 ${quiet[0]} 영웅 ${quiet[1]} 끝 ${b.cut.toFixed(1)}초`); } else ok('연출: 모든 영웅이 따로 받는 말이 있음', true);
   G.cam.fp = true; await open(3, 1); till(5); const fp = [G.cam.fp, b.bars]; till(b.cut + 0.8); ok('연출: 1인칭은 연출 동안만 3인칭이 되었다가 돌아옴', fp.join() === 'false,true' && G.cam.fp === true && !b.bars, fp.join()); G.cam.fp = false;
+  R.stopRaid(); G.start();
+}
+if (on('fin') || on('half')) {
+  const cm = G.camera, b = R.B, away = () => Math.hypot(cm.position.x - S.p.x, cm.position.z - S.p.z), till = (t) => run(40, () => { S.hp = 1e6; return R.RAID.t >= t; }), tapX = () => { key('KeyX'); key('KeyX', false); }, all = () => X.me().mat.reduce((a, x) => a + x, 0),
+    open = async (k, c = 0) => { R.stopRaid(); G.setChar(c); G.start(); run(0.2); S.hpMax = S.hp = 1e6; R.request(0, 'now', k); await R.ready(); run(6.6); tapX(); run(0.8); S.p.set(b.p.x + b.rad + 6, 0.98, b.p.z); S.prev.copy(S.p); S.v.set(0, 0, 0); }, // 등장 연출은 건너뛰고 싸움부터
+    kill = () => { for (let i = 0; i < 30 && R.RAID.st === 'fight'; i++) R.takeHit(b.max / 5); G.frame(1 / 30); };
+  if (on('fin')) {
+    // 처치 연출: 마지막 일격의 느린 화면 → 무릎 꿇은 간부의 마지막 말(띠와 가까운 화면) → 간부마다 다른 최후 → 조작 화면과 보상. 결과와 보상은 그대로다
+    await open(0); const won = X.me().won[0], mat = all(); kill(); const f = b.cut - 0.9, a0 = [R.RAID.st, b.act, X.me().won[0] - won, !!b.loot]; // f 무너지는 때
+    run(0.5); const slow = R.RAID.t; till(1.4); const a1 = [b.bars, b.shot, b.lastW, b.down > 0, cm.fov < 40]; till(f - 0.3); const a2 = [b.bars, b.shot, b.fall, b.death, b.p.y < -1]; till(f + 0.3); const a3 = [b.death, b.bars];
+    till(b.cut + 0.9); const a4 = [b.bars, cm.fov > 55, away() < 7, !b.loot, all() > mat, R.RAID.st]; const left = run(8, () => R.RAID.st === 'off');
+    ok('처치 연출: 느린 화면, 마지막 말, 최후, 조작 화면과 보상으로 이어짐', a0.join() === 'end,reel,1,true' && slow < 0.3 && a1.join() === 'true,5,1,true,true' && a2.join() === 'true,6,1,0,true' && a3.join() === '1,true' && a4.join() === 'false,true,true,true,true,end' && R.RAID.st === 'off' && left > 2 && !G.boss, [a0, a1, a2, a3, a4].join(' / ') + ` 느린 0.5초 동안 ${slow.toFixed(2)}초, 무너짐 ${f.toFixed(1)}초, 결과 ${left.toFixed(1)}초`);
+    await open(1); kill(); const c0 = b.cut; run(0.4); tapX(); const early = b.cut === c0; till(2.2); tapX(); const c1 = b.cut - R.RAID.t; run(0.8); const sk = [b.bars, away() < 7, !b.loot, R.RAID.st]; till(c0 - 1.1); const fold = [b.act, b.p.y > 0.5, b.death]; run(8, () => R.RAID.st === 'off');
+    ok('처치 연출: 처음 잠깐은 건너뛰지 않고, 그 뒤에는 키를 누르면 곧 돌아오되 최후는 제때 이어짐', early && Math.abs(c1) < 0.05 && sk.join() === 'false,true,true,end' && fold.join() === 'gather,true,0' && R.RAID.st === 'off', `${early} ${c1.toFixed(2)} ${sk} / ${fold}`);
+    const ways = []; for (let k = 2; k < 10; k++) { await open(k, k % 5); kill(); let lo = 0, hi = 0, bad = 0; run(20, () => { lo = Math.min(lo, b.p.y); hi = Math.max(hi, b.p.y); if (![b.p.x, b.p.y, b.p.z, cm.position.x, cm.position.y, cm.position.z, cm.fov].every(Number.isFinite)) bad++; return R.RAID.st === 'off'; }); ways.push((lo < -1 ? 'sink' : hi > 0.5 ? 'fold' : 'burst') + (bad || R.RAID.st !== 'off' ? '!' : '')); }
+    ok('처치 연출: 간부마다 최후가 다름(터짐, 가라앉음, 오그라듦)', ways.join() === 'burst,burst,burst,sink,sink,burst,fold,fold', ways.join());
+    G.cam.fp = true; await open(0); kill(); till(1.5); const fp = [G.cam.fp, b.bars]; till(b.cut + 0.9); ok('처치 연출: 1인칭은 연출 동안만 3인칭이 되었다가 돌아옴', fp.join() === 'false,true' && G.cam.fp === true && !b.bars, fp.join()); G.cam.fp = false;
+    await open(5); b.hp = b.max * 0.4; run(0.6); const m0 = b.mid > 0; kill(); run(2.2); ok('처치 연출: 폭주 컷 도중에 쓰러뜨려도 처치 연출로 넘어감', m0 && !b.mid && b.bars && b.shot === 5 && R.RAID.st === 'end', `${m0} ${b.mid} ${b.shot}`);
+    await open(0); R.RAID.wreck = 99.99; run(1); const lose = [R.RAID.st, R.RAID.ok, b.bars]; run(6.5); ok('실패는 연출 없이 그대로 6초 뒤에 정리됨', lose.join() === 'end,false,false' && R.RAID.st === 'off', lose.join());
+  }
+  if (on('half')) {
+    // 폭주 컷: 체력이 절반 아래로 내려가면 짧게(2.5초) 간부를 가까이 잡는다. 그동안 나는 다치지 않고 간부는 공격하지 않는다
+    await open(0); const q0 = b.seq; b.poise = 1e9; R.takeHit(b.max * 0.51); run(0.1);
+    const h0 = [b.ph, b.bars, b.shot, b.act, S.iv > 2.4, b.calm > R.RAID.t + 2.3, b.surge], len = b.cut - b.mid; S.hp = 100; K.hurt(50, b.p); const safe = S.hp === 100;
+    till(b.mid + 1.15); const h1 = [b.surge, b.bars, cm.fov < 46]; till(b.calm - 0.05); const q1 = b.seq; till(b.cut + 0.9); const h2 = [b.bars, b.mid, cm.fov > 55, away() < 7]; run(8, () => { S.hp = 1e6; return b.seq > q1; });
+    ok('폭주 컷: 포효와 함께 가까이 잡고, 그동안 다치지도 공격받지도 않다가 돌아와 싸움이 이어짐', h0.join() === '2,true,3,roar,true,true,1' && len > 2 && len < 3 && safe && h1.join() === '0,true,true' && q1 === q0 && h2.join() === 'false,0,true,true' && b.seq > q1, `${h0} / ${h1} / ${h2}, 길이 ${len.toFixed(1)}초, 공격 ${q0} → ${q1} → ${b.seq}`);
+    await open(2); R.kneel(2); b.hp = b.max * 0.4; run(1); const d0 = [b.ph, b.down > 0]; run(1.3); const d1 = [b.ph, b.mid > 0]; ok('폭주 컷: 무릎 꿇은 동안에는 미뤘다가 일어나면 시작함', d0.join() === '1,true' && d1.join() === '2,true', `${d0} / ${d1}`);
+    await open(3); b.hp = b.max * 0.4; run(0.5); tapX(); const e0 = b.cut > R.RAID.t + 1; till(b.mid + 1.3); tapX(); const e1 = Math.abs(b.cut - R.RAID.t) < 0.05; run(0.8); ok('폭주 컷: 처음 잠깐은 건너뛰지 않고, 그 뒤에는 키를 누르면 곧 돌아옴', e0 && e1 && !b.bars && away() < 7, `${e0} ${e1} ${b.bars}`);
+    await open(4); Gm.startGim(0); b.hp = b.max * 0.4; run(1); const g0 = [b.ph, M.s > 0]; run(120, () => { S.hp = 1e6; return b.ph === 2; }); ok('폭주 컷: 기믹을 푸는 동안에는 미뤘다가 끝나면 시작함', g0.join() === '1,true' && b.ph === 2 && !M.s && !(b.down > 0), `${g0} → ${b.ph} ${M.s}`);
+  }
   R.stopRaid(); G.start();
 }
 process.exit();

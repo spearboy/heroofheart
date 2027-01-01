@@ -24,6 +24,16 @@ if (on('walk')) {
   ok(`앉은 ${sit.length}명: 자리에서 벗어남 최대 ${Math.max(0, ...off).toFixed(3)}m, 엉덩이 높이 ${Math.min(...hy).toFixed(2)}~${Math.max(...hy).toFixed(2)}m`, sit.length > 0 && Math.max(...off) < 0.02 && Math.min(...hy) > 0.5 && Math.max(...hy) < 0.6);
   const walk = G.crowd.filter((p) => p.st === 'walk' || p.st === 'wait').length; ok(`걷는 사람이 여전히 많다: ${walk}/${out().length}`, walk > out().length * 0.55);
 }
+if (on('fire')) {
+  // 이야기 장면에서 천막이 타면 곁의 행인은 걷던 대로 지나가지 않는다(tale.js 의 onlook)
+  const A = G.mods.tale, CALM = ['walk', 'wait', 'go', 'with', 'hang', 'chat', 'sit']; clock(21); run(20, () => hold(0, 120, -20));
+  A.stopTale(); A.play('hero3', () => {}); await A.prep('hero3'); await new Promise((r) => setTimeout(r, 40));
+  let f = 0, near = [], calm = 0, n = 0, see = 0, to = 0; const burn = () => A.at() && A.peek().shots[A.at()[0]]?.set === 'burn';
+  while (A.at() && f++ < 9000) { G.frame(1 / 30); if (burn() && A.at()[1] > 2.5 && f % 15 === 0) { near = out().filter((p) => Math.hypot(p.p.x, p.p.z + 44) < 60); calm += near.filter((p) => CALM.includes(p.st)).length; n += near.length;
+    for (const p of near) if ((p.st === 'gawk' || p.st === 'film') && p.t > 1.5) { const d = Math.hypot(p.p.x, p.p.z + 44); see++; if ((Math.sin(p.yaw) * -p.p.x + Math.cos(p.yaw) * (-44 - p.p.z)) / d > 0.7) to++; } } }
+  A.stopTale();
+  ok(`타는 천막 곁 60m 의 행인 연인원 ${n}명 가운데 걷던 대로 지나가는 사람 ${calm}명, 서서 보는 ${see}명 가운데 불 쪽을 보는 ${to}명`, n > 20 && calm < n * 0.25 && see > 5 && to > see * 0.8);
+}
 if (on('seat')) {
   // 의자가 밀리면 앉은 사람이 일어난다. 자리는 다음 사람에게 빈다
   clock(13); run(30, () => hold(44, 120, 44));

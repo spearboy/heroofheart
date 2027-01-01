@@ -4,6 +4,7 @@ import { enter, nextMode, reset, setCharText, setView, start, toMenu } from './g
 import { attack, busy, dodge, letFly, throwHook, useSkill } from './combat.js';
 import { volley } from './flyer.js';
 import { atBase, yank } from './events.js';
+import { canRetry, retry } from './mission.js';
 import { closePanel, openPanel, panelKey, panelPage, panelTab } from './hud.js';
 import { stopTale } from './tale.js';
 import { raidKey } from './raid.js';
@@ -189,6 +190,7 @@ addEventListener('keydown', (e) => {
   }
   if (code === 'Tab') return openPanel('stat');
   if (code === 'KeyF' && !tag && atBase()) return openPanel('base', atBase());
+  if (code === 'KeyF' && canRetry()) return retry(); // 방금 실패한 이야기 임무를 그 자리에서 다시
   if (rideKey(code)) return;
   if (S.fight) {
     if (n >= 0 && n < 4) useSkill(n);

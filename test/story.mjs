@@ -45,6 +45,18 @@ if (on('fail')) {
   e = begin(0, 0); ok('다시 맡으면 실패한 대목부터', e.n === 2); V.resetEvents(); ok('치우면 인물도 돌아감', !G.crowd.some((p) => p.st === 'cast'));
   e = begin(0, 2); V.EV.length = 0; V.EV.push(e); M.enter(e, 2); step(0.2); const g = e.grip, m = step(45, () => { put(e.pts[0].clone().setX(e.pts[0].x + 300)); return V.EV.includes(e) ? undefined : false; });
   ok(`지키지 않으면 실패 ${g} → ${e.grip} ${m.toFixed(0)}초`, m > 3 && !V.EV.length);
+  // 기지로 돌아가지 않고 그 자리에서 다시 맡는다
+  const was = e.pts[0].clone(), txt = (id) => document.getElementById(id).textContent; put(was.clone().setX(was.x + 3)); step(0.4);
+  ok('실패하면 그 자리에서 다시 할 수 있음: ' + txt('hint'), !!M.canRetry() && txt('hint').includes('다시 하기') && txt('alert').includes('다시 합니다'));
+  key('KeyF'); step(0.2); e = V.EV.find((x) => x.k === 'story');
+  ok(`다시 하면 실패한 대목부터, 실패한 자리에서 ${e ? e.p.distanceTo(was).toFixed(0) : '-'}m`, e?.n === 2 && e.cl.join() === '0,2' && e.p.distanceTo(was) < 130 && !M.canRetry());
+  V.resetEvents(); step(0.1); M.mark({ cl: [0, 2], n: 2, p: was, z: 0, lv: 1 }, false); G.net.up = { open: true, send() {} }; const guest = M.canRetry(); G.net.up = null;
+  ok('참가자는 다시 맡지 못하고 방장만', !guest && !!M.canRetry()); step(26); ok('25초가 지나면 다시 하기가 사라짐', !M.canRetry());
+  // 놓친 차나 달아난 사람을 따라 멀리 와 있으면 내가 선 곳 둘레에서 다시 벌어진다
+  { const b = G.mods.cityMod.BASES.reduce((a, c) => (Math.hypot(c.x - was.x, c.z - was.z) > Math.hypot(a.x - was.x, a.z - was.z) ? c : a)), far = V.site(new S.p.constructor(b.x, 0, b.z), 1.5, 3);
+    V.resetEvents(); step(0.1); M.mark({ cl: [0, 2], n: 2, p: was, z: 0, lv: 1 }, false); put(far); step(0.4); key('KeyF'); step(0.2); e = V.EV.find((x) => x.k === 'story');
+    const d = e ? Math.hypot(e.p.x - S.p.x, e.p.z - S.p.z) : 999;
+    ok(`멀리서 다시 하면 내가 선 곳 둘레에서 시작: 나에게서 ${d.toFixed(0)}m`, d < 170 && e.p.distanceTo(was) > 200); V.resetEvents(); }
 }
 if (on('site')) {
   // 모든 의뢰 장소에서 옥상과 모퉁이가 모자라지 않고, 달아나는 길이 건물을 뚫지 않는다
@@ -124,5 +136,42 @@ if (on('shot')) {
       if (inside(C.position) || cut(C.position, h) || cut(C.position, m)) { bad.push(w + ' 가림'); return false; } });
   }
   V.resetEvents(); ok(`대화 장면 ${N}번: 인물 앞에 선 것 ${moved}번${bad.length ? ' 문제 ' + bad.join(' / ') : ''}`, N === 24 && !bad.length);
+  // 옥상에서 붙잡은 사람을 지킬 때: 바로 아래 보도로 함께 내려온다
+  const bad2 = []; let far = 0, R = 0;
+  for (const [k, s] of [[5, 1], [8, 1]]) for (let r = 0; r < 5; r++) {
+    X.me().won.fill(0); for (let i = 0; i < k; i++) X.me().won[i] = 1;
+    V.resetEvents(); step(0.1); put(B[(r * 5 + k) % B.length]); const e = begin(k, s); solve(e); const top = e.p.clone(); solve(e); step(0.1);
+    const g = e.pts[0], n = G.crowd.find((p) => p.st === 'cast'), d = Math.hypot(g.x - top.x, g.z - top.z), w = `${k}-${s} ${top.x.toFixed(0)},${top.z.toFixed(0)}`;
+    if (e.n !== 2 || top.y < 5) { bad2.push(w + ' 단계 ' + e.n); continue; }
+    R++; far = Math.max(far, d);
+    if (g.y > 1 || d > 34 || inside(g) || !n || n.p.distanceTo(g) > 0.1) bad2.push(w + ` 인물 자리 ${d.toFixed(0)}m`);
+    if (Math.hypot(S.p.x - g.x, S.p.z - g.z) > 2.5 || S.p.y > 2.5 || inside(S.p)) bad2.push(w + ' 영웅이 곁에 없음 ' + Math.hypot(S.p.x - g.x, S.p.z - g.z).toFixed(1));
+  }
+  V.resetEvents(); ok(`옥상에서 붙잡은 사람 지키기 ${R}번: 가장 멀리 ${far.toFixed(0)}m 옆 보도로 함께 내려옴${bad2.length ? ' 문제 ' + bad2.join(' / ') : ''}`, R === 10 && !bad2.length);
+  { X.me().won.fill(0); for (let i = 0; i < 3; i++) X.me().won[i] = 1; step(0.1); put(B[0]); const e = begin(3, 0); solve(e); step(0.2); const n = G.crowd.filter((p) => p.st === 'cast');
+    ok('사람이 바뀌는 단계에서는 새 인물이 나옴', e.n === 1 && n.length === 1 && n[0] === G.crowd[J.CAST.악사]); V.resetEvents(); }
+  // 혼자 증거를 살피며 하는 말: 선 자리에서 카메라가 얼굴을 잡고, 말이 끝나면 임무가 이어진다
+  let solo = 0; const bad3 = [];
+  for (let r = 0; r < 12; r++) {
+    V.resetEvents(); step(0.1); const e = begin(0, 0); step(0.3); const at = S.p.clone(), w = `${at.x.toFixed(0)},${at.z.toFixed(0)}`; M.enter(e, 4); step(0.3);
+    if (!film()) continue; // 둘레가 막힌 자리에서는 자막으로만 듣는다
+    solo++; if (S.p.distanceTo(at) > 0.6) bad3.push(w + ' 자리가 바뀜');
+    step(20, (i) => { if (!film()) return false; if (i % 12) return; const h = new P(S.p.x, S.p.y + 0.66, S.p.z), d = C.position.distanceTo(h);
+      if (inside(C.position) || cut(C.position, h) || d > 3.6 || d < 0.7) { bad3.push(`${w} 가림 ${inside(C.position)}${cut(C.position, h)} ${d.toFixed(1)}m`); return false; } });
+    step(0.3); if (V.EV.includes(e) || film()) bad3.push(w + ' 안 끝남');
+  }
+  V.resetEvents(); ok(`혼자 살피는 장면 12번 가운데 ${solo}번 찍음${bad3.length ? ' 문제 ' + bad3.join(' / ') : ''}`, solo >= 8 && !bad3.length);
+  // 이야기하는 동안에는 서 있을 때의 버릇(카젠의 기지개 같은 것)이 나오지 않는다
+  { G.setChar(3); step(0.1); put(B[0]); const e = begin(0, 0), at = e.pts[0]; let hab = 0, n = 0; step(3, () => { put({ x: at.x + 2, y: at.y, z: at.z }); return e.c ? false : undefined; });
+    step(0.4); step(9, () => { if (!film()) return false; n++; hab = Math.max(hab, G.me.in.hab || 0); }); e.t = 999; step(2.5, () => { hab = Math.max(hab, G.me.in.hab || 0); });
+    ok(`대화 ${(n / 60).toFixed(0)}초와 끝난 뒤 2.5초 동안 버릇 몸짓 ${hab.toFixed(2)}`, n > 270 && hab < 0.01 && !film()); G.setChar(0); V.resetEvents(); }
+  // 함께 온 참가자(번호가 앞선 사람)와 겹쳐 서지 않는다
+  // 번호가 앞선 사람이 다가온 쪽(3번, 3.2m)과 먼저 와서 자리를 잡고 선 사람 쪽(6번, 1.7m)
+  for (const [id, r] of [[1, 3.2], [3, 1.7]]) { let least = 9; const N = G.net, id0 = N.id, base = G.netTest.pack();
+    for (let k = 0; k < 6; k++) { V.resetEvents(); step(0.1); put(B[k]); const e = begin(0, 0), at = e.pts[0]; N.id = 2; put({ x: at.x + 30, y: at.y, z: at.z });
+      G.netTest.gotState(id, { ...base, id, c: 1, p: [at.x + r, at.y + 0.98, at.z + 0.3], v: [0, 0, 0], ts: 1 }); const o = N.players.get(id).R.S.p; step(0.5);
+      step(3, () => { put({ x: at.x + 3.4, y: at.y, z: at.z }); return e.c ? false : undefined; }); step(0.4);
+      const a = Math.atan2(S.p.x - at.x, S.p.z - at.z), b = Math.atan2(o.x - at.x, o.z - at.z); if (film()) least = Math.min(least, Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))); G.netTest.drop(id, true); N.id = id0; }
+    ok(`함께 온 참가자(${id}번, ${r}m)와 적어도 ${(least * 57.3).toFixed(0)}도 비켜 섬`, least > 0.75 && least < 9); V.resetEvents(); }
 }
 process.exit();

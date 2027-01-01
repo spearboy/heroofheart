@@ -410,7 +410,9 @@ const onRoad = (p) => {
 
 /* ───── 반응 ───── */
 const BUSY = new Set(['doll', 'getup', 'off', 'cast']); // cast: 이야기 임무의 인물(mission.js)
-export function react(p, at, k, pow = k) {
+let _to; // 구경하는 사람이 볼 자리
+// fix 를 주면 구경하는 사람이 영웅이 아니라 그 자리를 본다(불난 천막, 종탑)
+export function react(p, at, k, pow = k, fix) {
   if (BUSY.has(p.st)) return;
   // 강한 충격은 이미 놀란 사람도 날린다
   if (k > 0.95 && !p.r.gentle && p.p.distanceTo(at) < 4.5) {
@@ -432,7 +434,7 @@ export function react(p, at, k, pow = k) {
   else if (k > 0.25) next = nerve > 0.8 ? 'film' : nerve > 0.55 ? 'gawk' : nerve > 0.3 ? 'flee' : 'cower';
   else next = nerve > 0.75 ? 'cheer' : 'gawk';
   p.scared = k;
-  p.todo = { next, at: at.clone(), k };
+  p.todo = { next, at: at.clone(), k, fix };
   p.delay = 0.03 + rand() * 0.22 + p.p.distanceTo(at) * 0.008; // 소리가 닿고 알아채는 시간
 }
 function startle(p) {
@@ -994,6 +996,7 @@ function greet(p) {
   else if (rep < 55 || rand() < 0.3) p.nod = 1.8;
   else if (p.st === 'walk' && !p.cross && !p.pal && !onRoad(p) && rep > 62 && (p.r.gait === 'kid' || p.r.nerve > 0.9)) {
     p.st = p.r.gait === 'kid' ? 'cheer' : 'film';
+    p.fix = null;
     p.t = 0;
     p.stay = 2.4 + rand() * 2;
     p.v.set(0, 0, 0);
@@ -1329,6 +1332,7 @@ function act(p, dt, hero) {
       if (p.t > 0.55 + (p.i % 4) * 0.08) {
         p.st = p.next.next;
         p.at = p.next.at;
+        p.fix = p.next.fix ? p.at : null;
         p.t = 0;
         p.stay = { flee: 2.6, cower: 2.2, film: 5, cheer: 2.6, gawk: 2.8 }[p.st] * (0.8 + rand() * 0.6);
       }
@@ -1368,9 +1372,9 @@ function act(p, dt, hero) {
     }
     case 'film':
       p.v.set(0, 0, 0);
-      if (hero) face(hero.p.x, hero.p.z, 5);
+      if ((_to = p.fix || hero?.p)) face(_to.x, _to.z, 5);
       gait(p, 0, dt);
-      if (hero) lookAt(p, hero.p, T);
+      if (_to) lookAt(p, _to, T);
       T[6] = -1.45 + T[1] * 0.7;
       T[7] = 0.12;
       T[8] = -0.35;
@@ -1396,11 +1400,9 @@ function act(p, dt, hero) {
       break;
     case 'gawk':
       p.v.set(0, 0, 0);
-      if (hero) {
-        face(hero.p.x, hero.p.z, 3);
-      }
+      if ((_to = p.fix || hero?.p)) face(_to.x, _to.z, 3);
       gait(p, 0, dt);
-      if (hero) lookAt(p, hero.p, T);
+      if (_to) lookAt(p, _to, T);
       if (p.i % 3 === 1 && !p.parcel) {
         T[6] = -1.75 + T[1] * 0.6;
         T[8] = -0.08;
