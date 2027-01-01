@@ -196,7 +196,7 @@ function look(dt, w) {
   mix(hemi.groundColor, a[9], b[9], t);
   for (const c of [hemi.color, hemi.groundColor]) c.lerp(A.setScalar(c.r * 0.35 + c.g * 0.45 + c.b * 0.2), 0.5);
   hemi.intensity = n(10) * 0.95 * (1 + T.cloud * 0.12) * (1 - dm * 0.55) + T.flash * 2.5;
-  rim.intensity = 0.35 + 0.8 * (1 - nt);
+  rim.intensity = G.rimAt ? G.rimAt[2] : 0.35 + 0.8 * (1 - nt);
   scene.environmentIntensity = n(12) * 0.75 * (1 - T.cloud * 0.25) * (1 - dm * 0.5);
   for (const m of cityMats) m.emissiveIntensity = lerp(n(11), 1, dm * 0.6) + T.cloud * 0.25 * (1 - nt);
   for (const m of streetMats) {

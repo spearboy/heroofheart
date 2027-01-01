@@ -26,9 +26,13 @@ uniform sampler2D tAO;void main(){float z=vz(vUv),s=0.,w=0.;for(int y=-1;y<=2;y+
 gl_FragColor=vec4(w>.001?s/w:1.);}`;
 const LOOK = (shaft, ssr) => `${COMMON}
 ${NOISE}
-uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom;uniform float t0,ex,uT;uniform vec2 apx,sp;uniform vec3 sc,sv;uniform float sk,haze;uniform vec4 wv;
+uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom;uniform float t0,ex,uT;uniform vec2 apx,sp;uniform vec3 sc,sv,dof;uniform float sk,haze;uniform vec4 wv;
+float coc(float m){return clamp((abs(m-dof.x)-dof.z)/max(dof.x*.55,.8),0.,1.)*dof.y;}
 void main(){vec2 v0=vUv;if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
 vec4 c=texture2D(tScene,v0);float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);
+if(dof.y>0.){float c0=coc(-z);if(c0>.6){vec3 acc=c.rgb;float ws=1.;
+for(int i=1;i<=20;i++){float fi=float(i),an=fi*2.39996,rr=sqrt(fi/20.)*c0;vec2 u=v0+vec2(cos(an),sin(an))*rr*px;float zs=-vz(u),wg=zs>.25-z?1.:clamp(coc(zs)/max(rr,.5),0.,1.);
+acc+=min(texture2D(tScene,u).rgb,vec3(24.))*wg;ws+=wg;}c.rgb=acc/ws;}}
 float s=0.,w=0.;for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec2 q=vUv+(vec2(x,y)-.5)*apx;float k=exp(-abs(vz(q)-z)*(3./max(1.,-z*.12)));s+=textureLod(tAO,q,0.).r*k;w+=k;}
 float ao=w>.001?s/w:1.;vec3 col=c.rgb*mix(vec3(1.),mix(vec3(.16,.13,.22),vec3(1.),ao),d<1.?1.:0.);
 ${
@@ -94,6 +98,7 @@ export function makePost(renderer, scene, camera, Q) {
       sk: { value: 0 },
       haze: { value: 1 },
       wv: { value: new THREE.Vector4() },
+      dof: { value: new THREE.Vector3() }, // 초점 거리(m), 가장 큰 흐림(픽셀), 또렷한 폭(m)
       cw: { value: camera.matrixWorld },
       pm: { value: camera.projectionMatrix },
       wet: SURF.uWet,
@@ -154,6 +159,8 @@ export function makePost(renderer, scene, camera, Q) {
         if (_p.z < 1) U.wv.value.set(_p.x * 0.5 + 0.5, _p.y * 0.5 + 0.5, (w.r * camera.projectionMatrix.elements[5] * 0.5) / Math.max(1.5, d), w.a * 0.011);
       }
       U.t0.value = (U.t0.value + 1.7) % 97;
+      const f = G.dof; // [초점 거리, 흐림(화면 높이의 비율), 또렷한 폭]
+      U.dof.value.set(f ? f[0] : 0, f ? f[1] / U.px.value.y : 0, f ? f[2] : 0);
       U.ex.value = renderer.toneMappingExposure;
       bloom.render(renderer, null, main);
       for (const [rt, q] of [[raw, aoQ], [ao, soft], [mid, look]]) {

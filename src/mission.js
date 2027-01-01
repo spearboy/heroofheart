@@ -1,15 +1,19 @@
 // 이야기 임무의 진행. 방장이 단계를 넘기고, 인물과 물건, 대사는 사람마다 자기 화면에 그린다. 대본은 jobs.js
-import { G, HH, S, UP, V, cam, clamp, cos, keys, sin } from './core.js';
+import { G, HH, PI, S, UP, V, cam, clamp, cos, keys, sin } from './core.js';
 import { CAST, PLAY } from './jobs.js';
 import { EV, alarm, boom, finish, foeLv, gang, site, size, waves } from './events.js';
 import { PITCH, near, wet } from './city.js';
 import { callCar, evCar } from './cars.js';
-import { cast as see } from './rays.js';
+import { buried, floorBelow } from './rays.js';
+import { land } from './land.js';
+import { RAPIER, world } from './physics.js';
+import { releaseAll } from './moves.js';
+import { off } from './ride.js';
 import { alive, foes } from './foes.js';
 import { crowd, dollOff, home } from './people.js';
 import { hurt } from './combat.js';
 import { net } from './net.js';
-import { scene } from './view.js';
+import { fit, scene } from './view.js';
 import { sfx } from './audio.js';
 import { talk } from './tale.js';
 import { burst, flash, ring, smokeUp } from './fx.js';
@@ -18,7 +22,7 @@ import { storyProp } from './storyProps.js';
 const steps = (e) => PLAY[e.cl[0]]?.[e.cl[1]],
   stepOf = (e) => e.k === 'story' && e.cl && steps(e)?.[e.n],
   bits = (c) => (c ? (c & 1) + bits(c >> 1) : 0),
-  secs = (t) => clamp(1.2 + (Array.isArray(t) ? Math.max(...t.map((x) => x.length)) : t.length) * 0.09, 2.2, 5.4),
+  secs = (t) => clamp(1.2 + (Array.isArray(t) ? Math.max(...t.map((x) => x.length)) : t.length) * 0.09, 2.2, 6.6),
   // 말마다 [시작, 끝, 사람, 글]. 사람마다 글이 달라도 시각은 같다
   lines = (q) =>
     (q.tl ??= (q.say || []).reduce((L, [w, t, s]) => [...L, [s ?? (L.at(-1)?.[1] ?? 0.3), (s ?? (L.at(-1)?.[1] ?? 0.3)) + secs(t), w, t]], [])),
@@ -100,7 +104,7 @@ export function enter(e, n, grip = 40) {
   Object.assign(e, { n, c: 0, t: 0, t0: 0, far: 0, T: q.T || 1200, st: 'run', pts: [], grip: q.do === 'guard' ? 100 : q.do === 'tail' ? 0 : grip, car: q.do === 'chase' });
   if ((q.do === 'tail' || q.do === 'chase') && c.ev !== e.id) callCar(e.id, site(at, 1.2, 2.4));
   if (q.do === 'run') Object.assign(e, { pts: trail(at, 8), leg: 0, u: 0, rest: 2.5, way: 1 });
-  else if (q.who) e.pts = [q.do === 'talk' && n && steps(e)[n - 1].who === q.who ? at : curb(site(at, 0.5, 1.8))];
+  else if (q.who) e.pts = [n && steps(e)[n - 1].who === q.who && (q.do === 'talk' || at.y < 1) ? at : curb(site(at, 0.5, 1.8))]; // 방금 이야기하던 사람은 그 자리에 그대로 있다. 옥상에서 붙잡은 사람만 지킬 때 길로 내려온다
   if (q.do === 'find') e.pts = q.on === 'car' ? [V().copy(c.b.translation()).setY(0.12)] : q.on === 'roof' ? roofs(at, q.n) : corners(at, q.n);
   if (e.pts[0]) e.p.copy(e.pts[0]);
   if (q.do === 'fight' || q.do === 'guard') {
@@ -193,7 +197,11 @@ let now = null, // 보고 있는 단계 { key, q, p }
   got = 0,
   goalT = 0,
   ringT = 0;
-const say = (w, t) => talk(w === 'me' ? G.me.ci : w, Array.isArray(t) ? t[G.me.ci] : t, secs(t) + 0.2);
+// air: 무전으로 듣는 말. 이름에 표시하고 무전기가 딸깍 열린다
+const say = (w, t, air) => {
+  if (air) sfx('click', null, 0.5, 1.5);
+  talk(w === 'me' ? G.me.ci : air ? w + ' (무전)' : w, Array.isArray(t) ? t[G.me.ci] : t, secs(t) + 0.2);
+};
 function cast(name, p) {
   const i = CAST[name],
     q = who().some((h) => h.hold?.p === crowd[i]) ? crowd[i + 100] : crowd[i];
@@ -217,53 +225,104 @@ const put = (name, p) => {
   scene.add(o);
   return o;
 };
-/* 대화 장면: 말하는 사람을 상대의 어깨 너머로 번갈아 잡는다. 두 사람을 잇는 선의 한쪽에서만 찍는다 */
-let chat = null, // { side 어느 쪽에서 찍나, fp 1인칭이었나, me 내가 말하는 중, t }
+/* 대화 장면: 영웅을 인물 앞에 세우고 말하는 사람을 상대의 어깨 너머로 번갈아 잡는다. 같은 사람이 이어 말하면 얼굴 앞으로 다가간 컷을 섞는다.
+   두 사람을 잇는 선의 한쪽에서만 찍는다 */
+let chat = null, // { side 어느 쪽에서 찍나, fp 1인칭이었나, md 그때의 모드, me 내가 말하는 중, i 찍고 있는 말, n 같은 사람이 이어 말한 횟수, t 이 컷의 시간 }
   skip = ''; // 건너뛴 단계
 const _a = V(),
   _b = V(),
-  _d = V();
-const shot = (c, side, mine) => {
-  const A = _a.set(S.p.x, S.p.y + 0.66, S.p.z),
+  _d = V(),
+  _u = V(),
+  _w = V(),
+  GAP = 1.7, // 마주 서는 거리
+  SEE = 0xffff0003, // 눈길을 막는 것: 건물, 길가의 물건, 차
+  THING = 0xffff0002, // 몸이 부딪히는 것: 길가의 물건, 차
+  ROT = { x: 0, y: 0, z: 0, w: 1 },
+  DOF = [0, 0.013, 0.3], // 대화 장면의 초점: 말하는 사람까지의 거리, 흐림 세기, 또렷한 폭
+  RIM = [V(), V(), 2.1]; // 말하는 사람의 윤곽을 살리는 뒷빛
+// c 에 카메라 자리를 적고 말하는 사람의 머리를 돌려준다. tight: 얼굴 앞으로 다가간 컷
+const shot = (c, side, mine, tight) => {
+  const ch = G.me.ch,
+    A = _a.set(S.p.x, S.p.y - HH + (HH + 0.66) * ch.scale, S.p.z), // 키가 큰 영웅은 머리도 높다
     B = _b.set(npc.p.x, npc.y + 1.55 * npc.r.h, npc.p.z),
-    a = Math.atan2(B.x - A.x, B.z - A.z),
-    f = mine ? B : A,
-    k = mine ? 0.75 : -0.75;
-  c.set(f.x + sin(a) * k + cos(a) * 0.52 * side, f.y + 0.06, f.z + cos(a) * k - sin(a) * 0.52 * side);
-  return mine ? A : B;
+    H = mine ? A : B,
+    L = mine ? B : A,
+    k = (mine ? side : -side) * (tight ? 0.55 : mine ? 0.7 : 0.7 * Math.max(1, ch.w) ** 2); // 누가 말하든 카메라는 선의 같은 쪽에 있다. 어깨가 넓은 영웅의 뒤에서는 더 비켜 선다
+  _u.subVectors(L, H).setY(0).normalize(); // 말하는 사람이 보는 쪽
+  tight ? c.copy(H).addScaledVector(_u, 1.05) : c.copy(L).addScaledVector(_u, 0.9);
+  c.set(c.x + _u.z * k, tight ? H.y + 0.03 : Math.max(L.y, H.y - 0.25) + 0.1, c.z - _u.x * k);
+  return H;
 };
+// a 에서 b 까지, 그리고 조금 더 뒤까지 막는 것이 없나
+const open = (a, b) => {
+  const l = a.distanceTo(b);
+  return !world.castRay({ origin: a, dir: _w.subVectors(b, a).divideScalar(l) }, l + 0.3, true, undefined, SEE);
+};
+// 영웅이 설 자리: 인물 앞 GAP. 다가온 쪽부터 돌아가며 두 사람 사이와 카메라 넷의 눈길이 막히지 않는 곳을 찾아 세우고, 찍을 쪽을 돌려준다
+function stage() {
+  const N = npc.p,
+    was = S.p.clone(),
+    a0 = Math.atan2(was.x - N.x, was.z - N.z),
+    body = new RAPIER.Capsule(0.6, 0.4);
+  for (const lv of [0.05, 0.3]) // 인물과 같은 바닥부터. 없으면 보도 턱 아래의 찻길도 본다
+    for (let i = 0; i < 12; i++) {
+      const a = a0 + ((i + 1) >> 1) * (i & 1 ? 1 : -1) * (PI / 6);
+      S.p.set(N.x + sin(a) * GAP, npc.y + HH, N.z + cos(a) * GAP);
+      const fl = floorBelow(S.p);
+      if (Math.abs(fl - npc.y) > lv || (fl < 0.05 && !land(S.p.x, S.p.z)) || buried(S.p).length) continue;
+      S.p.y = fl + HH;
+      // 그 자리에도, 거기까지 가는 길에도 물건이 없어야 한다. 물리의 몸은 2.5m 안쪽을 순간 이동으로 치지 않고 밀고 가다 걸린다
+      if (world.intersectionWithShape(S.p, ROT, body, undefined, THING) || (was.distanceTo(S.p) < 2.5 && world.castShape(was, ROT, _w.subVectors(S.p, was), body, 0, 1, false, undefined, THING))) continue;
+      for (const s of [1, -1]) if ([0, 1, 2, 3].every((m) => open(shot(_d, s, m & 1, m & 2), _d)) && open(_a, _b)) return s;
+    }
+  S.p.copy(was);
+  return 0;
+}
 function film(c, dt) {
   if (!npc) return;
   chat.t += dt;
-  const to = shot(c.position, chat.side, chat.me);
-  c.lookAt(to.x, to.y - 0.1, to.z);
-  flash(_d.copy(c.position).lerp(to, 0.6).setY(to.y - 1), 0xffe2c4, 0.2); // 얼굴을 살리는 약한 빛
-  c.fov = 36 - Math.min(3, chat.t * 0.35); // 말이 이어지는 동안 아주 천천히 다가간다
+  const tight = chat.n & 1,
+    H = shot(c.position, chat.side, chat.me, tight),
+    k = chat.me ? chat.side : -chat.side,
+    e = Math.exp(-4 * dt);
+  c.position.lerp(H, Math.min(0.06, chat.t * 0.008)); // 말이 이어지는 동안 아주 천천히 다가간다
+  if (tight) c.lookAt(H.x + _u.x * 0.1, H.y - 0.02, H.z + _u.z * 0.1); // 보는 쪽을 조금 비워 둔다
+  else c.lookAt(H.x - _u.z * k * 0.1, H.y - 0.04, H.z + _u.x * k * 0.1); // 듣는 사람의 머리에 자리를 내준다
+  DOF[0] = c.position.distanceTo(H);
+  G.dof = DOF; // 말하는 사람만 또렷하게
+  _d.subVectors(c.position, H).setY(0).normalize();
+  flash(_w.copy(_d).applyAxisAngle(UP, -k * 0.8).multiplyScalar(1.9).add(H).setY(H.y - 0.4), 0xffe2c4, 0.3); // 얼굴을 살리는 빛
+  RIM[0].copy(_d).applyAxisAngle(UP, k * 0.55).multiplyScalar(-10).add(H).setY(H.y + 6);
+  RIM[1].copy(H);
+  G.rimAt = RIM;
+  c.fov = (fit(tight ? 33 : 30) - fit(48) * (1 - e)) / e; // loop.js 가 이 뒤에 48 쪽으로 당기는 만큼을 미리 뺀다
 }
 function setChat(e, on) {
-  if (on) {
-    for (const k in keys) keys[k] = false;
-    S.face = Math.atan2(npc.p.x - S.p.x, npc.p.z - S.p.z);
-    cam.yaw = S.face;
-  }
+  if (on) for (const k in keys) keys[k] = false;
   if (on === !!chat) return;
+  let side = 0;
+  if (on) {
+    if (S.ride) off(); // 오토바이에서 내려서 선다
+    if (!(side = stage())) return void (skip = now.key); // 설 자리가 없으면 장면 없이 자막으로만 듣는다
+  }
   document.body.classList.toggle('cine', on);
   document.body.classList.toggle('chat', on);
   if (on) {
-    // 벽이나 차양에 덜 가리는 쪽을 고른다
-    const room = (s) =>
-      [0, 1].reduce((r, m) => {
-        const to = shot(_d, s, m),
-          l = _d.distanceTo(to);
-        return r + Math.min(l, see(to, _d.sub(to).divideScalar(l), l));
-      }, 0);
-    chat = { side: room(1) >= room(-1) ? 1 : -1, fp: cam.fp, me: false, t: 0 };
-    cam.fp = false;
+    releaseAll();
+    S.prev.copy(S.p);
+    S.v.set(0, 0, 0);
+    Object.assign(S, { ground: true, fly: false, boost: false });
+    S.yaw = S.face = cam.yaw = Math.atan2(npc.p.x - S.p.x, npc.p.z - S.p.z);
+    npc.yaw = S.yaw + PI;
+    chat = { side, fp: cam.fp, md: [S.swing, S.fight], me: false, i: -1, n: 0, t: 0 };
+    cam.fp = S.swing = S.fight = false; // 말을 나눌 때는 싸울 자세도 날 자세도 풀고 선다
+    S.atk = S.cast = null;
     G.cine = film;
     G.chat = () => (net.up ? (skip = now.key) : (e.t = 999)); // 참가자는 자기 화면만 건너뛴다
   } else {
     cam.fp = chat.fp;
-    chat = G.cine = G.chat = null;
+    [S.swing, S.fight] = chat.md;
+    chat = G.cine = G.chat = G.dof = G.rimAt = null;
   }
 }
 export function showMission(dt) {
@@ -303,11 +362,14 @@ export function showMission(dt) {
   const t = q.do === 'talk' && !e.c ? -1 : e.t,
     L = lines(q),
     i = L.findIndex(([a, b]) => t >= a && t < b);
-  if (i >= 0 && i !== line) say(L[i][2], L[i][3]);
+  if (i >= 0 && i !== line) say(L[i][2], L[i][3], ((q.do === 'talk' && !q.who) || q.do === 'tail') && typeof L[i][2] === 'string' && L[i][2] !== 'me');
   line = i;
   if (npc) npc.say = i >= 0 && L[i][2] === q.who;
   setChat(e, !!npc && q.do === 'talk' && !!e.c && skip !== key && !G.raidP && !(S.down > 0) && S.p.distanceTo(npc.p) < 9);
-  if (chat && i >= 0) chat.me = L[i][2] === 'me';
+  if (chat && i >= 0 && i !== chat.i) {
+    const me = L[i][2] === 'me';
+    Object.assign(chat, { i, n: chat.i >= 0 && me === chat.me ? chat.n + 1 : 0, me, t: 0 });
+  }
   // 찾은 물건
   const n = bits(e.c);
   if (q.do === 'find' && n > got) {

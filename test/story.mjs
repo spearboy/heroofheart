@@ -104,9 +104,25 @@ if (on('net')) {
   ok('참가자에게 단계와 자리 전달', q?.k === 'story' && q.n === 0 && q.cl.join() === '0,2' && q.pts.length === 3 && q.c === 0);
   w.e[0][14] = 5; G.mods.netMod.gotWorld(w); step(0.2); ok('찾은 표시 전달', M.goalText(q).includes('2/3'));
   w.e[0][8] = 3; w.e[0][9] = [[S.p.x + 2, 0.12, S.p.z]]; w.e[0][14] = 1; w.e[0][6] = 1; G.mods.netMod.gotWorld(w); step(0.3);
-  ok('참가자 화면에도 인물과 대화 장면', G.crowd.some((p) => p.st === 'cast') && film() && texts.at(-1)?.startsWith('이 서명입니다'));
+  ok('참가자 화면에도 인물과 대화 장면', G.crowd.some((p) => p.st === 'cast') && film() && texts.at(-1) === J.PLAY[0][2][3].say[0][1]);
   key('Enter'); step(0.2); ok('참가자는 자기 화면만 건너뜀', !film() && V.EV[0].n === 3);
   for (const bad of ['x', -1, 999, null, {}, 1.5]) { w.e[0][14] = bad; w.e[0][8] = 9; G.mods.netMod.gotWorld(w); step(0.05); }
   ok('이상한 값에도 멈추지 않음', V.EV[0].c === 0); w.e = []; G.mods.netMod.gotWorld(w); step(0.2); ok('임무가 끝나면 인물도 돌아감', !G.crowd.some((p) => p.st === 'cast'));
+}
+if (on('shot')) {
+  // 대화 장면: 어느 쪽에서 다가가도 영웅이 인물 앞에 서고, 카메라가 건물 속에 들어가거나 두 사람을 건물이 가리지 않는다
+  const C = G.mods.viewMod.camera, B = G.mods.cityMod.BASES, P = S.p.constructor, bad = []; let N = 0, moved = 0;
+  const cut = (a, b) => { for (let u = 0.04; u < 1; u += 0.04) if (inside(new P().lerpVectors(a, b, u))) return 1; return 0; };
+  for (let r = 0; r < 24; r++) {
+    V.resetEvents(); step(0.1); put(B[r % B.length]); const e = begin(0, 0), a = r * 1.31, at = e.pts[0];
+    step(3, () => { put({ x: at.x + Math.sin(a) * 3.4, y: at.y, z: at.z + Math.cos(a) * 3.4 }); return e.c ? false : undefined; });
+    step(0.4); const n = G.crowd.find((p) => p.st === 'cast'), w = `${at.x.toFixed(0)},${at.z.toFixed(0)} ${(a % 6.28).toFixed(1)}`;
+    if (!n || !film()) { bad.push(w + ' 장면 없음'); continue; }
+    N++; if (Math.abs(Math.hypot(S.p.x - at.x, S.p.z - at.z) - 1.7) < 0.05) moved++; else bad.push(w + ' 제자리 ' + Math.hypot(S.p.x - at.x, S.p.z - at.z).toFixed(2));
+    if (inside(S.p)) bad.push(w + ' 영웅이 건물 속');
+    step(30, (i) => { if (!film()) return false; if (i % 12) return; const h = new P(S.p.x, S.p.y + 0.66, S.p.z), m = new P(n.p.x, n.y + 1.55 * n.r.h, n.p.z);
+      if (inside(C.position) || cut(C.position, h) || cut(C.position, m)) { bad.push(w + ' 가림'); return false; } });
+  }
+  V.resetEvents(); ok(`대화 장면 ${N}번: 인물 앞에 선 것 ${moved}번${bad.length ? ' 문제 ' + bad.join(' / ') : ''}`, N === 24 && !bad.length);
 }
 process.exit();

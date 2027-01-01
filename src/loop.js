@@ -167,8 +167,10 @@ export function frame(dt) {
   layTrees(S.p.x, S.p.z);
   sky.position.copy(camera.position);
   aimSun(at);
-  rim.target.position.copy(at);
-  rim.position.copy(at).add(_e.set(-SUN.x * 20, 9, -SUN.z * 20));
+  // 윤곽 빛. 이야기 장면은 배우 등 뒤로 옮겨 놓는다
+  rim.target.position.copy(G.rimAt ? G.rimAt[1] : at);
+  if (G.rimAt) rim.position.copy(G.rimAt[0]);
+  else rim.position.copy(at).add(_e.set(-SUN.x * 20, 9, -SUN.z * 20));
   updateTime(dt, !net.up);
   updateWorld(dt);
   orbs.forEach((o, i) => {

@@ -126,7 +126,7 @@ function raidPage() {
       lv = raidLv(pick),
       n = opened(pick) ? 3 : me().clue[pick],
       say = n > 2 ? `<p>${q.text}</p><p>공격  ${q.atk.map((a) => a.ko).join(', ')}\n체력이 절반 아래로 내려가면  ${q.last.ko}</p><p>보상  ${matIcon(8)} ${MAT[8][0]}${lv >= 10 ? `  ${matIcon(9)} ${MAT[9][0]}` : ''}  ${q.fav.filter((m) => m < 8).map((m) => `${matIcon(m)} ${MAT[m][0]}`).join('  ')}</p>` : `<p>문서가 모두 맞춰지면 싸울 수 있습니다. 임무 탭에서 단서 임무를 맡으세요.</p>`;
-    return `<section><div>${docHtml(pick, n)}</div><div><div class="boss" style="${tint(pick)}"><i></i><span><small>${q.sub}</small><b>${q.ko}</b><small>레벨 ${lv}${me().won[pick] ? `   격파 ${me().won[pick]}번` : ''}</small></span></div>${say}</div></section>${n ? `<ul class="facts">${CLUE[pick].q.slice(0, n).map((c) => `<li>${c[2]}</li>`).join('')}${n > 2 ? `<li><b>${CLUE[pick].lead}</b></li>` : ''}</ul>` : ''}${n < 3 ? '' : `<div><kbd>${key('Digit1')}</kbd><b>바로 시작</b><span>혼자 싸웁니다</span></div>${net.live ? `<div><kbd>${key('Digit2')}</kbd><b>함께할 사람 모으기</b><span>방 사람들이 ${key('KeyJ')} 키로 참가합니다. 최대 5명</span></div>` : '<p>함께 하기 방에서는 최대 5명까지 모아 시작할 수 있습니다</p>'}`}<p class="note">${note}</p><p><kbd>${key('KeyA')}</kbd> 목록으로</p>`;
+    return `<section><div>${docHtml(pick, n)}</div><div><div class="boss" style="${tint(pick)}"><i></i><span><small>${q.sub}</small><b>${q.ko}</b><small>레벨 ${lv}${me().won[pick] ? `   격파 ${me().won[pick]}번` : ''}</small></span></div>${say}</div></section>${n ? `<ul class="facts">${CLUE[pick].q.slice(0, n).map((c) => `<li>${c[2]}</li>`).join('')}${n > 2 ? `<li><b>${CLUE[pick].lead}</b></li>` : ''}</ul>` : ''}${n < 3 ? '' : `<div><kbd>${key('Digit1')}</kbd><b>바로 시작</b><span>혼자 싸웁니다${net.live ? '' : '. 함께 하기 방에서는 최대 5명까지 모아 시작할 수 있습니다'}</span></div>${net.live ? `<div><kbd>${key('Digit2')}</kbd><b>함께할 사람 모으기</b><span>방 사람들이 ${key('KeyJ')} 키로 참가합니다. 최대 5명</span></div>` : ''}`}${note && `<p class="note">${note}</p>`}`;
   }
   const [t, a, b, ask1] = PART[page],
     now = next();
@@ -158,7 +158,7 @@ function drawPanel() {
           `<div><kbd>${key('Digit' + (i + 1 + goal()))}</kbd><b>${KIND[o.k].ko}</b><span>난이도 ${o.lv}, 제한 ${clock(KIND[o.k].T)}</span><em>경험치 ${o.xp}</em></div>`,
       )
       .join('')}`;
-    h += `<p>${key('KeyF')} 또는 Esc로 닫기</p>`;
+    h += `<p>${tab === 2 && pick >= 0 ? `<kbd>${key('KeyA')}</kbd> 목록으로   ` : ''}${key('KeyF')} 또는 Esc로 닫기</p>`; // 간부 한 명을 볼 때는 화면 높이가 빠듯해 한 줄에 적는다
   } else {
     const q = me();
     h = `<h2>${G.me.ch.name}  레벨 ${q.lv}</h2><p>경험치 ${q.lv >= MAXLV ? '최대' : `${q.xp} / ${need(q.lv)}`}   남은 스탯 점수 <b>${points()}</b></p>${STAT.map(

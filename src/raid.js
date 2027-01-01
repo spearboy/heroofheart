@@ -246,8 +246,8 @@ function intro(dt) {
     const { in: any, to, re } = LINE[RAID.k],
       i = G.me.ci;
     B.said = 1;
-    voice(RAID.k + 10, to[i] || any, 3.1);
-    if (re[i]) setTimeout(() => /intro|fight/.test(RAID.st) && voice(i, re[i], 3), 3200);
+    voice(RAID.k + 10, to[i] || any, span(to[i] || any));
+    if (re[i]) setTimeout(() => /intro|fight/.test(RAID.st) && voice(i, re[i], span(re[i])), span(to[i] || any) * 1000 + 100);
   }
   // 빌런이 떨어지는 동안 시선이 저절로 향한다
   if (mine() && t > 1.6 && t < 4.4) {
@@ -773,7 +773,7 @@ function finale(ok) {
     B.p.y = 0;
     if (mine()) {
       if (RAID.k === next()) B.tale = 'c' + RAID.k; // 이야기 순서대로 처음 쓰러뜨렸다. 마무리가 끝나면 장면을 튼다
-      voice(RAID.k + 10, LINE[RAID.k].end, 5.4);
+      voice(RAID.k + 10, LINE[RAID.k].end, span(LINE[RAID.k].end));
       const h = me(),
         first = !h.won[RAID.k];
       h.won[RAID.k]++;
@@ -1111,7 +1111,8 @@ export function updateRaid(dt) {
     }
   }
 }
-const voice = (w, t, s) => mine() && S.mode === 'play' && talk(w, t, s);
+const voice = (w, t, s) => mine() && S.mode === 'play' && talk(w, t, s),
+  span = (t) => Math.min(6.6, Math.max(3, 1.2 + t.length * 0.09)); // 대사를 다 읽을 만큼 띄운다. 임무 대사(mission.js 의 secs)와 같은 빠르기
 export function rage() {
   voice(RAID.k + 10, LINE[RAID.k].half, 3.4);
   B.ph = 2;
