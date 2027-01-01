@@ -636,7 +636,7 @@ function gaze(x, r, q, dt) {
     head = joint(x, 'head'),
     to = r.sp === x ? r.ls : r.sp;
   if (!head || c.swing || a.s?.down > 0) return;
-  if (a.fe && a.R?.in) (a.R.in.see = a.R.in.eye = null), (a.R.in.scan = 0.25); // 감정이 실린 동안에는 지나가는 사람이나 가까운 적을 쳐다보지 않는다(poseMove 의 눈길 찾기를 쉬게 한다): 독백의 고개가 볼 때마다 다른 데를 향했다
+  if (a.R?.in) (a.R.in.see = a.R.in.eye = null), (a.R.in.scan = 0.25); // 장면의 배우는 지나가는 사람이나 가까운 적을 쳐다보지 않는다(poseMove 의 눈길 찾기를 쉬게 한다): 독백의 고개가 볼 때마다 다른 데를 향했다
   let gy = 0,
     gp = 0;
   if (to && to !== x) {
