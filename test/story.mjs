@@ -161,6 +161,17 @@ if (on('shot')) {
     step(0.3); if (V.EV.includes(e) || film()) bad3.push(w + ' 안 끝남');
   }
   V.resetEvents(); ok(`혼자 살피는 장면 12번 가운데 ${solo}번 찍음${bad3.length ? ' 문제 ' + bad3.join(' / ') : ''}`, solo >= 8 && !bad3.length);
+  // 내가 말하는 컷: 머리뼈가 화면 가운데 둘레에 있고, 머리가 내려가면(턱을 오르는 중, 숙인 자세) 카메라가 따라 내려간다
+  { const hb = G.me.J.head, f0 = hb.localToWorld; let off = 9, drop = 0;
+    for (let r = 0; r < 12 && off > 8; r++) { V.resetEvents(); step(0.1); put(B[r % B.length]); const e = begin(0, 0); step(0.3); M.enter(e, 4); step(0.3); if (!film()) continue;
+      step(1); off = 0; step(1.5, () => { C.updateMatrixWorld(); C.matrixWorldInverse.copy(C.matrixWorld).invert(); const q = f0.call(hb, new P(0, 0.1, 0)).project(C); off = Math.max(off, Math.abs(q.x), Math.abs(q.y)); });
+      const y0 = C.position.y; hb.localToWorld = (v) => { f0.call(hb, v); v.y -= 0.4; return v; }; step(0.3); drop = y0 - C.position.y; delete hb.localToWorld; }
+    ok(`내가 말하는 컷에서 머리뼈가 화면 가운데에서 ${off.toFixed(2)} 안, 머리가 0.4m 내려가면 카메라도 ${drop.toFixed(2)}m 내려감`, off < 0.45 && drop > 0.2 && drop < 0.62); V.resetEvents(); }
+  // 듣던 인물은 내 말이 끝날 즈음 한 번 끄덕인다(말하는 동안에는 아니다)
+  { step(0.1); put(B[0]); const e = begin(0, 0), at = e.pts[0], mine = J.PLAY[0][0][0].say.filter(([w]) => w === 'me').length; let nods = 0, was = false, both = 0;
+    step(3, () => { put({ x: at.x + 2, y: at.y, z: at.z }); return e.c ? false : undefined; }); step(0.4); const n = G.crowd.find((p) => p.st === 'cast');
+    step(60, () => { if (!film()) return false; const now = n.nod > 0 && n.nod < 0.63; if (now && !was) nods++; if (now && n.say) both++; was = now; });
+    ok(`듣던 인물이 내 대사 ${mine}줄의 끝마다 끄덕임 ${nods}번`, mine > 0 && nods === mine && !both); V.resetEvents(); }
   // 이야기하는 동안에는 서 있을 때의 버릇(카젠의 기지개 같은 것)이 나오지 않는다
   { G.setChar(3); step(0.1); put(B[0]); const e = begin(0, 0), at = e.pts[0]; let hab = 0, n = 0; step(3, () => { put({ x: at.x + 2, y: at.y, z: at.z }); return e.c ? false : undefined; });
     step(0.4); step(9, () => { if (!film()) return false; n++; hab = Math.max(hab, G.me.in.hab || 0); }); e.t = 999; step(2.5, () => { hab = Math.max(hab, G.me.in.hab || 0); });

@@ -129,12 +129,19 @@ const left = () => foes.reduce((n, f) => n + (alive(f) && f.p.distanceToSquared(
    여럿이 할 때는 시간이 모두의 것이므로 느려지지 않고 카메라만 다가선다.
    맞힌 뒤 S.fin 초 안에 둘레가 비면 마지막 일격이다: 참가자는 방장이 깎은 체력이 돌아와야 알 수 있다 */
 const FIN = 0.4;
-let finS = 0;
+let finS = 0,
+  finB = 0;
 function finCam(camera) {
   if (!(G.fin > 0)) return void (G.cine = null);
   const u = 1 - G.fin / FIN,
-    k = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75; // 멈칫하는 0.1초에 다가서고 느린 화면 동안 천천히 물러난다
-  camera.position.addScaledVector(_w.set(finS, 0.25, -1.2).applyQuaternion(camera.quaternion), k * k * (3 - 2 * k));
+    k = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75, // 멈칫하는 0.1초에 다가서고 느린 화면 동안 천천히 물러난다
+    e = k * k * (3 - 2 * k);
+  // 발이 화면 아래 끝을 넘지 않는 만큼만 다가선다: 영웅의 키, 올려다보는 시점, 가까운 일반 모드 카메라, 떠 있는 높이에 따라 다가설 수 있는 거리가 다르다.
+  // 좁아지는 시야 때문에 이미 넘어가 있으면 그만큼 물러난다(뒤가 비어 있을 때만)
+  camera.updateMatrixWorld();
+  const f = camera.worldToLocal(_p.set(S.p.x, S.p.y - HH, S.p.z)), // 카메라에서 본 발: -z 가 앞
+    go = clamp(-f.z + (f.y - 0.25 * e) / (Math.tan((camera.fov * PI) / 360) * 0.86), finB * e, 1.2 * e); // 0.86: 화면 흔들림만큼 여유를 둔다
+  camera.position.add(_w.set(finS * e, 0.25 * e, -go).applyQuaternion(camera.quaternion));
 }
 function finish() {
   if (G.boss || S.mode !== 'play' || CALM) return;
@@ -149,8 +156,12 @@ function finish() {
     s = r.x * sin(S.face) + r.z * cos(S.face) < 0 ? -1 : 1,
     free = (s) => cast(camera.position, _p.copy(r).multiplyScalar(s), 2.1) >= 2.1;
   finS = free(s) ? s * 1.4 : free(-s) ? -s * 1.4 : 0;
+  finB = cast(camera.position, _p.set(0, 0, 1).applyQuaternion(camera.quaternion), 1) >= 1 ? -0.6 : 0;
   G.cine = finCam;
 }
+// 맞힌 타격의 무게 w(0~1)만큼 멈칫하고 흔들린다. 평타와 스킬이 같이 쓴다: 가벼우면 두 프레임, 가장 무거우면 다섯 프레임
+const thud = (w) => ((G.shake = Math.max(G.shake, 0.16 + 0.36 * w)), (G.stop = Math.max(G.stop || 0, 0.03 + 0.055 * w))),
+  heft = (q, big) => (big ? 1 : clamp((q.dmg - 0.75) / 2, 0.25, 0.9)); // 스킬의 무게: 배율이 클수록 무겁고 궁극기가 가장 무겁다
 function land(a) {
   a.hit = true;
   const d = _d.set(sin(S.face), 0, cos(S.face)),
@@ -163,8 +174,7 @@ function land(a) {
   else if (n) shock(p, d, 0.14, false);
   if (n) {
     // 무게만큼 멈칫하고 흔들린다: 잽은 두 프레임, 강타는 네 프레임, 마무리는 다섯 프레임
-    G.shake = Math.max(G.shake, 0.16 + 0.36 * w);
-    G.stop = 0.03 + 0.055 * w;
+    thud(w);
     sfx(w > 0.5 ? 'punchhard' : 'punch', p, 0.8 + 0.3 * w);
     sfx('acc' + G.me.ci, p, a.fin ? 1.3 : 0.8, 1 + a.n * 0.05);
     if (a.fin) S.fin = 0.3;
@@ -208,6 +218,7 @@ function fire4(c) {
     dmg = D.dmg * D.skill * q.dmg * (G.me.S.over > 0 ? 1.2 : 1),
     foot = at(S.p, S.p.y - HH + 0.08),
     big = c.i === 3;
+  let n = 0; // 맞힌 수: 허공에 쓴 스킬은 멈칫하지 않는다
   if (left()) S.fin = 0.3;
   flash(S.p, col(), big ? 2 : 1.1);
   G.shake = Math.max(G.shake, big ? 0.8 : 0.35);
@@ -219,11 +230,11 @@ function fire4(c) {
     if (up > 4) ring(foot, UP, 2 + up * 0.35, 0.45, up > 9 ? 0xffffff : col());
   }
   if (q.k === 'cone') {
-    strike(S.p, d, q.r, q.arc, dmg, q);
+    n = strike(S.p, d, q.r, q.arc, dmg, q);
     castFx(G.me, c.i, { q });
     shock(foot.addScaledVector(d, 1.6), UP, big ? 1.2 : 0.35);
   } else if (q.k === 'nova') {
-    strike(S.p, d, q.r, 7, dmg, q);
+    n = strike(S.p, d, q.r, 7, dmg, q);
     castFx(G.me, c.i, { q });
     shock(foot, UP, big ? 1.4 : 0.8);
     if (S.ground && q.up > 8) S.v.y = 9;
@@ -233,7 +244,7 @@ function fire4(c) {
     S.v.set((d.x * go) / 0.22, Math.max(S.v.y, 0), (d.z * go) / 0.22);
     S.dash = 0.22;
     S.iv = 0.4;
-    for (let u = 0; u <= go; u += 2) strike(from.clone().addScaledVector(d, u), d, q.r + 0.6, 7, dmg, { ...q, once: S.castN });
+    for (let u = 0; u <= go; u += 2) n += strike(from.clone().addScaledVector(d, u), d, q.r + 0.6, 7, dmg, { ...q, once: S.castN });
     castFx(G.me, c.i, { q, go });
   } else if (q.k === 'chain') {
     let p = S.p.clone();
@@ -244,7 +255,7 @@ function fire4(c) {
       if (!t) break;
       hit.add(t);
       const e = V(t.p.x, t.p.y + 1.1, t.p.z);
-      strike(at(t.p, t.p.y + 1), d, 0.6, 7, dmg * 0.85 ** i, q);
+      n += strike(at(t.p, t.p.y + 1), d, 0.6, 7, dmg * 0.85 ** i, q);
       hits.push(e);
       p = e;
     }
@@ -252,17 +263,18 @@ function fire4(c) {
   } else if (q.k === 'zone') {
     const t = nearestFoe(S.p, front(), 16, 0.2),
       p = t ? at(t.p, t.p.y) : at(S.p, foot.y).addScaledVector(d, 5);
-    zones.push({ p, q, t: q.t, n: 0, dmg, ci });
+    zones.push({ p, q, t: q.t, n: 0, dmg, ci, w: heft(q, big) });
     castFx(G.me, c.i, { q, at: p });
   } else if (q.k === 'rain') {
     const p = at(S.p, foot.y).addScaledVector(d, 6);
-    rains.push({ p, q, n: q.n, t: 0, dmg, ci });
+    rains.push({ p, q, n: q.n, t: 0, dmg, ci, w: heft(q, big) });
     castFx(G.me, c.i, { q, at: p });
   } else if (q.k === 'buff') {
     S.buff = { ...q, t: q.t };
     if (q.heal) S.hp = Math.min(S.hpMax, S.hp + S.hpMax * q.heal);
     castFx(G.me, c.i, { q });
   }
+  if (n) thud(heft(q, big));
 }
 
 /* ───── 사슬 잡기 ───── */
@@ -740,7 +752,7 @@ export function updateCombat(dt) {
     flash(z.p, HC[z.ci], 0.4); // 장판이 켜져 있는 동안 둘레를 은은히 비춘다
     if ((z.n -= dt) <= 0) {
       z.n = 0.5;
-      if (strike(z.p.clone().setY(z.p.y + 1), UP, z.q.r, 7, z.dmg, { pull: z.q.pull ? z.p : null, stun: z.q.pull ? 0.5 : 0.1, kb: 0 })) S.fin = 0.3;
+      if (strike(z.p.clone().setY(z.p.y + 1), UP, z.q.r, 7, z.dmg, { pull: z.q.pull ? z.p : null, stun: z.q.pull ? 0.5 : 0.1, kb: 0 })) (S.fin = 0.3), z.w && (thud(z.w), (z.w = 0)); // 장판은 처음 물 때만 멈칫한다: 0.5초마다 멈칫하면 화면이 굳는다
       if (z.ci === 2) slash(at(z.p, z.p.y + 0.3 + Math.random() * 0.6), front(), { r: z.q.r * 0.75, w: 1.1, arc: 5.6, c: 0xffcf6a, life: 0.6, up: 0.6 });
       else if (z.ci === 4) ring(z.p, UP, z.q.r, 0.55, 0xb3a6ff).grow = -1; // 안으로 모여드는 고리
       else surface(K.column, _p.set(z.p.x + rv() * z.q.r * 0.6, z.p.y, z.p.z + rv() * z.q.r * 0.6), { size: 0.7, x: V(0, 2.6, 0), c: 0xff7a2a, life: 0.6, ex: 0.5 });
@@ -754,7 +766,7 @@ export function updateCombat(dt) {
       p = t ? at(t.p, t.p.y + 0.05) : at(q.p).add(_w.set(rv() * q.q.r * 0.7, 0, rv() * q.q.r * 0.7)).clone();
     if (t) q.used.add(t);
     dropFx(q.ci, p);
-    if (strike(p.clone().setY(p.y + 0.8), UP, 2.6, 7, q.dmg, q.q)) S.fin = 0.3;
+    if (strike(p.clone().setY(p.y + 0.8), UP, 2.6, 7, q.dmg, q.q)) (S.fin = 0.3), q.w ? (thud(q.w), (q.w = 0)) : (G.shake = Math.max(G.shake, 0.3)); // 첫 발만 멈칫하고 뒤따르는 발은 흔들리기만 한다
     shock(p, UP, 0.4, false);
   }
   for (const L of [zones, rains]) for (let i = L.length; i--; ) if (L === zones ? L[i].t <= 0 : L[i].n <= 0) L.splice(i, 1);

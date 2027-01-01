@@ -1472,6 +1472,7 @@ function act(p, dt, hero) {
         if (p.hop <= 0 && sin(p.t * 2.1) > 0.92) p.hv = 1.7;
       } else {
         if (hero) lookAt(p, _eye.copy(hero.p).setY(hero.p.y + 0.75), T);
+        if (p.nod > 0 && p.nod < 0.63) T[1] += 0.24 * sin(p.nod * 5); // 영웅의 말이 끝날 즈음 한 번 끄덕인다(mission.js 가 대사 시간으로 센다: 모든 화면에서 같다)
         T[14] = sin(p.t * 0.6) * 0.045;
         if (p.say) {
           // 말하는 손짓

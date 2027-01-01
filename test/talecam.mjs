@@ -19,10 +19,12 @@ for (const n of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(A.
   A.SCENE[n].forEach((s, i) => (s.say || []).forEach(([t, , x], k) => { const nx = s.say[k + 1]?.[0] ?? s.t - 0.3; if (t + A.talkT(x) > nx + 0.01) { warn++; console.log(`${n} 샷${i} ${t}초 [${x.slice(0, 14)}…]\n   경고: 읽을 시간 ${A.talkT(x).toFixed(1)}초인데 ${(nx - t).toFixed(1)}초 뒤에 ${s.say[k + 1] ? '다음 말' : '샷 끝'}`); } }));
   A.play(n, () => {}); await A.prep(n); await wait(40);
   const marks = A.SCENE[n].map((s) => [...((s.cast || []).length > 1 || s.cu === false ? [[Math.min(1.6, s.t * 0.4), 'M', '']] : []), ...(s.say || [])].flatMap(([t, w, text]) => { if (w === 'M') return [[t, w, text]]; const D = A.talkT(text); return [[Math.max(t + Math.min(1.2, D * 0.5), t < 2.3 ? Math.min(2.5, t + D) : 0), w, text], ...(D > 5.2 ? [[t + D * 0.46 + 0.7, w, text]] : [])]; }).sort((a, b) => a[0] - b[0]));
-  let k = 0, last = -1;
+  let k = 0, last = -1; const bait = [];
   for (let f = 0; f < 60 * 400 && A.at(); f++) {
     G.frame(1 / 30);
     const r = A.peek(); if (!r || !r.acts || r.i < 0) continue;
+    // 감정이 실린 얼굴은 곁의 적이나 행인을 쳐다보지 않는다: 앞 프레임에 놓아 둔 미끼(가까운 적)를 장면이 치웠는지
+    for (const [a, who] of bait.splice(0)) { const I = a.R.in; if (a.fe && I.see) { warn++; console.log(`${n} 샷${r.i} ${r.t.toFixed(1)}초\n   경고: 감정이 실린 ${who}가 곁의 다른 것을 쳐다봄`); } I.see = null; I.scan = 0; }
     if (r.i !== last) { last = r.i; k = 0; for (const x of r.acts) if (x[0].R?.feel) { warn++; console.log(`${n} 샷${r.i} 시작\n   경고: ${name(x[1].w)}의 얼굴에 앞 샷의 표정이 남음`); } }
     const m = marks[r.i]?.[k]; if (!m || r.t < m[0]) continue; k++;
     cam.updateMatrixWorld(); cam.updateProjectionMatrix();
@@ -58,7 +60,7 @@ for (const n of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(A.
     }
     // 감정을 붙인 줄: 말하는 얼굴과 듣는 얼굴에 표정 값이 실렸는지
     const F = m[1] !== 'M' && sh.say.find((x) => x[2] === m[2])?.[5];
-    if (F) for (const [who, mood] of [[r.sp, F[0]], [r.sp ? r.ls : r.acts[0], F[1]]]) if (mood && who?.[0].R) { faces++; if (!Object.values(who[0].R.feel || {}).some((v) => Math.abs(v) > 0.05)) W.push(`${name(who[1].w)}의 얼굴에 ${mood} 표정이 실리지 않음`); }
+    if (F) for (const [who, mood] of [[r.sp, F[0]], [r.sp ? r.ls : r.acts[0], F[1]]]) if (mood && who?.[0].R) { faces++; if (!Object.values(who[0].R.feel || {}).some((v) => Math.abs(v) > 0.05)) W.push(`${name(who[1].w)}의 얼굴에 ${mood} 표정이 실리지 않음`); if (!who[1].swing && !(who[0].s?.down > 0)) { Object.assign(who[0].R.in, { see: { st: 'on', hp: 1, p: rootOf(who).position.clone().add(V().set(3, 0, 0)) }, scan: 9 }); bait.push([who[0], name(who[1].w)]); } }
     for (const o of rows) { const [d] = segDist(cam.position, cam.position, o.ft, o.h); if (d < o.big + 0.12) W.push(`카메라가 ${name(o.x[1].w)}의 몸에 붙음(${d.toFixed(2)}m)`); }
     for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) if (rows[i].ft.distanceTo(rows[j].ft) < rows[i].big + rows[j].big - 0.05) W.push(`${name(rows[i].x[1].w)}와 ${name(rows[j].x[1].w)}가 겹침`);
     warn += W.length;

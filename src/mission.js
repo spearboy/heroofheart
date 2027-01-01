@@ -254,16 +254,17 @@ const _a = V(),
   _d = V(),
   _u = V(),
   _w = V(),
+  _h = V(),
   GAP = 1.7, // 마주 서는 거리
   SEE = 0xffff0003, // 눈길을 막는 것: 건물, 길가의 물건, 차
   THING = 0xffff0002, // 몸이 부딪히는 것: 길가의 물건, 차
   ROT = { x: 0, y: 0, z: 0, w: 1 },
   DOF = [0, 0.013, 0.3], // 대화 장면의 초점: 말하는 사람까지의 거리, 흐림 세기, 또렷한 폭
   RIM = [V(), V(), 2.1]; // 말하는 사람의 윤곽을 살리는 뒷빛
-// c 에 카메라 자리를 적고 말하는 사람의 머리를 돌려준다. tight: 얼굴 앞으로 다가간 컷
-const shot = (c, side, mine, tight) => {
+// c 에 카메라 자리를 적고 말하는 사람의 머리를 돌려준다. tight: 얼굴 앞으로 다가간 컷. hd: 머리뼈에서 읽은 내 영웅의 얼굴 자리(film). 설 자리를 고를 때는 아직 거기 서 있지 않으므로 키로 계산한다
+const shot = (c, side, mine, tight, hd) => {
   const ch = G.me.ch,
-    A = _a.set(S.p.x, S.p.y - HH + (HH + 0.66) * ch.scale, S.p.z), // 키가 큰 영웅은 머리도 높다
+    A = hd ? _a.copy(hd) : _a.set(S.p.x, S.p.y - HH + (HH + 0.66) * ch.scale, S.p.z), // 키가 큰 영웅은 머리도 높다
     B = _b.set(npc.p.x, npc.y + 1.55 * npc.r.h, npc.p.z),
     H = mine ? A : B,
     L = mine ? B : A,
@@ -291,7 +292,7 @@ function stage() {
       .map(([, s]) => Math.atan2(s.p.x - N.x, s.p.z - N.z));
   if (npc.solo) {
     // 혼자 살펴보는 장면: 선 자리에서 돌아서며 카메라의 눈길이 트인 쪽을 찾는다. 인물 자리는 내 앞의 손 높이, 곧 들여다보는 물건이다
-    if (Math.abs(floorBelow(S.p) - (S.p.y - HH)) > 0.3) return 0; // 차 지붕 같은 데 올라서 있으면 찍지 않는다(발 접지 보정이 몸을 낮춰 얼굴이 화면 밖으로 나간다). ponytail: 다리 위에서도 자막으로만 듣는다
+    if (S.roof) return 0; // 차 지붕에서는 찍지 않고 자막으로만 듣는다: 차가 움직이면 찍던 자리가 뒤에 남는다. 상자나 다리 위처럼 높은 데서는 머리뼈를 따라가므로(film) 찍는다
     const l = Math.hypot(now.p.x - S.p.x, now.p.z - S.p.z),
       to = l > 0.8 && l < 7 ? Math.atan2(now.p.x - S.p.x, now.p.z - S.p.z) : S.yaw; // 방금 찾은 물건이 곁에 있으면 그쪽부터
     for (let i = 0; i < 12; i++) {
@@ -322,8 +323,14 @@ function film(c, dt) {
   const nod = chat.t - chat.len + 1.1; // 듣는 동안에는 말이 끝날 즈음 고개를 한 번 끄덕인다
   cam.pitch = chat.pit + (!chat.me && nod > 0 && nod < 0.63 ? 0.45 * sin(nod * 5) : 0);
   for (const R of [G.me, ...[...net.players.values()].map((o) => o.R)]) if (R.in?.idle > 3) R.in.idle = 3; // 이야기하는 동안에는 서 있을 때의 버릇(기지개, 손목 돌리기)이 나오지 않는다(poseMove.js 의 idle 은 3.5초부터)
+  // 내 영웅의 얼굴은 그 프레임의 머리뼈에서 읽는다: 숙였거나, 턱을 올라 몸이 늦게 따라올 때도 얼굴이 화면 가운데에 온다. 짝다리의 느린 흔들림은 따라가고 끄덕임 같은 빠른 움직임은 걸러 낸다.
+  // 자리를 옮긴 첫 프레임처럼 뼈가 아직 옛 자리에 있으면 키로 계산한 자리를 쓴다
+  const hd = G.me.J?.head?.localToWorld(_h.set(0, 0.1, 0));
+  if (!hd || Math.hypot(hd.x - S.p.x, hd.z - S.p.z) > 0.5 || Math.abs(hd.y - S.p.y - 0.6) > 0.8) chat.hd = null;
+  else if (chat.hd && chat.hd.distanceToSquared(hd) < 0.09) chat.hd.lerp(hd, 1 - Math.exp(-5 * dt));
+  else chat.hd = hd.clone();
   const tight = chat.n & 1,
-    H = shot(c.position, chat.side, chat.me, tight),
+    H = shot(c.position, chat.side, chat.me, tight, chat.hd),
     k = chat.me ? chat.side : -chat.side,
     e = Math.exp(-4 * dt);
   c.position.lerp(H, Math.min(0.06, chat.t * 0.008)); // 말이 이어지는 동안 아주 천천히 다가간다
@@ -433,7 +440,7 @@ export function showMission(dt) {
     i = L.findIndex(([a, b]) => t >= a && t < b);
   if (i >= 0 && i !== line) say(L[i][2], L[i][3], ((q.do === 'talk' && !q.who) || q.do === 'tail') && typeof L[i][2] === 'string' && L[i][2] !== 'me');
   line = i;
-  if (npc) npc.say = i >= 0 && L[i][2] === q.who;
+  if (npc) (npc.say = i >= 0 && L[i][2] === q.who), (npc.nod = i >= 0 && L[i][2] === 'me' ? t - L[i][1] + 1.1 : 0); // nod: 내 말이 끝나기 1.1초 전부터 센다. 듣던 사람이 한 번 끄덕인다(people.js 의 cast)
   // 혼자 증거를 들여다보며 하는 말도 장면으로 찍는다. 무전으로 먼저 걸려 온 말은 움직이면서 듣는다
   if (!npc && q.do === 'talk' && !q.who && e.c && e.t < 1 && L[0] && (L[0][2] === 'me' || L[0][2] === null) && skip !== key && S.ground && S.v.lengthSq() < 9)
     npc = { solo: true, p: S.p.clone(), y: S.p.y - HH - 0.55, r: { h: ((HH + 0.66) * G.me.ch.scale) / 1.55 } };

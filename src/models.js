@@ -355,7 +355,7 @@ function faceOf(m) {
     // 시선: 볼 사람이 있으면 그 얼굴의 두 눈과 입을 오가고, 없으면 앞을 보다가 이따금 곁을 살핀다
     if (!!L !== aim) (aim = !!L), (dart = 0); // 볼 사람이 생기거나 없어지면 곁눈질을 그만둔다
     if ((dart -= dt) < 0) {
-      const far = !L && calm && !K && Math.random() < 0.4, // 말하는 동안에는 한눈팔지 않는다
+      const far = !L && !F && calm && !K && Math.random() < 0.4, // 말하는 동안에도, 장면이 표정을 시킨 동안에도 한눈팔지 않는다(슬픈 얼굴이 곁을 살피면 딴생각하는 얼굴이 된다)
         x = (Math.random() - 0.5) * (far ? 0.9 : 0.14);
       dart = L ? 0.5 + Math.random() * 1.2 : far ? 0.7 + Math.random() * 1.5 : 1 + Math.random() * 2.6;
       if (Math.abs(x - gx) > 0.3 && shut <= 0) shut = 0.2;

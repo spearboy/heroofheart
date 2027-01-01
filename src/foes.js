@@ -673,7 +673,12 @@ function tick(dt, heroes) {
     const lead = f.r.type === 7;
     if (f.tag) f.tag.visible = false;
     if (f.st === 'off') continue;
-    if (f.hp < f.ohp) f.jolt = 0.2; // 깎인 체력은 모든 화면이 안다
+    if (f.hp < f.ohp) {
+      // 깎인 체력은 모든 화면이 안다. 평타에 밀리지 않는 큰 적(파괴자, 행동대장)은 이 움찔이 맞았다는 유일한 표시라 더 크고 길며, 맞는 순간 절반은 바로 꺾인다
+      const a = (f.jolt = FOE[f.r.type].heavy ? 0.34 : 0.2) / 0.2;
+      if (f.st === 'stun') guest && (f.t = 0); // 참가자 화면: 굳은 채 다시 맞아도 자세가 새로 꺾인다(방장 화면은 stagger 가 시간을 되돌린다)
+      else if (a > 1 && f.st !== 'getup' && f.st !== 'doll') (f.C[0] -= 0.07 * a), (f.C[1] -= 0.12 * a), (f.C[13] += (f.fi % 2 ? 0.14 : -0.14) * a);
+    }
     f.ohp = f.hp;
     if (f.hp <= 0 && !f.dead) {
       // 쓰러지는 것을 본 둘레의 동료가 그쪽을 돌아보며 움찔한다. 자세만이고 판단은 fallen 이 한다. 체력은 모든 화면이 아는 값이라 참가자 화면에서도 같다
