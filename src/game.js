@@ -140,7 +140,7 @@ export function renderMenu() {
   $('cards').innerHTML = slots(k)
     .map((s, i) =>
       s
-        ? `<div style="--pic:var(--p${s.c});--c:var(--c${s.c})"><button type="button" class="card" data-a="pick" data-i="${i}" aria-pressed="${sel(k) === i}"><i class="lamp"></i><span class="txt"><span class="let">${lettering(CHARS[s.c].name)}</span><b>레벨 ${s.lv}</b><br>플레이 ${spent(s.play)}<br>${new Date(s.made).toLocaleDateString('ko-KR')} 생성</span></button><button type="button" class="del${sure === k + i ? ' sure' : ''}" data-a="del" data-i="${i}" aria-label="${CHARS[s.c].name} 삭제">${sure === k + i ? '한 번 더 누르면 삭제' : '✕'}</button></div>`
+        ? `<div style="--pic:var(--p${s.c});--c:var(--c${s.c})"><button type="button" class="card" data-a="pick" data-i="${i}" aria-pressed="${sel(k) === i}"><i class="lamp"></i><span class="txt"><span class="let">${lettering(CHARS[s.c].en)}</span><b>레벨 ${s.lv}</b><br>플레이 ${spent(s.play)}<br>${new Date(s.made).toLocaleDateString('ko-KR')} 생성</span></button><button type="button" class="del${sure === k + i ? ' sure' : ''}" data-a="del" data-i="${i}" aria-label="${CHARS[s.c].name} 삭제">${sure === k + i ? '한 번 더 누르면 삭제' : '✕'}</button></div>`
         : `<div><button type="button" class="card new" data-a="new" data-i="${i}" aria-pressed="false"><i class="plus"></i><span class="txt">새 캐릭터 만들기</span></button></div>`,
     )
     .join('');
@@ -153,8 +153,8 @@ export function enter(k) {
     renderMenu();
     say(
       k === 'solo'
-        ? '먼저 혼자 하기 칸에서 캐릭터를 고르거나 만드세요.'
-        : '먼저 함께 하기 칸에서 캐릭터를 고르거나 만드세요. 혼자 하기 캐릭터는 쓸 수 없습니다.',
+        ? '먼저 SOLO 칸에서 캐릭터를 고르거나 만드세요.'
+        : '먼저 CO-OP 칸에서 캐릭터를 고르거나 만드세요. SOLO 캐릭터는 쓸 수 없습니다.',
     );
     return false;
   }

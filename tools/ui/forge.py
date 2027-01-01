@@ -163,16 +163,19 @@ def core(W, H, cx, cy, rx, ry):
 
 
 def logo():
-    W, H = (1130, 660); a = Art(W, H); k1 = 2.28; o1, o2 = dict(T=18.5, U=15.5, gap=5), dict(T=18.5, U=15.5, gap=4)
-    a.text('하트오브', 44, 30, k1, **o1); w1 = letters('하트오브', **o1)['w'] * k1
-    k2 = w1 / letters('히어로', **o2)['w']; y2 = 30 + 100 * k1 + 30
-    a.text('히어로', 44, y2, k2, **o2); m = a.arr()
-    cx, cy = 44 + (104 + 36.6) * k2, y2 + 49.5 * k2                                    # '어' 의 ㅇ 한가운데가 심장이다
-    hm, hh = core(W, H, cx, cy + 3, 14.2 * k2, 17.5 * k2); m = np.maximum(m, hm)
-    r = np.hypot(np.arange(W)[None] - cx, (np.arange(H)[:, None] - cy) / 1.25)
-    c = cracks(H, W, cx, cy, 6, 400, 1.6) * np.clip(1.15 - r / 380, 0, 1) * (m > .5) * (1 - hm)
-    rim = np.clip(1 - np.abs(r - 26 * k2 * .8) / (9 * k2), 0, 1) ** 2 * .34 * (1 - hm) * np.clip(noise(H, W, 20) * .5 + .7, 0, 1)
-    print('심장 위치', round(cx / W, 4), round(cy / H, 4))
+    """HEART / OF / HERO 석 줄. HERO 의 O 가 심장을 품는다"""
+    W, H = (1130, 660); a = Art(W, H); o = dict(T=18.5, U=15.5, gap=6); x0, wide = 52, 1026
+    k1 = wide / letters('HEART', **o)['w']; k2 = wide / letters('HERO', **o)['w']; y1 = 22; y2 = H - 24 - 100 * k2; ym = (y1 + 100 * k1 + y2) / 2
+    a.text('HEART', x0, y1, k1, **o); a.text('HERO', x0, y2, k2, **o)
+    ko = .36; wo = letters('OF', **o)['w'] * ko; xo = x0 + wide / 2 - wo / 2; a.text('OF', xo, ym - 50 * ko, ko, **o)
+    for x, y in ((x0, xo - 30), (xo + wo + 30, x0 + wide)): a.poly([(x + 5, ym - 4), (y, ym - 4), (y - 5, ym + 4), (x, ym + 4)])   # 글자 사이를 잇는 칼금 두 줄
+    m = a.arr()
+    cx, cy = x0 + (letters('HER', **o)['w'] + o['gap'] + 4 + 43) * k2, y2 + 50 * k2    # O 한가운데가 심장이다
+    hm, hh = core(W, H, cx, cy + 5, 21 * k2, 25.9 * k2); m = np.maximum(m, hm)
+    r = np.hypot(np.arange(W)[None] - cx, (np.arange(H)[:, None] - cy) / 1.38)
+    c = cracks(H, W, cx, cy, 7, 460, 1.7) * np.clip(1.15 - r / 430, 0, 1) * (m > .5) * (1 - hm) * (np.arange(H)[:, None] > y2 - 6)   # 금은 HERO 줄에서만 번진다
+    rim = np.clip(1 - np.abs(r - 25.5 * k2) / (8 * k2), 0, 1) ** 2 * .34 * (1 - hm) * np.clip(noise(H, W, 20) * .5 + .7, 0, 1)
+    print('heart at', round(cx / W, 4), round(cy / H, 4), 'k', round(k1, 3), round(k2, 3))
     render('logo', m, bev=15, depth=13, crack=c, heat=hh + rim, rust=.22, tone=(.06, .065, .074), wear=.7)
 
 

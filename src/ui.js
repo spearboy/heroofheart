@@ -116,16 +116,16 @@ $('menu').onclick = (e) => e.target.closest?.('button') && sfx('click');
 let shown = -1;
 export function showHero(ci, lv, text) {
   const q = CHARS[ci];
-  $('wtext').textContent = `레벨 ${lv}  ${q.skill}`;
+  $('wtext').textContent = `${q.tag}\n${q.name}   레벨 ${lv}`;
   $('cdesc').textContent = text;
   if (shown === ci) return;
   shown = ci;
   document.body.style.setProperty('--acc', hex(q.col[4]));
-  $('wname').innerHTML = $('mname').innerHTML = lettering(q.name);
+  $('wname').innerHTML = $('mname').innerHTML = lettering(q.en);
   $('past').textContent = q.past;
   const I = skillIcons(ci);
   I.forEach((h, i) => ($(i < 4 ? 'kv' + i : 'skv').innerHTML = h));
-  $('mskill').innerHTML = [4, 0, 1, 2, 3].map((i) => `<div><i><svg viewBox="0 0 24 24" aria-hidden="true">${I[i]}</svg></i>${i < 4 ? SK[ci][i].ko : q.skill}</div>`).join('');
+  $('mskill').innerHTML = [4, 0, 1, 2, 3].map((i) => `<div><i><svg viewBox="0 0 24 24" aria-hidden="true">${I[i]}</svg></i><b>${i < 4 ? SK[ci][i].en : q.skill}</b>${i < 4 ? SK[ci][i].ko : q.sd}</div>`).join('');
 }
 
 /* ───── 메뉴 카메라: 화면마다 거리와 각도가 다르고 부드럽게 옮겨 간다 ───── */

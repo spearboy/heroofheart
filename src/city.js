@@ -516,8 +516,8 @@ export function watchZone(dt) {
     G.curZone = k;
     const q = ZONES[k],
       e = $('zone');
-    e.children[0].innerHTML = lettering(q.ko);
-    e.children[1].textContent = `${DNAME[DISTRICT[k]]}  ${q.en}`;
+    e.children[0].innerHTML = lettering(q.en);
+    e.children[1].textContent = `${DNAME[DISTRICT[k]]}  ${q.ko}`;
     e.classList.toggle('on', true);
     zoneT = 2.8;
   }

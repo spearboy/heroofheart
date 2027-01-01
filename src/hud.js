@@ -74,7 +74,7 @@ const goal = () => (next() < 10 ? 1 : 0); // 임무 탭 첫 줄은 이야기다.
 export function panelKey(n) {
   if (G.panel === 'base') {
     if (tab === 1) {
-      const name = n < 4 ? skillAt(n).ko : G.me.ch.skill;
+      const name = n < 4 ? skillAt(n).en : G.me.ch.skill;
       if (me().up[n] >= MAXUP) note = `${name}은(는) 이미 최고 단계입니다`;
       else if (upgrade(n)) note = `${name} 강화 ${me().up[n]}단계`;
       else note = '부족한 재료  ' + lack(n).map(([m, k]) => `${MAT[m][0]} ${k - me().mat[m]}개 (${MAT[m][2]})`).join('   ');
@@ -114,7 +114,7 @@ function craftPage() {
     .map((i) => {
       const n = h.up[i],
         c = cost(i, n);
-      return `<div class="up${n < MAXUP && !lack(i).length ? ' can' : ''}"><kbd>${key('Digit' + (i + 1))}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ic[i]}</svg><span><b>${i < 4 ? skillAt(i).ko : G.me.ch.skill}</b><i class="pip" style="--n:${n}"></i><small>${n < MAXUP ? gain5(i) : '최고 단계'}</small></span><em>${c.map(([m, k]) => `<s${h.mat[m] < k ? ' class="no"' : ''}>${matIcon(m)}${k}</s>`).join('')}</em></div>`;
+      return `<div class="up${n < MAXUP && !lack(i).length ? ' can' : ''}"><kbd>${key('Digit' + (i + 1))}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ic[i]}</svg><span><b>${i < 4 ? skillAt(i).en : G.me.ch.skill}</b><i class="pip" style="--n:${n}"></i><small>${n < MAXUP ? gain5(i) : '최고 단계'}</small></span><em>${c.map(([m, k]) => `<s${h.mat[m] < k ? ' class="no"' : ''}>${matIcon(m)}${k}</s>`).join('')}</em></div>`;
     })
     .join('')}${bag()}<p class="note">${note || '재료는 임무, 사건, 범죄자, 등불, 레이드에서 얻습니다'}</p>`;
 }
@@ -220,7 +220,7 @@ export function updateHud(dt) {
   if (S.fight)
     SK[G.me.ci].forEach((_, i) => {
       const k = skillAt(i);
-      txt('kn' + i, k.ko);
+      txt('kn' + i, k.en);
       txt('kc' + i, S.sk[i] > 0 ? Math.ceil(S.sk[i]) : key('Digit' + (i + 1)));
       cover('ki' + i, clamp(S.sk[i] / (k.cd * D.cdr), 0, 1));
     });
