@@ -8,19 +8,48 @@ const grid = new THREE.Data3DTexture(new Uint8Array(64 ** 3), 64, 64, 64);
 for (let i = 0, q = 7; i < 64 ** 3; i++) grid.image.data[i] = (q = (q * 16807) % 2147483647) >> 8;
 Object.assign(grid, { format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping, unpackAlignment: 1, needsUpdate: true });
 
-export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uShop: { value: 0.3 }, uDay: { value: 1 }, uCob: { value: null }, uCobN: { value: null }, uLay: { value: null }, uLayN: { value: null } };
+// uZone: 세 단(단마다 60줄). 첫 단은 블록마다 가로등 빛깔(rgb)과 구역 성격(a), 둘째 단은 골목이 난 쪽(r 에 비트 넷), 셋째 단은 옥상 작업등 넷의 높이(1.25m 단위, 0 이면 없음)
+// uBay: 블록의 네 면을 2m 칸으로 나눠 네온 빛깔(rgb)과 상가 불빛(a). 둘 다 cityDetail.js 의 planCity 가 채운다
+// uLamp: 가로등이 켜진 정도, uLit: 시각에 따라 불 켜진 창의 비율에 곱하는 값
+const dark = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+dark.needsUpdate = true;
+export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uShop: { value: 0.3 }, uDay: { value: 1 }, uCob: { value: null }, uCobN: { value: null }, uLay: { value: null }, uLayN: { value: null }, uZone: { value: dark }, uBay: { value: dark }, uLamp: { value: 0 }, uLit: { value: 1 } };
 export const NOISE = `
 uniform highp sampler3D uN;
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float n3(vec3 x){vec3 i=floor(x),f=x-i;return textureLod(uN,(i+f*f*(3.-2.*f)+.5)/64.,0.).r;}
 float fb(vec3 p){return n3(p)*.55+n3(p*2.1+3.)*.28+n3(p*4.3+7.)*.17;}
 float hc(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}`;
+/* 밤거리 빛(도시는 가로세로 59 블록, 블록은 44m 라고 보고 쓴다)
+   lampE: 블록 안 자리(절댓값)에 가로등 넷(제 블록 둘, 길 건너 둘)이 내리는 바닥 빛. 등 바로 아래가 1
+   lampWall: 벽의 한 점이 제 블록 가로등 둘에게 받는 빛. 등갓 위로는 거의 가지 않는다
+   bayAt: 블록 b 의 면 s(0 +z, 1 +x, 2 -z, 3 -x)에서 면을 따라 t 자리의 네온 빛깔과 상가 불빛
+   lampC: 그 자리의 가로등 빛깔(구역 경계에서 부드럽게 섞인다), kindOf: 블록의 구역 성격(0 도심 1 주거 2 구시가 3 항만), alleyBits: 블록에서 골목이 난 쪽
+   roofLamp: 옥상 작업등(블록을 넷으로 나눈 자리마다 하나)이 높이 y, 방향 n 인 면에 주는 빛. 등 바로 아래 지붕이 1
+   alleyLamp: 골목 벽등 둘이 주는 빛. a 골목을 가로지르는 자리, l 블록 가운데에서 잰 거리, na 면이 보는 가로 방향(바닥은 0). 등 바로 아래 바닥이 1 */
+const GLOW_FN = `
+uniform sampler2D uZone,uBay;uniform float uLamp,uLit;
+float lampE(vec2 a){vec2 l1=a-vec2(11.5,17.45),l2=a-vec2(17.45,11.5),l3=a-vec2(11.5,26.55),l4=a-vec2(26.55,11.5);
+vec4 d=vec4(dot(l1,l1),dot(l2,l2),dot(l3,l3),dot(l4,l4))+10.;d=31.62/(d*sqrt(d));return d.x+d.y+d.z+d.w;}
+float lampWall(vec2 a,float y,vec2 n){vec3 v=vec3(11.5-a.x,5.2-y,17.45-a.y);float d=dot(v,v),i=inversesqrt(d),e=max(0.,dot(v.xz,n))*i/d*smoothstep(-.25,.45,v.y*i);
+v=vec3(17.45-a.x,5.2-y,11.5-a.y);d=dot(v,v);i=inversesqrt(d);return 12.*(e+max(0.,dot(v.xz,n))*i/d*smoothstep(-.25,.45,v.y*i));}
+vec4 bayAt(vec2 b,float s,float t){return texture2D(uBay,vec2(((b.x+29.)*16.+1.+(t+14.)*.5)/944.,((b.y+29.)*4.+s+.5)/236.));}
+vec3 lampC(vec2 w){return texture2D(uZone,(w/44.+29.5)/vec2(59.,180.)).rgb;}
+float kindOf(vec2 b){return texture2D(uZone,(b+29.5)/vec2(59.,180.)).a*3.;}
+float alleyBits(vec2 b){return texture2D(uZone,(b+vec2(29.5,89.5))/vec2(59.,180.)).r*15.;}
+float bitOf(float v,float s){return mod(floor((v+.5)/exp2(s)),2.);}
+float roofLamp(vec2 b,vec2 q,float y,vec3 n){float sz=step(0.,q.y),e=0.;vec4 hs=texture2D(uZone,(b+vec2(29.5,149.5))/vec2(59.,180.))*318.75;
+for(int k=0;k<2;k++){float hl=hs[k+int(sz)*2];vec3 v=vec3(float(k)*15.-2.7-q.x,hl+2.3-y,sz*15.-7.2-q.y);float d=dot(v,v)+.2;
+if(hl>1.)e+=5.3*max(dot(n,v),0.)/(d*sqrt(d))*smoothstep(-.25,.3,v.y*inversesqrt(d));}return e;}
+float alleyLamp(float a,float l,float y,float na){vec3 v=vec3(.8-a,2.7-y,5.6-l),w=vec3(-.8-a,2.7-y,9.8-l);float d=dot(v,v)+.15,e=dot(w,w)+.15;
+return 7.3*(max(na==0.?v.y:na*v.x,0.)/(d*sqrt(d))+max(na==0.?w.y:na*w.x,0.)/(e*sqrt(e)));}`;
 // 창문 뒤의 방: 시선과 상자의 교점을 구해 깊이가 느껴지게 한다. p2 칸 안 좌표, d 칸 기준 시선, r 칸마다 다른 수
 const ROOM_FN = `
-vec3 pal(float h){return mix(vec3(.4),.5+.5*cos(6.283*(h+vec3(0.,.33,.67))),.5)*(.5+.5*fract(h*7.));}
+vec3 pal(float h){return mix(vec3(.36,.3,.25),.5+.5*cos(6.283*(h+vec3(0.,.33,.67))),.36)*(.42+.58*fract(h*7.));}
 vec4 room(vec2 p2,vec3 d,float r,float shop){vec3 p=vec3(p2,0.);float dep=.7+r*.7;
 vec3 tt=vec3((d.x>0.?1.-p.x:p.x)/max(abs(d.x),1e-3),(d.y>0.?1.-p.y:p.y)/max(abs(d.y),1e-3),dep/d.z);
 float k=min(tt.x,min(tt.y,tt.z));vec3 h=p+d*k,wall=mix(vec3(.62,.55,.47),mix(vec3(.42,.5,.58),vec3(.66,.6,.62),step(.5,fract(r*7.))),step(.4,r)),c;
+if(shop>.5)wall*=.62+.5*fract(r*5.3);
 if(k==tt.z){c=wall;
 if(shop>.5){vec2 gi=vec2(h.x*12.,h.y*5.),id=floor(gi),g=fract(gi);float a=hc(id+r*9.),ht=.4+.42*hc(id+3.),w=a<.4&&g.y>ht*.6?.13:a<.75?.36:.44;
 float it=step(abs(g.x-.5),w)*step(.1,g.y)*step(g.y,ht)*step(id.y,3.);
@@ -34,7 +63,7 @@ if(q.y<.2){c=mix(vec3(.3,.21,.14),vec3(.55,.42,.3),step(.186,q.y));h=q;}
 else{float sl=floor(q.x*6.),id=hc(vec2(sl,r*31.));vec2 g=vec2((fract(q.x*6.)-.5)*.667,(q.y-.2)*2.9);
 float w=id<.34?(g.y<.36?.075+.05*sin(g.y*13.):0.):id<.67?(g.y<.2?.17:g.y<.34?.11:g.y<.44?.05:0.):g.y>.1&&g.y<.42?sqrt(max(0.,.0256-(g.y-.26)*(g.y-.26))):g.y<.1?.03:0.;
 if(abs(g.x)<w){c=pal(id*3.7+sl*.21)*(1.25-.8*abs(g.x+w*.3)/w);h=q;}}}}
-c*=1.15-h.z/dep*.6;return vec4(c,max(.15,1.15-.75*distance(h,vec3(.5,.95,dep*.5))));}`;
+c*=1.15-h.z/dep*.6;float ld=distance(h,vec3(.5,1.,dep*.45));return vec4(c,shop>.5?.1+1.5*exp(-ld*ld*1.9):max(.15,1.15-.75*distance(h,vec3(.5,.95,dep*.5))));}`;
 const ROOM = `
 #ifdef ROOMS
 {float gl=(1.-smoothstep(.07,.2,rough0))*(1.-smoothstep(70.,130.,vDist));
@@ -61,7 +90,12 @@ if(r4<.3){cov=step(.76-.46*r5,cf.y);slat=mix(.55+.45*smoothstep(.1,.4,abs(fract(
 else if(r4<.5){float cx=abs(cf.x-.5);cov=step(uHalf*(.45+.4*r5),cx);slat=mix(.75+.25*sin(cx*150.+2.*sin(cx*37.)),.75,far);bc=r5<.3?vec3(.25,.13,.11):r5<.6?vec3(.19,.21,.25):bc;}
 cov*=pane;diffuseColor.rgb=mix(diffuseColor.rgb,bc*slat*vec3(.34),cov);
 vec3 lc=r2<.2?vec3(1.,.407,.084):r2<.4?vec3(.807,.296,.068):r2<.6?vec3(1.,.565,.188):r2<.8?vec3(.694,.423,.202):vec3(.275,.485,.584);
-totalEmissiveRadiance*=lc*step(r1,.23)*pow(.22+.78*r3*r3,2.2)*pane*mix(1.,.5*slat,cov);
+// 구역마다 창 불빛이 다르다: 도심은 층째로 켜진 찬 사무실 불, 주거는 드문드문 텔레비전 불빛, 구시가는 호박색, 항만은 거의 꺼져 있다
+vec2 zb=floor(vW.xz/44.+.5);float kd=kindOf(zb),th=.2,br=pow(.22+.78*r3*r3,2.2);
+if(kd<.5){float fl=hc(vec2(ci.y*3.+wn.x,zb.x*7.+zb.y*13.+wn.y));th=.24;if(fl>.7){th=.8;br=.2+.26*r3;}if(fl>.7||r2<.55)lc=mix(vec3(.5,.78,1.),vec3(.86,.93,1.),r5);}
+else if(kd<1.5){th=.27;if(r2>.86)lc=vec3(.3,.45,.85)*(.55+.45*hc(vec2(floor(uT*4.),r1*77.)));}
+else if(kd>2.5){th=.07;lc=r2<.5?vec3(.5,.85,.6):vec3(1.,.5,.12);}
+totalEmissiveRadiance*=lc*step(r1,th*uLit)*br*pane*mix(1.,.5*slat,cov);
 metalnessFactor=mix(metalnessFactor,.22,pane);diffuseColor.rgb*=mix(1.45,1.45*bAO,.35);
 float nr=1.-smoothstep(3.,16.,vDist);if(nr>0.)diffuseColor.rgb*=1.+(n3(vW*83.)*.6+n3(vW*31.)*.4-.5)*.45*nr*(1.-pane);}
 #endif`;
@@ -71,8 +105,10 @@ const SHOP = `
 if(gl>.5&&abs(vWN.y)<.5){roughnessFactor=.07;metalnessFactor=.25;
 #ifdef ROOMS
 vec3 nn=normalize(vWN),t=normalize(cross(vec3(0.,1.,0.),nn)),V=normalize(vW-cameraPosition);
-vec2 q=vec2(dot(vW,t)/4.,vW.y/2.9);vec4 c=room(vec2(fract(q.x),clamp(q.y,0.,1.)),vec3(dot(V,t)*.8,V.y*1.1,max(.02,-dot(V,nn))),hc(vec2(floor(q.x),floor(vW.x/44.)+floor(vW.z/44.)*7.)),1.);
-diffuseColor.rgb=c.rgb*.22;totalEmissiveRadiance+=c.rgb*c.a*vec3(1.,.84,.62)*uShop;
+vec2 q=vec2(dot(vW,t)/4.,vW.y/2.9);float rr=hc(vec2(floor(q.x),floor(vW.x/44.)+floor(vW.z/44.)*7.)),mo=fract(rr*13.7);vec4 c=room(vec2(fract(q.x),clamp(q.y,0.,1.)),vec3(dot(V,t)*.8,V.y*1.1,max(.02,-dot(V,nn))),rr,1.);
+// 가게마다 조명 빛깔과 밝기가 다르고(전구, 형광등, 붉은 술집), 여섯에 하나는 불이 꺼져 있다
+vec3 mood=mo<.55?vec3(1.,.8,.55):mo<.8?vec3(.86,.95,1.):mo<.9?vec3(1.,.42,.4)*.6:vec3(1.,.9,.7);
+diffuseColor.rgb=c.rgb*.22;totalEmissiveRadiance+=c.rgb*c.a*mood*(fract(rr*29.3)<.16?.06:.9+.6*fract(rr*3.1))*uShop;
 #else
 totalEmissiveRadiance+=vec3(.5,.4,.26)*uShop*.5;
 #endif
@@ -153,6 +189,9 @@ if(bare>.5){normal=nonPerturbedNormal;metalnessFactor=0.;roughnessFactor=.88;tot
 float up=step(.985,vWN.y),slope=step(.1,vWN.y)*(1.-up),big=fb(vW*.35),fine=1.-smoothstep(14.,60.,vDist);
 vec3 roof=vec3(0.);
 if(up>.5&&vW.y>1.){roof=mix(vec3(.125,.122,.128),vec3(.185,.176,.168),big);
+// 지붕 마감은 건물마다 다르다: 타르, 자갈, 밝은 방수포, 붉은 칠, 그리고 초록 방수 페인트(주거 구역과 구시가에 많다)
+{vec2 rb=floor(vW.xz/44.+.5);float kz=kindOf(rb),rk=hc(vec2(rb.x*7.+rb.y*13.,floor(vW.y+.5))),pg=kz<.5?.06:kz<1.5?.42:kz<2.5?.22:.1;
+if(rk<pg)roof*=vec3(.58,1.05,.7);else{rk=(rk-pg)/(1.-pg);roof*=rk<.45?vec3(1.):rk<.72?vec3(1.45,1.38,1.26):rk<.88?vec3(1.7,1.73,1.8):vec3(1.3,.82,.68);}}
 if(DETAIL>0){float gr=n3(vW*41.)*.6+n3(vW*17.)*.4;roof*=1.+(gr-.5)*.42*fine;
 roof*=1.-.3*smoothstep(.56,.74,fb(vW*.55+11.));}
 vec2 sq=vec2(vW.x/3.2,vW.z/9.+floor(vW.x/3.2)*.5),sm=abs(fract(sq)-.5)*vec2(3.2,9.),se=vec2(1.6,4.5)-sm;
@@ -179,7 +218,25 @@ dirt=smoothstep(.2,.95,dirt*(.2+1.5*a)+.4*(st-.5)*step(.02,dirt));
 }
 #ifdef BAKED
 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.2+vec3(.004,.0035,.003),dirt*.85);roughnessFactor=mix(roughnessFactor,.93,dirt*.6*(1.-pane));
-#endif`,
+#endif
+if(uLamp>.01){vec2 bi=floor(vW.xz/44.+.5),qb=vW.xz-bi*44.;vec3 zc=lampC(vW.xz),rc=mix(zc,vec3(1.,.8,.55),.6)*.5,gl=vec3(0.);
+if(abs(vWN.y)<.5){vec2 n2=normalize(vWN.xz);float fo=dot(qb,n2);
+if(vW.y<16.){gl=zc*lampWall(abs(qb),vW.y,n2*sign(qb))*.36;
+if(fo>13.4&&fo<15.){bool xs=abs(n2.x)>.5;vec4 by=bayAt(bi,xs?(n2.x>0.?1.:3.):(n2.y>0.?0.:2.),xs?qb.y:qb.x);float yy=vW.y-6.4;
+gl+=by.rgb*1.2*exp(-yy*yy*.12);
+// 멀어서 상가 모형이 그려지지 않을 때의 진열창 불빛: 칸마다 밝기와 빛깔이 다르고 꺼진 가게도 있다
+#ifdef BAKED
+float bq=vMapUv.x*2.;
+#else
+float bq=vMapUv.x*8.;
+#endif
+float bf=fract(bq),bh=hc(vec2(floor(bq)+bi.x*31.+n2.x*3.,bi.y*17.+n2.y*5.));
+totalEmissiveRadiance+=(bh<.55?vec3(1.,.8,.52):bh<.8?vec3(.8,.92,1.):vec3(1.,.66,.42))*by.a*uShop*.5*step(.16,bh)*(.4+.6*fract(bh*7.3))*smoothstep(.04,.1,bf)*smoothstep(.96,.9,bf)*smoothstep(.5,.7,vW.y)*smoothstep(3.,2.8,vW.y)*(1.-bare)*uLamp;}
+else if(fo<-.4&&fo>-1.6){bool xs=abs(n2.x)>.5;float l=xs?qb.y:qb.x;
+if(abs(l)<14.&&bitOf(alleyBits(bi),xs?(l>0.?0.:2.):(l>0.?1.:3.))>.5)gl+=vec3(1.,.6,.28)*alleyLamp(xs?qb.x:qb.y,abs(l),vW.y,xs?n2.x:n2.y)*.45;}}
+gl+=zc*.06*exp(-vW.y*.05)*(.3+.7*max(dot(n2,normalize(qb+1e-4)),0.));}
+else if(vWN.y>.5)gl=vW.y>1.?vec3(.03,.045,.075)+rc*roofLamp(bi,qb,vW.y,vec3(0.,1.,0.)):zc*lampE(abs(qb))*.36;
+totalEmissiveRadiance+=diffuseColor.rgb*gl*uLamp;}`,
       street: `
 #ifdef BAKED
 float bAO=texelRoughness.r;diffuseColor.rgb*=mix(1.,bAO,.5);
@@ -199,7 +256,7 @@ vec3 up=(viewMatrix*vec4(n.x,1.,-n.y,0.)).xyz;normal=normalize(mix(normal,normal
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.136,.124,.113)*diffuse,side);roughnessFactor=mix(roughnessFactor,.84*roughness,side);}
 #endif
 if(DETAIL>0){float a=fb(vec3(vW.xz*.11,1.)),b=fb(vec3(vW.xz*.9,5.));
-diffuseColor.rgb*=.74+.34*a+.2*b;
+diffuseColor.rgb*=(.74+.34*a+.2*b)*(.82+.36*n3(vec3(vW.xz*.021,4.))); // 뒤의 것은 블록 크기의 큰 얼룩: 길마다 포장한 때가 달라 보인다
 float pud=uWet>.01?uWet*smoothstep(.62-uWet*.12,.72-uWet*.1,fb(vec3(vW.xz*.17,9.))+.08*b)*step(.5,vWN.y):0.;
 float nr=1.-smoothstep(5.,26.,vDist);
 #ifdef BAKED
@@ -210,21 +267,37 @@ roughnessFactor=mix(roughnessFactor*(.88+.2*b),.035,pud);diffuseColor.rgb*=1.-pu
 if(pud>.02){vec3 fl=normalize((viewMatrix*vec4(vWN,0.)).xyz);vec2 rq=vW.xz*2.6,ri=floor(rq);float rt=fract(uT*1.3+hc(ri));vec2 rd=fract(rq)-.5;float rl=length(rd);
 float wv=sin((rl-rt*.5)*46.)*smoothstep(.1,0.,abs(rl-rt*.5))*(1.-rt)*step(.75,uWet);
 fl=normalize(fl+(viewMatrix*vec4(rd.x/max(rl,.01)*wv*.25,0.,rd.y/max(rl,.01)*wv*.25,0.)).xyz);
-normal=normalize(mix(normal,fl,pud));}}`,
+normal=normalize(mix(normal,fl,pud));}}
+{vec2 bi=floor(vW.xz/44.+.5),qb=vW.xz-bi*44.,ab=abs(qb);float le=lampE(ab),df=max(ab.x,ab.y)-14.,am=min(ab.x,ab.y);vec3 lp=lampC(vW.xz)*le*uLamp,gl=lp*.36;
+if(df>-.4&&df<8.){bool zs=ab.y>ab.x;float t=zs?qb.x:qb.y,d0=max(df,0.);vec4 by=bayAt(bi,zs?(qb.y>0.?0.:2.):(qb.x>0.?1.:3.),t);
+gl+=(vec3(1.,.78,.5)*by.a*uShop*.6*exp(-d0*.8)+by.rgb*.8/(1.+d0*d0*.12))*(1.-uDay)*smoothstep(16.,13.2,abs(t));}
+// 골목: 바닥은 때가 타고 군데군데 물이 고였다. 벽등 아래에만 빛이 고인다
+else if(am<1.7){bool zs=ab.x<ab.y;float l=zs?qb.y:qb.x;
+if(bitOf(alleyBits(bi),zs?(l>0.?0.:2.):(l>0.?1.:3.))>.5){float ai=smoothstep(1.7,1.1,am);
+diffuseColor.rgb*=mix(1.,.42+.4*fb(vec3(vW.xz*1.3,3.)),ai);roughnessFactor=mix(roughnessFactor,.16,ai*smoothstep(.5,.66,fb(vec3(vW.xz*.8,17.))));
+gl+=vec3(1.,.6,.28)*alleyLamp(zs?qb.x:qb.y,abs(l),vW.y,0.)*.45*uLamp*ai;}}
+// 어두운 아스팔트에서도 등 바로 아래는 빛이 고여 보이게 바탕색과 상관없는 빛을 조금 더한다
+totalEmissiveRadiance+=diffuseColor.rgb*gl+lp*(.01+.05*le);}`,
       paint: `
 #ifdef USE_COLOR_ALPHA
-float ma=abs(vColor.a),mk=floor(ma);roughnessFactor=ma-mk;metalnessFactor=mk==1.?1.:0.;
+float ma=abs(vColor.a),mk=floor(ma);roughnessFactor=ma-mk;metalnessFactor=mk==1.?1.:0.;${kind === 'car' ? '' : 'if(mk==3.)totalEmissiveRadiance+=diffuseColor.rgb*(1.-uDay)*3.;'}
 if(mk==2.&&DETAIL>0){float g=n3(vO*vec3(2.5,55.,55.))*.65+n3(vO*vec3(7.,140.,140.))*.35;diffuseColor.rgb*=.62+.72*g;roughnessFactor+=.2*(g-.5);}
 diffuseColor.rgb*=mix(.72,1.,smoothstep(.1,.55,vW.y));
 #endif
 if(DETAIL>0){float a=fb(vO*5.5),b=n3(vO*34.);float fade=1.-smoothstep(12.,45.,vDist);
 diffuseColor.rgb*=1.+((a-.5)*.3+(b-.5)*.1)*fade;roughnessFactor=clamp(roughnessFactor*(1.+(a-.5)*.7*fade),.04,1.);}${kind === 'car' ? `
-if(mk>=3.){vec3 cb=cabin(vO,normalize(vO-vCam),fract(ma)+.5,mk==3.?.46:mk==4.?.62:.95);diffuseColor.rgb=vec3(.01);roughnessFactor=.045;totalEmissiveRadiance+=cb*(.06+.62*uDay);}` : ''}`,
+if(mk>=3.){vec3 cb=cabin(vO,normalize(vO-vCam),fract(ma)+.5,mk==3.?.46:mk==4.?.62:.95);diffuseColor.rgb=vec3(.01);roughnessFactor=.045;totalEmissiveRadiance+=cb*(.06+.62*uDay);}` : ''}${/^(shop|paint)$/.test(kind) ? `
+if(uLamp>.01){vec2 bi=floor(vW.xz/44.+.5),qb=vW.xz-bi*44.,ab=abs(qb);float hi=smoothstep(7.,13.,vW.y);
+if(hi>0.){vec3 zc=lampC(vW.xz);
+totalEmissiveRadiance+=diffuseColor.rgb*((zc*.22*(1.-abs(vWN.y))*(.25+.75*max(dot(normalize(vWN.xz+1e-4),normalize(qb+1e-4)),0.))+vec3(.02,.03,.055)*max(vWN.y,0.))*hi+mix(zc,vec3(1.,.8,.55),.6)*.6*roofLamp(bi,qb,vW.y,vWN))*uLamp;}
+else if(min(ab.x,ab.y)<1.25&&max(ab.x,ab.y)<13.9){bool zs=ab.x<ab.y;float l=zs?qb.y:qb.x;
+if(bitOf(alleyBits(bi),zs?(l>0.?0.:2.):(l>0.?1.:3.))>.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.6,.28)*alleyLamp(zs?qb.x:qb.y,abs(l),vW.y,zs?vWN.x:vWN.z)*.45*uLamp;}}` : ''}`,
       leaf: `if(vMapUv.y>.975&&vMapUv.x<.025)diffuseColor.rgb*=vColor.r>vColor.b*1.6?.4+.75*n3(vO*vec3(24.,2.5,24.)):.85+.3*fb(vO*7.);else diffuseColor.rgb*=1.15+.5*h3(floor(vO*3.));totalEmissiveRadiance+=diffuseColor.rgb*uDay*.2;`,
     }[/shop|car|sign|neon/.test(kind) ? 'paint' : kind];
     s.fragmentShader =
       'varying vec3 vW,vWN,vO;varying float vDist;uniform float uSnow,uWet,uT,uShop,uDay,uHalf;uniform sampler2D uCob,uCobN,uLay,uLayN;\n' +
       NOISE +
+      GLOW_FN +
       ROOM_FN +
       (kind === 'wall' ? '\n#define GARDEN' + GARDEN_FN : kind === 'car' ? CAB_FN : /sign|neon/.test(kind) ? 'flat varying vec2 vSeat;' : '') +
       '\n' +
@@ -239,6 +312,7 @@ if(uSnow>.01){float sn=uSnow*smoothstep(.45,.85,vWN.y+(n3(vW*1.7)-.5)*.35);diffu
       );
     if (/wall|street/.test(kind)) s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#ifdef BAKED\nreflectedLight.indirectDiffuse*=.15+.85*bAO;reflectedLight.indirectSpecular*=bAO;\n#endif');
     if (kind === 'sea') s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=.12;'); // 보조광이 물 위에 둥근 얼룩으로 뜨지 않게
+    if (kind === 'street') s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular/=1.+dot(reflectedLight.directSpecular,vec3(.2));'); // 젖은 길에 가로등이 하얀 덩어리로 뜨지 않게 밝은 쪽만 눌러 준다
   };
   m.customProgramCacheKey = () => kind + (old ? old.toString().length : '');
   const set = () => {

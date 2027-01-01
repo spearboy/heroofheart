@@ -168,6 +168,8 @@ export function park(x, z) {
 // 지역 성격: 0 도심 1 주거 2 구시가 3 항만. ZONES 순서를 따른다
 export const DISTRICT = [3, 1, 2, 1, 0, 0, 1, 2, 0, 0, 2, 3, 1, 0, 1, 3],
   DNAME = ['도심', '주거 구역', '구시가', '항만 구역'],
+  // 구역 성격별 가로등 빛깔(선형 RGB): 도심은 찬 흰빛, 주거는 따뜻한 흰빛, 구시가는 호박색, 항만은 수은등의 푸르스름한 초록
+  LAMPC = [[0.78, 0.92, 1], [1, 0.8, 0.55], [1, 0.62, 0.27], [0.66, 1, 0.84]],
   kindAt = (x, z) => DISTRICT[zoneAt(x, z)];
 const pick = (L) => L[(rnd() * L.length) | 0];
 // 한 변을 따라 늘어놓는 배치. u 는 길 방향, v 는 깊이 방향
@@ -351,6 +353,13 @@ export const CITY = {
   hemi: [0xffd9c4, 0x54407a, 1.9],
   tint: ['#6e4a40', '#77726e', '#857662', '#59636a', '#5c423b', '#827c75', '#77624b', '#4b484d', '#8c8478'],
 };
+// 건물 사이 골목: 블록 (i, j) 의 가운데에서 네 쪽(0 +z, 1 +x, 2 -z, 3 -x)으로 난 폭 2m 틈. 있는 쪽을 비트로 돌려준다
+export function alleys(i, j) {
+  const R = blocks[(i + N) * SIDE + j + N],
+    at = (a, b) => R.some((q) => q[7] && !q[4] && Math.abs(i * PITCH + a - q[0]) < q[2] / 2 && Math.abs(j * PITCH + b - q[1]) < q[3] / 2);
+  // 팔을 따라 네 군데에서: 가운데 1.7m 폭에는 건물이 없고 그 바로 밖에는 양쪽 다 벽이 선다
+  return [[0, 1], [1, 0], [0, -1], [-1, 0]].reduce((m, [fx, fz], s) => m | ([3, 5.6, 9.8, 12.5].every((l) => [-1, 1].every((e) => !at(fx * l + fz * e * 0.85, fz * l + fx * e * 0.85) && at(fx * l + fz * e * 1.15, fz * l + fx * e * 1.15))) << s), 0);
+}
 export const styleOf = (x, z) => (h01(Math.round(x), Math.round(z), 41) > 0.86 && !kindAt(x, z) ? 3 : hash(Math.round(x), Math.round(z), 42) % 3); // 외벽: 벽돌, 석재, 콘크리트, 유리
 export const snowU = U.uSnow;
 const wallMaps = (m, f) => {

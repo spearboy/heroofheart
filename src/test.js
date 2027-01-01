@@ -109,6 +109,7 @@ window.__game = {
   mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, mission, jobs, foes, combat, flyer, audio, stats, tag, tale, time, input, game, cityMod, carsMod, orbsMod, circus, ride, toys, pool },
   conf: events.conf,
   classic: (v) => (G.classic = v), // 예전 도형 모델과 비교
+  G, // 촬영과 점검에서 연출 카메라(G.cine)와 상태를 직접 쓴다
   dark: () => G.dark || 0,
   crowd,
   react,
@@ -174,3 +175,7 @@ window.__game = {
   orbs,
   pause: (v) => (G.paused = v),
 };
+import * as cityDetail from './cityDetail.js';
+import * as propsMod from './props.js';
+Object.assign(window.__game.mods, { cityDetail, propsMod }); // 도시 세부와 거리 물건 점검용
+window.__game.core = G; // 자유 카메라(G.cine)로 도시를 찍을 때 쓴다

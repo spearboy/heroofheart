@@ -6,9 +6,10 @@ import { scene } from './view.js';
 import { cars, evCar, freeCar, callCar } from './cars.js';
 import { alive, clearFoes, foes, party, spawnFoe } from './foes.js';
 import { FOE } from './foeKinds.js';
-import { day, night } from './time.js';
+import { T as SKY, day, night } from './time.js';
 import { D, gain, me, save } from './stats.js';
-import { crowd, react } from './people.js';
+import { applaud, crowd, home, react } from './people.js';
+import { CAST } from './jobs.js';
 import { net } from './net.js';
 import { msg } from './hud.js';
 import { sfx } from './audio.js';
@@ -36,13 +37,17 @@ export const KIND = {
   patrol: { ko: '옥상 순찰', c: 0x5ad0ff, T: 210, xp: 80, up: 5, dn: 1 },
   relief: { ko: '긴급 배달', c: 0x8dff9a, T: 80, xp: 70, up: 5, dn: 1 },
   story: { ko: '이야기 임무', c: 0xffd76a, T: 1200, xp: 130, up: 7, dn: 1 }, // 단계가 이어지는 임무. mission.js 가 진행한다
+  // 거리의 작은 사건: 짧고 보상은 작지만 시민이 눈앞에서 고마워한다
+  mug: { ko: '골목 강도', c: 0xff8a5a, T: 80, xp: 34, up: 4, dn: 4 }, // 졸개 둘이 시민을 둘러쌌다. 쓰러뜨리면 풀려난다
+  lost: { ko: '놓친 풍선', c: 0xffd76a, T: 100, xp: 22, up: 3, dn: 0 }, // 아이가 놓친 풍선이 높이 걸렸다. 닿으면 되찾아 준다
 };
 // 단서 임무: 이야기에서 다음으로 쫓는 간부의 임무. cl = [간부, 몇째 조각]
 export const clueOk = (c) => (Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && CLUE[c[0]]?.q[c[1]] ? c : null),
   evName = (e) => (e.cl ? CLUE[e.cl[0]].q[e.cl[1]][1] : KIND[e.k].ko);
 const QK = ['raid', 'chase', 'patrol', 'relief'];
 let id = 1,
-  next = 75;
+  next = 75,
+  small = 40; // 작은 사건까지 남은 시간
 export const conf = { crime: true }; // 점검에서 무작위 사건을 끌 수 있다
 export const nearestBase = (p) => BASES.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a));
 // 기지마다 날마다 바뀌는 임무 세 가지
@@ -151,6 +156,15 @@ export function begin(k, p, z, lv = 1, quest = false, cl = null) {
       e.pts.push(s.setY(8 + h01(i, e.id, 77) * 14));
     }
   if (k === 'relief') e.pts.push(site(p, 4, 7));
+  if (k === 'mug') {
+    // 졸개 둘이 시민을 마주 보고 선다. 지원병은 없다
+    for (const s of [-1, 1]) {
+      const f = spawnFoe(s < 0 ? 0 : 4, p.x + s * 1.25, p.z + 1.1, e.id, foeLv(e));
+      if (f) f.yaw = Math.atan2(p.x - f.p.x, p.z - f.p.z);
+    }
+    e.st = 'fight';
+  }
+  if (k === 'lost') e.pts.push(p.clone().setY(7 + Math.random() * 6));
   if (e.pts.length) e.p.copy(e.pts[0]);
   EV.push(e);
   tell('new', e);
@@ -172,7 +186,10 @@ export function note(w, e, ok) {
     sfx(e.quest ? 'quest' : 'alert');
   } else if (ok) {
     const xp = Math.round(q.xp * (0.7 + e.lv * 0.3) * (lawHere() > 80 ? 1.15 : lawHere() < 30 ? 0.7 : 1)),
-      up = gain(xp);
+      up = gain(xp),
+      a = ACT.get(e.id);
+    if (a) a.ok = true;
+    applaud(a?.at || e.p || EV.find((x) => x.id === e.id)?.p || S.p); // 지켜보던 시민들의 박수
     alarm(`${evName(e)} 해결  경험치 +${xp}`, 0x8dff9a);
     if (e.cl) gotClue(e.cl[0]);
     if (up) setTimeout(levelUp, 700);
@@ -289,9 +306,18 @@ export function updateEvents(dt) {
   tugStep(dt);
   marks(dt);
   showMission(dt);
+  actors();
   if (net.up || (S.mode !== 'play' && !net.live)) return;
   // 무작위 범죄: 혼자면 드물고, 여럿이면 잦다. 밤과 치안이 낮은 곳에서 늘어난다
   const solo = party() === 1;
+  if (conf.crime && RAID.st === 'off' && !EV.some((e) => e.k === 'story') && (small -= dt * (1 + night() * 0.3)) <= 0) {
+    // 작은 사건은 큰 사건이 없을 때 가까운 곳에서. 풍선은 맑은 낮에만
+    small = 75 + Math.random() * 70;
+    if (!EV.some((e) => !e.quest)) {
+      const p = site(who()[(Math.random() * party()) | 0].p, 0.9, 1.8);
+      begin(night() < 0.25 && SKY.rain < 0.2 && Math.random() < 0.5 ? 'lost' : 'mug', p, zoneAt(p.x, p.z), 1 + (((me().lv - 1) / 4) | 0));
+    }
+  }
   if (conf.crime && RAID.st === 'off' && !EV.some((e) => e.k === 'story') && (next -= dt * (1 + night() * 0.35 + (lawHere() < 40 ? 0.3 : 0))) <= 0) {
     next = (solo ? 170 : 105 - party() * 7) * (0.8 + Math.random() * 0.5);
     if (EV.filter((e) => !e.quest).length < (solo ? 1 : 2)) {
@@ -368,8 +394,44 @@ export function updateEvents(dt) {
 }
 const rnd1 = () => (Math.random() - 0.5) * 0.6;
 
+/* ───── 사건 속 시민: 시민은 화면마다 따로 걸으므로, 화면마다 보이지 않는 시민 하나를 데려와 세운다 ───── */
+const ACT = new Map(), // 사건 번호 → { p 시민, at 자리, ok }
+  KEEP = new Set(Object.values(CAST)); // 이야기 임무의 인물은 쓰지 않는다
+function actors() {
+  for (const [i, a] of ACT)
+    if (!EV.some((e) => e.id === i)) {
+      // 끝났다: 구해 줬으면 뛰며 고마워하고, 놓쳤으면 제 갈 길을 간다
+      ACT.delete(i);
+      if (a.p.st !== 'cast') continue;
+      a.p.fear = a.p.up = false;
+      a.ok ? Object.assign(a.p, { st: 'cheer', t: 0, stay: 3.6 }) : home(a.p);
+    }
+  for (const e of EV) {
+    if ((e.k !== 'mug' && e.k !== 'lost') || ACT.has(e.id)) continue;
+    const kid = e.k === 'lost',
+      L = crowd.filter((p) => (p.st === 'off' || (p.st === 'walk' && !p.pal && p.p.distanceTo(S.p) > 50)) && !KEEP.has(p.i % 100) && (p.r.gait === 'kid') === kid && (kid || (!p.r.gentle && !p.parcel))),
+      p = L.find((q) => q.st === 'off') || L[0];
+    if (!p) continue;
+    Object.assign(p, { st: 'cast', t: 0, y: 0.12, todo: null, cross: null, umb: false, from: null, say: false, run: false, fear: !kid, up: kid });
+    p.p.set(e.p.x, 0.12, e.p.z);
+    p.v.set(0, 0, 0);
+    ACT.set(e.id, { p, at: p.p.clone(), ok: false });
+  }
+  // 강도 옆을 태연히 지나가지 않는다: 가까운 행인은 놀라 달아나거나 움츠린다(풀리면 돌아보며 박수를 친다)
+  if (((G.clock * 1.25) | 0) !== spook) {
+    spook = (G.clock * 1.25) | 0;
+    for (const [i, a] of ACT) if (EV.some((e) => e.id === i && e.k === 'mug')) for (const p of crowd) if (p !== a.p && p.st !== 'off' && p.p.distanceToSquared(a.at) < 90) react(p, a.at, 0.62);
+  }
+  const e = EV.find((x) => x.k === 'lost');
+  balloon.visible = !!e;
+  if (e) {
+    balloon.position.copy(e.pts[0] || e.p).y += sin(G.clock * 1.3) * 0.12;
+    balloon.rotation.set(sin(G.clock * 0.9) * 0.1, G.clock * 0.3, cos(G.clock * 0.7) * 0.1);
+  }
+}
 /* ───── 기지 ───── */
 export const atBase = () => {
+  if (/intro|fight/.test(RAID.st) && RAID.who.has(net.id)) return null; // 레이드를 치르는 동안에는 F 가 기지 창이 아니라 옆돌기다
   const b = nearestBase(S.p);
   return S.ground && Math.hypot(b.x - S.p.x, b.z + 9.2 - S.p.z) < 4.2 && S.p.y < 3 ? b : null;
 };
@@ -383,7 +445,9 @@ export function accept(b, i, cl = null) {
     e = begin(o.k, p, b.zone, o.lv, true, cl);
   if (!e) msg('지금은 그 임무를 맡을 수 없습니다');
 }
-let beams = [];
+let beams = [],
+  balloon,
+  spook = 0;
 export function initEvents() {
   const g = join(
     rbox('#3b3f4e', 5.2, 0.22, 3.4, 0.05, 0, 0.1, 9.2),
@@ -409,7 +473,9 @@ export function initEvents() {
   const s = new Slots(m, true, 450);
   BASES.forEach((b, i) => s.set(i, M.makeTranslation(b.x, 0.1, b.z)));
   h.frustumCulled = false;
-  scene.add(m, h);
+  balloon = new THREE.Mesh(join(orb('#e8483f', 0.3, 0, 0, 0, 1, 1.2, 1), cyl('#e8483f', 0.03, 0.05, 0.05, 0, -0.37, 0, 8), cyl('#efe9dc', 0.005, 0.005, 1.3, 0, -1.04, 0, 4)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }));
+  balloon.visible = false;
+  scene.add(m, h, balloon);
   beams = Array.from({ length: 4 }, () => {
     const q = new THREE.Group(),
       ring = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -447,6 +513,7 @@ export const resetEvents = (keep) => {
   clearFoes();
   freeCar();
   next = 75;
+  small = 40;
 };
 export const evState = () => ({ next, id });
 /* 치안이 낮으면 지나가던 시민이 돌을 던진다 */
@@ -455,11 +522,7 @@ export function updateLaw(dt) {
   const L = lawHere();
   if (S.mode !== 'play' || (grudge -= dt) > 0) return;
   grudge = 1;
-  if (L > 80) {
-    const p = crowd.find((q) => (q.st === 'walk' || q.st === 'idle') && q.p.distanceTo(S.p) < 12);
-    if (p && Math.random() < 0.12) react(p, S.p, 0.05);
-  }
-  if (L >= 45 || S.gasp > 0 || S.down > 0) return;
+  if (L >= 45 || S.gasp > 0 || S.down > 0) return; // 치안이 높은 곳의 반가움은 시민이 스스로 알아보고 인사한다(people.js greet)
   const C = crowd.filter((q) => !q.r.gentle && !q.parcel && (q.st === 'walk' || q.st === 'idle' || q.st === 'gawk') && q.p.distanceTo(S.p) < 17 && q.p.distanceTo(S.p) > 2.5);
   if (!C.length || Math.random() > (0.5 - L / 100) * 0.9 + 0.08) return;
   const p = C[(Math.random() * C.length) | 0];

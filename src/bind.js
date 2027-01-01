@@ -100,12 +100,13 @@ export function drawTie(R, B, T) {
   coil(B, R.clock, (u) => at(R, B, u, T, a1));
 }
 // 잡힌 사람: 가슴과 두 팔을 네 바퀴 감는다. C 는 가슴의 행렬, k 는 몸 두께(r.w). 0.28 과 0.205 는 옷과 팔의 바깥을 재어 정했다
-export function drawHold(C, B, T, clock, k = 1) {
+// pack: 배낭이 등 뒤로 나온 만큼. 등 쪽 반 바퀴를 그만큼 넓게 돌아 배낭을 뚫지 않는다
+export function drawHold(C, B, T, clock, k = 1, pack = 0) {
   coil(B, clock, (u) => {
     const e = clamp(T / 0.3 - u * 0.6, 0, 1),
       loose = (1 - e * e * (3 - 2 * e)) * 0.5,
       a = u * 4 * 2 * PI;
-    a1.set(sin(a) * (0.28 * k + loose), 0.27 - u * 0.27 + sin(a + 1) * 0.02, cos(a) * (0.205 * k + loose) + 0.015).applyMatrix4(C);
+    a1.set(sin(a) * (0.28 * k + loose), 0.27 - u * 0.27 + sin(a + 1) * 0.02, cos(a) * (0.205 * k + loose + (cos(a) < 0 ? pack : 0)) + 0.015).applyMatrix4(C);
     return X.set(sin(a), 0, cos(a) * 1.5).normalize().transformDirection(C);
   });
 }

@@ -912,6 +912,7 @@ function audience() {
     return m;
   });
 }
+export const house = (on) => new Set(crowd.map((c) => c.m)).forEach((m) => (m.visible = on)); // 이야기 장면: 공연이 없는 날에는 객석을 비운다
 function applaud(t) {
   for (const c of crowd) {
     const b = sin(t * c.w + c.f);

@@ -1,9 +1,9 @@
 // 건물 세부: 1층 상가, 차양, 발코니, 실외기, 층 띠, 옥상 설비. 주인공 주변 블록에만 인스턴싱으로 붙인다
 import * as THREE from 'three';
-import { PI, S, UP, V } from './core.js';
-import { N, SIDE, blocks, cells, h01, kindAt, parks, styleOf } from './city.js';
+import { PI, S, UP, V, clamp } from './core.js';
+import { LAMPC, N, SIDE, alleys, blocks, cells, h01, kindAt, land, parks, styleOf, wet } from './city.js';
 import { scene } from './view.js';
-import { cbox, crown, finish, leafMaterial, surf } from './surface.js';
+import { U, cbox, crown, finish, leafMaterial, surf } from './surface.js';
 import { line } from './letters.js';
 import { BlockPool, Slots } from './pool.js';
 import { dress } from './models.js';
@@ -17,10 +17,11 @@ const IR = '#33353f',
   STONE = '#746d65',
   CREAM = '#7d746a',
   BRASS = '#96793c',
-  // 색마다 [거칠기, 종류(1 금속), 구석 그늘]. 진열창은 셰이더가 색으로 알아보므로 그늘을 넣지 않는다
+  LAMP = '#ffd9a0', // 밤에 켜지는 전구와 등 유리
+  // 색마다 [거칠기, 종류(1 금속, 3 밤에 빛남), 구석 그늘]. 진열창은 셰이더가 색으로 알아보므로 그늘을 넣지 않는다
   MATS = {
-    [GL]: [0.07, 0, 0], [IR]: [0.42], [CONC]: [0.88], [ST]: [0.36, 1], [STONE]: [0.8], [CREAM]: [0.7], [BRASS]: [0.25, 1], '#2c2a33': [0.4], '#3b3844': [0.38], '#8b8f98': [0.42, 1], '#5d606a': [0.45, 1], '#e8dcc2': [0.8], '#f1e9d8': [0.85],
-    '#d6d4d0': [0.45], '#3a3c44': [0.6], '#7a7680': [0.4, 1], '#55525c': [0.45, 1], '#8a6349': [0.8, 2], '#7a5540': [0.8, 2], '#b9b7b5': [0.5], '#1d2c55': [0.12], '#4a668c': [0.1], '#7d5c34': [0.35, 1], '#b98a3e': [0.28, 1], '#8a5a44': [0.75],
+    [GL]: [0.07, 0, 0], [IR]: [0.42], [CONC]: [0.88], [ST]: [0.36, 1], [STONE]: [0.8], [CREAM]: [0.7], [BRASS]: [0.25, 1], '#2c2a33': [0.4], '#3b3844': [0.38], '#8b8f98': [0.55], '#5d606a': [0.45, 1], '#e8dcc2': [0.8], '#f1e9d8': [0.85],
+    '#d6d4d0': [0.45], '#3a3c44': [0.6], '#7a7680': [0.4, 1], '#55525c': [0.45, 1], '#8a6349': [0.8, 2], '#7a5540': [0.8, 2], '#b9b7b5': [0.5], '#1d2c55': [0.12], '#4a668c': [0.1], '#7d5c34': [0.35, 1], '#b98a3e': [0.28, 1], '#8a5a44': [0.75], [LAMP]: [0.3, 3, 0], '#9aa7a2': [0.5], '#74807b': [0.55], '#23232b': [0.5], '#0b0b0e': [0.8, 0, 0], '#1b1c20': [0.33], '#22242a': [0.36],
   };
 // [z, y] 길을 x 방향으로 넓힌 접힌 판. 앞(+z)을 본다
 const fold = (c, pts, x0, x1) => {
@@ -39,8 +40,10 @@ const fold = (c, pts, x0, x1) => {
   hoop = (c, r, h, y, n = 8, z = 0) => paint(new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(0, y, z), c);
 // 간판 이름 열여덟 개를 그림 한 장에: 여섯 줄, 줄마다 빨강 초록 파랑 채널에 하나씩
 const NAMES = '까마귀주점 별빛서점 흑마전당포 장물시계 새벽약국 부두횟집 외상상회 한밤식당 막차국수 은하사진관 그믐여관 폐점책방 잿빛세탁소 붉은이발소 식은빵집 밤샘분식 유리눈안경 쇠사슬철물'.split(' ');
-// up: 세로 간판용. 글자를 바로 세워 위에서 아래로 쌓는다. 가로 여섯 칸, 칸마다 세 이름
-const signTex = (up) => {
+// 큰 옥상 간판에 쓰는 이름
+const BIGS = '그믐호텔 한밤은행 까마귀증권 하르트전력 부두해운 은하백화점 새벽일보 흑마보험 잿빛방송 별빛극장 막차운수 유리눈제약 쇠사슬중공업 외상금고 밤샘택배 붉은관 안개맥주 장물금융'.split(' ');
+// up: 세로 간판용. 글자를 바로 세워 위에서 아래로 쌓는다. 가로 여섯 칸, 칸마다 세 이름. up 이 2 면 큰 옥상 간판용으로 칸을 따라 눕혀 쓴다
+const signTex = (up, names = NAMES) => {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d');
@@ -53,15 +56,38 @@ const signTex = (up) => {
     for (const q of polys) q.forEach(([a, b], j) => g[j ? 'lineTo' : 'moveTo'](x + (a - w / 2) * k, y + (b - 50) * k));
     g.fill();
   };
-  NAMES.forEach((t, i) => {
+  names.forEach((t, i) => {
     g.fillStyle = ['#f00', '#0f0', '#00f'][i % 3];
     const at = (((i / 3) | 0) + 0.5) * (512 / 6);
-    if (up) [...t].forEach((q, j) => put(q, at, (j + 0.5) * (512 / t.length), Math.min(0.68, 440 / t.length / 100)));
+    if (up === 2) {
+      g.setTransform(0, 1, -1, 0, at, 256); // 시계 방향으로 90도 돌려 읽는 방향이 아래로 가게
+      put(t, 0, 0, Math.min(0.74, 470 / line(t, 16).w));
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    } else if (up) [...t].forEach((q, j) => put(q, at, (j + 0.5) * (512 / t.length), Math.min(0.68, 440 / t.length / 100)));
     else put(t, 256, 512 - at, Math.min(0.5, 440 / line(t, 16).w));
   });
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 8;
   return t;
+};
+// 네온 간판의 조각: 글씨 면은 uv 를 그대로, 관은 uv.x 를 -1 로 적어 셰이더가 알아보게 하고 나머지는 0
+const neon = (g, u) => {
+  const n = g.attributes.position.count;
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(u || new Float32Array(n * 2), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 1, 1, 0.5]).flat(), 4));
+  return g;
+};
+// 옥상의 큰 네온 간판: 다리와 뒤 버팀대, 판, 테두리 관, 글씨 면. 폭 14.4m 를 기준으로 만들고 통째로 늘이고 줄여 쓴다
+const bigGeo = () => {
+  const W = 14.4,
+    H = 2.8,
+    Y = 1.3,
+    frame = join(cbox('#fff', W, H, 0.3, 0.04, 0, Y + H / 2, 0), [-5.8, -1.95, 1.95, 5.8].flatMap((x) => [box('#fff', 0.14, Y, 0.14, x, Y / 2, 0), box('#fff', 0.1, 3.3, 0.1, 0, 0, 0).rotateX(0.42).translate(x, 1.5, -0.78)])),
+    tubes = join([[W - 0.3, 0.06, 0, H / 2 - 0.15], [W - 0.3, 0.06, 0, 0.15 - H / 2], [0.06, H - 0.3, W / 2 - 0.15, 0], [0.06, H - 0.3, 0.15 - W / 2, 0]].map(([w, h, x, y]) => box('#fff', w, h, 0.06, x, Y + H / 2 + y, 0.17))),
+    face = new THREE.PlaneGeometry(W - 0.8, H - 0.53).translate(0, Y + H / 2, 0.156).toNonIndexed(),
+    uv = face.attributes.uv.array;
+  for (let i = 0; i < uv.length; i += 2) [uv[i], uv[i + 1]] = [uv[i + 1], 1 - uv[i]]; // 그림의 칸은 세로로 길다
+  return mergeGeometries([neon(frame), neon(tubes, new Float32Array(tubes.attributes.position.count * 2).fill(-1)), neon(face, uv)]);
 };
 const T = {
   // geo(true): 블렌더 모델을 덧그릴 때 남길 것(진열창과 안내 쪽지)
@@ -105,6 +131,7 @@ const T = {
   },
   shutter: {
     n: 40,
+    tint: true,
     // 창턱과 문손잡이 앞으로 바닥까지 내려오는 셔터. 살마다 얕은 홈이 있다
     geo: () => join(fold('#8b8f98', Array.from({ length: 26 }, (_, i) => [[0.262, i], [0.275, i + 0.12], [0.275, i + 0.88], [0.262, i + 1]]).flat().map(([z, n]) => [z, 0.06 + n * 0.0995]), -1.81, 1.81), box('#5d606a', 3.62, 0.07, 0.04, 0, 0.035, 0.262), box(IR, 0.3, 0.025, 0.03, 0, 0.2, 0.285)),
   },
@@ -172,25 +199,19 @@ const T = {
   },
   // 벽에서 튀어나온 세로 네온 간판. 관은 uv.x 를 -1 로 적어 셰이더가 알아본다
   blade: {
-    n: 5,
+    n: 11,
     tint: true,
     mat: () => surf(new THREE.MeshStandardMaterial({ vertexColors: true, map: signTex(true) }), 'neon'),
     geo: () => {
-      const put = (g, u) => {
-          const n = g.attributes.position.count;
-          g.setAttribute('uv', new THREE.Float32BufferAttribute(u || new Float32Array(n * 2), 2));
-          g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 1, 1, 0.5]).flat(), 4));
-          return g;
-        },
-        frame = join(cbox('#fff', 0.16, 4.3, 0.95, 0.03, 0, 6.6, 0.85), [-1.6, 1.6].map((y) => box('#fff', 0.05, 0.05, 0.4, 0, 6.6 + y, 0.2))),
+      const frame = join(cbox('#fff', 0.16, 4.3, 0.95, 0.03, 0, 6.6, 0.85), [-1.6, 1.6].map((y) => box('#fff', 0.05, 0.05, 0.4, 0, 6.6 + y, 0.2))),
         tubes = join([-1, 1].flatMap((s) => [[4.1, 0.03, 0, -0.42], [4.1, 0.03, 0, 0.42], [0.03, 0.87, 2.05, 0], [0.03, 0.87, -2.05, 0]].map(([h, d, y, z]) => box('#fff', 0.03, h, d, s * 0.095, 6.6 + y, 0.85 + z)))),
         faces = [-1, 1].map((s) => new THREE.PlaneGeometry(0.78, 3.9).rotateY((s * PI) / 2).translate(s * 0.084, 6.6, 0.85).toNonIndexed());
-      return mergeGeometries([put(frame), put(tubes, new Float32Array(tubes.attributes.position.count * 2).fill(-1)), ...faces.map((g) => put(g, g.attributes.uv.array))]);
+      return mergeGeometries([neon(frame), neon(tubes, new Float32Array(tubes.attributes.position.count * 2).fill(-1)), ...faces.map((g) => neon(g, g.attributes.uv.array))]);
     },
   },
   // 주택 현관: 돌계단, 쇠 난간, 문과 위쪽 살창, 처마돌
   stoop: {
-    n: 7,
+    n: 12,
     geo: () =>
       join(
         [0, 1, 2, 3].map((i) => box(STONE, 1.9, 0.2, 1.75 - i * 0.42, 0, 0.1 + i * 0.2, (1.75 - i * 0.42) / 2)),
@@ -391,7 +412,7 @@ const T = {
   },
   // 공원 가운데 기념 기둥: 계단 받침, 처마돌, 청동판, 둥근 기둥, 꼭대기의 하트
   garden: {
-    n: 0.2,
+    n: 0.28,
     geo: () => {
       const heart = new THREE.Shape().moveTo(0, -1.15).bezierCurveTo(-0.5, -0.65, -1.35, -0.1, -1.35, 0.5).bezierCurveTo(-1.35, 1.25, -0.4, 1.4, 0, 0.72).bezierCurveTo(0.4, 1.4, 1.35, 1.25, 1.35, 0.5).bezierCurveTo(1.35, -0.1, 0.5, -0.65, 0, -1.15);
       return join(
@@ -415,7 +436,7 @@ const T = {
       );
     },
   },
-  hedge: { n: 0.4, tint: true, mat: () => leafMaterial(), geo: () => crown(120, 0.42, [1.8, 0.34, 0.52], 0.86) },
+  hedge: { n: 0.56, tint: true, mat: () => leafMaterial(), geo: () => crown(120, 0.42, [1.8, 0.34, 0.52], 0.86) },
   skylight: {
     n: 4,
     solid: [1.3, 0.9],
@@ -431,10 +452,67 @@ const T = {
         ),
       ),
   },
+  // 옥상 작업등: 받침, 기둥, 아래를 보는 등갓과 유리. 빛은 셰이더(surface.js 의 roofLamp)가 지붕에 그린다
+  rooflamp: {
+    n: 4,
+    geo: () =>
+      join(
+        cbox(CONC, 0.46, 0.14, 0.46, 0.02, 0, 0.07, 0),
+        rod(ST, 0.032, 2.25, 0, 1.26, 0, 6),
+        box(ST, 0.045, 0.045, 0.36, 0, 2.36, 0.15),
+        cbox(IR, 0.36, 0.26, 0.15, 0.02, 0, 0, 0).rotateX(0.75).translate(0, 2.3, 0.36),
+        flat(LAMP, 0.3, 0.2, 0, 0, 0.078).rotateX(0.75).translate(0, 2.3, 0.36),
+      ),
+  },
+  // 골목 뒷문: 철문과 문틀, 문턱, 위에 철망을 씌운 벽등과 전선관
+  backdoor: {
+    n: 8,
+    geo: () =>
+      join(
+        box('#3a3c44', 0.98, 2.08, 0.05, 0, 1.12, 0.03),
+        [-0.53, 0.53].map((x) => box(IR, 0.09, 2.16, 0.1, x, 1.12, 0.05)),
+        box(IR, 1.15, 0.09, 0.1, 0, 2.2, 0.05),
+        box(ST, 0.86, 0.24, 0.01, 0, 0.24, 0.058),
+        box(ST, 0.035, 0.16, 0.05, 0.36, 1.1, 0.08),
+        cbox(CONC, 1.3, 0.1, 0.45, 0.02, 0, 0.05, 0.22),
+        box(IR, 0.2, 0.12, 0.09, 0, 2.74, 0.045),
+        cyl(LAMP, 0.06, 0.05, 0.16, 0, 2.62, 0.1, 8),
+        [2.56, 2.66].map((y) => hoop(IR, 0.078, 0.012, y, 8, 0.1)),
+        [0, 1, 2, 3].map((i) => rod(IR, 0.006, 0.17, 0.078 * Math.cos((i * PI) / 2 + 0.8), 2.62, 0.1 + 0.078 * Math.sin((i * PI) / 2 + 0.8), 3)),
+        rod('#55525c', 0.016, 1.3, 0.09, 3.45, 0.02, 4),
+      ),
+  },
+  // 골목의 큰 쓰레기통: 바퀴 달린 쇠통에 비스듬한 뚜껑. 거리 물건(props.js)과 달리 움직이지 않고 상자 하나로 막는다
+  dumpster: {
+    n: 3,
+    tint: true,
+    geo: () =>
+      join(
+        cbox('#9aa7a2', 1.8, 0.92, 0.96, 0.03, 0, 0.6, 0),
+        [-1, 1].map((s) => cbox('#74807b', 0.06, 0.5, 0.9, 0.01, s * 0.93, 0.62, 0)),
+        [-0.45, 0.45].map((x) => box('#74807b', 0.05, 0.8, 0.02, x, 0.6, 0.49)),
+        cbox('#23232b', 1.84, 0.05, 1.0, 0.012, 0, 0, 0).rotateX(-0.1).translate(0, 1.11, 0),
+        box(ST, 1.7, 0.03, 0.03, 0, 1.1, -0.5),
+        [-0.7, 0.7].flatMap((x) => [-0.36, 0.36].map((z) => cyl('#0b0b0e', 0.08, 0.08, 0.05, 0, 0, 0, 10).rotateZ(PI / 2).translate(x, 0.08, z))),
+      ),
+  },
+  // 쓰레기 봉지 더미: 묶은 검은 봉지 셋
+  bags: {
+    n: 4,
+    geo: () =>
+      join(
+        orb('#1b1c20', 0.34, -0.18, 0.25, 0.05, 1, 0.78, 1, 8, 6),
+        orb('#1b1c20', 0.3, 0.3, 0.22, -0.06, 1.1, 0.76, 0.95, 8, 6),
+        orb('#22242a', 0.27, 0.05, 0.5, 0, 1, 0.85, 1, 8, 6),
+        [[-0.18, 0.54, 0.05], [0.3, 0.47, -0.06], [0.05, 0.75, 0]].map(([x, y, z]) => paint(new THREE.ConeGeometry(0.06, 0.13, 5).translate(x, y, z), '#1b1c20')),
+      ),
+  },
 };
 const AWN = ['#5a231f', '#1d3a37', '#5e4722', '#232f49', '#3f2434', '#2b3d2a', '#4a453e'],
   SIGNC = ['#14161c', '#3a1512', '#11282a', '#4a3110', '#161d3a', '#2a2622', '#2c1731'],
-  NEON = ['#ff3b2a', '#ff8a2a', '#2ad4c8', '#ff3f86', '#ffc04a', '#58a6ff'];
+  NEON = ['#ff3b2a', '#ff8a2a', '#2ad4c8', '#ff3f86', '#ffc04a', '#58a6ff'],
+  SHUT = ['#a9adb5', '#5d7a6c', '#9a6a4c', '#5a6a92', '#a39a84', '#4c4d52'], // 셔터 칠: 쇠, 초록, 녹, 남색, 크림, 짙은 회색
+  DUMP = ['#3e6258', '#3b4a6b', '#7a4a35'];
 const FACE = [
   [0, 1, 0],
   [1, 0, PI / 2],
@@ -442,21 +520,140 @@ const FACE = [
   [-1, 0, -PI / 2],
 ]; // 바깥 방향과 회전
 const plans = [],
+  bigs = [], // 큰 옥상 간판: [x, y, z, 방향, 크기, 빛깔]
   _m = new THREE.Matrix4(),
   _q = new THREE.Quaternion(),
   _p = V(),
   _s = V(),
   _c = new THREE.Color();
 
+/* 밤거리 빛 지도(surface.js 의 uZone, uBay). 셰이더가 이것을 읽어 먼 곳까지 가로등, 네온, 상가 불빛을 바닥과 벽에 그린다.
+   bay: 블록의 면(0 +z, 1 +x, 2 -z, 3 -x)마다 2m 칸 14개와 양 끝 여백 한 칸씩. rgb 네온 빛깔, a 상가 불빛 */
+const BW = SIDE * 16,
+  BH = SIDE * 4;
+let bay,
+  info; // 블록마다 다섯 칸: 골목이 난 쪽(비트 넷), 옥상 작업등 넷의 높이(1.25m 단위)
+const cellAt = (i, j, s, c) => (((j + N) * 4 + s) * BW + (i + N) * 16 + 1 + c) * 4;
+/* 먼 불빛: 가로등, 옥상 작업등, 골목 벽등, 높은 건물의 붉은 경고등을 점으로 찍어 도시 전체를 한 번에 그린다.
+   점마다 자리 셋, 빛깔 셋, 지름(m), 종류(0 늘 켜짐, 1 느리게 깜빡임, 2 가까이에서는 진짜 전구가 대신하므로 꺼짐), 깜빡임 박자 */
+const glints = [],
+  glint = (x, y, z, c, k, size, kind = 0, ph = 0) => glints.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, size, kind, ph);
+let glow;
+function initGlints() {
+  const a = new THREE.InterleavedBuffer(new Float32Array(glints), 9),
+    g = new THREE.BufferGeometry(),
+    m = new THREE.ShaderMaterial({
+      uniforms: { uT: U.uT, uLamp: U.uLamp, vh: { value: 720 }, fog: { value: new THREE.Vector2(90, 430) } },
+      // 화면에서 두 픽셀보다 작아지면 크기는 지키고 그만큼 어둡게 한다. 안개 속에서는 표면보다 조금 더 멀리까지 보인다
+      vertexShader: `attribute vec3 color,glow;uniform float uT,uLamp,vh;uniform vec2 fog;varying vec4 c;
+void main(){vec4 mv=modelViewMatrix*vec4(position,1.);float d=-mv.z,px=glow.x*projectionMatrix[1][1]*vh*.5/max(d,1.),s=clamp(px,2.,abs(glow.y-1.)<.5?9.:40.),f=smoothstep(fog.x,fog.y,d),k=uLamp*min(1.,px*px/(s*s))*(1.-f*f);
+if(glow.y>1.5)k*=smoothstep(70.,115.,d);else if(glow.y>.5)k*=.3+.7*smoothstep(-.2,.6,sin(uT*2.1+glow.z));
+c=vec4(color*k,min(1.,s/6.));gl_PointSize=s;gl_Position=projectionMatrix*mv;}`,
+      fragmentShader: `varying vec4 c;void main(){vec2 q=gl_PointCoord*2.-1.;gl_FragColor=vec4(c.rgb*max(exp(-dot(q,q)*3.6*c.w)-.027*c.w,0.),1.);}`,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+  g.setAttribute('position', new THREE.InterleavedBufferAttribute(a, 3, 0));
+  g.setAttribute('color', new THREE.InterleavedBufferAttribute(a, 3, 3));
+  g.setAttribute('glow', new THREE.InterleavedBufferAttribute(a, 3, 6));
+  glow = new THREE.Points(g, m);
+  glow.frustumCulled = false;
+  glow.visible = false;
+  glow.onBeforeRender = (r, sc) => {
+    m.uniforms.vh.value = r.getCurrentViewport(_v4).w;
+    if (sc.fog) m.uniforms.fog.value.set(sc.fog.near, sc.fog.far);
+  };
+  scene.add(glow);
+}
+const _v4 = new THREE.Vector4();
+// 면을 따라 t 자리(블록 가운데에서 잰 값)에 폭 w 인 진열창 불빛을 적는다
+function shopLight(i, j, s, t, w) {
+  for (let c = 0; c < 14; c++) {
+    const o = cellAt(i, j, s, c) + 3,
+      tc = c * 2 - 13;
+    bay[o] = Math.max(bay[o], clamp((Math.min(t + w / 2, tc + 1) - Math.max(t - w / 2, tc - 1)) / 2, 0, 1));
+  }
+}
+// 네온 빛깔을 가까운 두 칸에 나눠 적는다
+function neonLight(i, j, s, t, col) {
+  const x = (t + 13) / 2,
+    c0 = Math.floor(x);
+  _c.set(col);
+  for (const [c, k] of [[c0, 1 - x + c0], [c0 + 1, x - c0]])
+    if (c >= 0 && c < 14) {
+      const o = cellAt(i, j, s, c);
+      bay[o] += _c.r * k;
+      bay[o + 1] += _c.g * k;
+      bay[o + 2] += _c.b * k;
+    }
+}
+function lightMaps() {
+  const zone = new Uint8Array(SIDE * 180 * 4), // 세 단: 가로등 빛깔과 구역 성격, 골목, 옥상 작업등 높이
+    b8 = new Uint8Array(bay.length);
+  for (let i = -N; i <= N; i++)
+    for (let j = -N; j <= N; j++) {
+      const k = kindAt(i * 44, j * 44),
+        id = ((i + N) * SIDE + j + N) * 5,
+        o = ((j + N) * SIDE + i + N) * 4;
+      zone.set([...LAMPC[k].map((v) => v * 255), k * 85], o);
+      zone[o + SIDE * 240] = info[id] * 17;
+      zone.set(info.subarray(id + 1, id + 5), o + SIDE * 480);
+    }
+  zone.copyWithin(SIDE * 236, SIDE * 232, SIDE * 236); // 첫 단의 끝줄을 여백 줄에 복사해 둘째 단이 번져 들어오지 않게 한다
+  for (let o = 0; o < bay.length; o++) b8[o] = Math.min(255, bay[o] * 255);
+  // 끝 칸을 여백에 복사해 이웃 블록의 빛이 번져 들어오지 않게 한다
+  for (let o = 0; o < b8.length; o += 64) for (let q = 0; q < 4; q++) ((b8[o + q] = b8[o + 4 + q]), (b8[o + 60 + q] = b8[o + 56 + q]));
+  for (const [u, d, w, h] of [[U.uZone, zone, SIDE, 180], [U.uBay, b8, BW, BH]]) {
+    u.value.dispose();
+    u.value = new THREE.DataTexture(d, w, h);
+    u.value.minFilter = u.value.magFilter = THREE.LinearFilter;
+    u.value.needsUpdate = true;
+  }
+}
 // 블록마다 붙일 물건을 정한다. 난수는 자리로 결정돼 모든 참가자가 같은 도시를 본다. 큰 옥상 설비는 충돌도 등록
 export function planCity() {
+  bay = new Float32Array(BW * BH * 4);
+  info = new Uint8Array(SIDE * SIDE * 5);
+  glints.length = bigs.length = 0;
   for (let i = -N; i <= N; i++)
     for (let j = -N; j <= N; j++) {
       const id = (i + N) * SIDE + j + N,
-        L = (plans[id] = []);
+        L = (plans[id] = []),
+        X0 = i * 44,
+        Z0 = j * 44,
+        sea = wet(i, j),
+        al = (info[id * 5] = alleys(i, j));
       let k = 300;
       const R = () => h01(i, j, k++),
         put = (t, x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, col) => L.push([t, x, y, z, yaw, sx, sy, sz, col]);
+      FACE.forEach(([fx, fz], s) => {
+        // 가로등 불빛: props.js 의 enter 가 가로등을 세우는 자리와 같다
+        if (!(sea && land(X0 + fx * 22, Z0 + fz * 22) < 2)) for (const t of [-11.5, 11.5]) glint(X0 + (fx ? fx * 17.45 : t), 5.3, Z0 + (fz ? fz * 17.45 : t), LAMPC[kindAt(X0, Z0)], 2.4, 0.9, 2);
+        if (!((al >> s) & 1)) return;
+        const at2 = (l, a) => [X0 + fx * l + (fz ? a : 0), Z0 + fz * l + (fx ? a : 0)], // l 블록 가운데에서 골목을 따라 잰 거리, a 골목을 가로지르는 자리
+          r = h01(i, j, 740 + s),
+          // 골목 물건이 막는 자리. 시작 블록은 비워 둔다
+          solid = (x, z, hl, ha, h) => (i || j) && cells[id].push({ x0: x - (fx ? hl : ha), x1: x + (fx ? hl : ha), z0: z - (fz ? hl : ha), z1: z + (fz ? hl : ha), y0: 0, y1: h, hook: false });
+        // 골목 팔마다 뒷문 둘: 5.6m 에는 + 쪽 벽, 9.8m 에는 - 쪽 벽 (surface.js 의 alleyLamp 와 같은 자리)
+        for (const [l, a] of [[5.6, 1], [9.8, -1]]) {
+          const [x, z] = at2(l, a);
+          put('backdoor', x, 0.12, z, fz ? (-a * PI) / 2 : a > 0 ? PI : 0);
+          glint(x - (fz ? a * 0.14 : 0), 2.62, z - (fx ? a * 0.14 : 0), [1, 0.6, 0.28], 1.8, 0.5);
+        }
+        // 벽에 붙여 둔 큰 쓰레기통과 쓰레기 봉지 더미
+        if (r < 0.6) {
+          const [x, z] = at2(3.3, -0.5);
+          put('dumpster', x, 0.12, z, fz ? PI / 2 : 0, 1, 1, 1, DUMP[((r * 50) % 3) | 0]);
+          solid(x, z, 0.92, 0.5, 1.3);
+        }
+        for (const [p, l, a] of [[0.55, 7.9, 0.58], [0.35, 12.3, -0.6]])
+          if (h01(i, j, 750 + s + l) < p) {
+            const [x, z] = at2(l, a);
+            put('bags', x, 0.12, z, r * 9 + l);
+            solid(x, z, 0.45, 0.4, 0.55);
+          }
+      });
       if (parks.has(id)) {
         put('garden', i * 44, 0.14, j * 44);
         for (const a of [-11, 11]) put('hedge', i * 44 + a, 0, j * 44 - a, 0, 1, 1, 1, '#34452b');
@@ -470,7 +667,15 @@ export function planCity() {
           house = D === 1 && h < 18,
           shops = D === 1 ? !house && h01(Math.round(x), Math.round(z), 703) < 0.4 : D !== 3,
           covered = blocks[id].some((q) => q[4] === top && q[0] === x && q[1] === z && q[2] > 5);
-        FACE.forEach(([fx, fz, yaw]) => {
+        // 큰 옥상 간판: 도심(과 가끔 구시가)의 높은 건물에서 길을 보는 가장자리에. 뾰족지붕을 인 건물은 뺀다
+        if (low && top >= 28 && !(D & 1) && h01(Math.round(x), Math.round(z), 707) < (D ? 0.1 : 0.3) && !blocks[id].some((q) => q[8] != null && q[4] >= top - 1 && Math.abs(q[0] - x) < w / 2 && Math.abs(q[1] - z) < d / 2)) {
+          const c = [0, 1, 2, 3].filter((s) => (FACE[s][0] ? Math.abs(x + (FACE[s][0] * w) / 2 - X0) : Math.abs(z + (FACE[s][1] * d) / 2 - Z0)) > 13.5);
+          if (c.length) {
+            const [fx, fz, yaw] = FACE[c[(h01(Math.round(x), Math.round(z), 708) * c.length) | 0]];
+            bigs.push([x + fx * (w / 2 - 1), top, z + fz * (d / 2 - 1), yaw, (fx ? d : w) >= 20 ? 1.25 : 0.74, NEON[(h01(Math.round(x), Math.round(z), 709) * 6) | 0]]);
+          }
+        }
+        FACE.forEach(([fx, fz, yaw], side) => {
           const from = L.length;
           const len = fx ? d : w,
             n = Math.round(len / 4),
@@ -485,8 +690,9 @@ export function planCity() {
               pz = oz + (fx ? t : 0);
             if (low && house && !(a & 1) && d !== w) put('stoop', px, 0.12, pz, yaw);
             if (low && shops) {
+              shopLight(i, j, side, fx ? pz - j * 44 : px - i * 44, st);
               put('shop', px, 0.12, pz, yaw, st / 4);
-              if (h01(Math.round(px * 3), Math.round(pz * 3), 700) < 0.62) put('shutter', px, 0.12, pz, yaw, st / 4);
+              if (h01(Math.round(px * 3), Math.round(pz * 3), 700) < 0.62) put('shutter', px, 0.12, pz, yaw, st / 4, 1, 1, SHUT[(h01(Math.round(px * 3), Math.round(pz * 3), 706) * 6) | 0]);
               const c = (R() * 7) | 0;
               if (R() < 0.62) put('awning', px, 0.12, pz, yaw, st / 4, 1, 1, AWN[c]);
               put('sign', px, 0.12, pz, yaw, st / 4, 1, 1, SIGNC[(c + ((R() * 3) | 0)) % 7]);
@@ -494,7 +700,11 @@ export function planCity() {
             for (let f = low ? 1 : 0; f < Math.min(h / 4, 11); f++) {
               const r = R();
               if (kind < 2 && r < 0.1) put('balcony', px, y0 + f * 4 + 0.5, pz, yaw, (st / 4) * 1.05);
-              else if (low && shops && f === 1 && r > (D === 2 ? 0.6 : 0.74)) put('blade', px + (fx ? 0 : 1.95), 0.3, pz + (fx ? 1.95 : 0), yaw, 1, 1, 1, NEON[(h01(Math.round(px * 3), Math.round(pz * 3), 701) * 6) | 0]);
+              else if (low && shops && f === 1 && r > (D === 2 ? 0.6 : 0.74)) {
+                const col = NEON[(h01(Math.round(px * 3), Math.round(pz * 3), 701) * 6) | 0];
+                put('blade', px + (fx ? 0 : 1.95), 0.3, pz + (fx ? 1.95 : 0), yaw, 1, 1, 1, col);
+                neonLight(i, j, side, (fx ? pz - j * 44 : px - i * 44) + 1.95, col);
+              }
               else if (kind < 3 && r > 0.93) put('ac', px + (fx ? 0 : 0.9), y0 + f * 4 + 0.45, pz + (fx ? 0.9 : 0), yaw);
             }
           }
@@ -538,7 +748,32 @@ export function planCity() {
         for (let v = 0; v < 2; v++) if (R() < 0.7) roof('vent', 0.2 + v * 0.5, 0.72);
         if (R() < 0.3) for (let v = 0; v < 3; v++) roof('solar', -0.75 + v * 0.3, 0.8);
       }
+      // 옥상 작업등: 블록을 넷으로 나눈 자리마다, 그 자리에서 가장 높은 평지붕 위에 세운다 (surface.js 의 roofLamp 와 같은 자리)
+      for (let q = 0; q < 4; q++) {
+        const X = X0 + (q & 1 ? 12.3 : -2.7),
+          Z = Z0 + (q & 2 ? 7.8 : -7.2);
+        let r = null;
+        for (const b of blocks[id]) if (Math.abs(X - b[0]) < b[2] / 2 && Math.abs(Z - b[1]) < b[3] / 2 && (!r || b[4] + b[5] > r[4] + r[5])) r = b;
+        const top = r ? r[4] + r[5] : 0;
+        if (!r || r[8] != null || top < 10 || top > 300 || Math.min(r[2], r[3]) < 2.3 || h01(i, j, 720 + q) > 0.5) continue;
+        if (L.some((p) => /tank|hvac|skylight|mast|vent|solar|gargoyle/.test(p[0]) && Math.abs(p[2] - top) < 0.5 && Math.hypot(p[1] - X, p[3] - Z) < 1.8)) continue;
+        const yaw = Math.atan2(r[0] - X, r[1] - Z);
+        put('rooflamp', X, top, Z, yaw);
+        info[id * 5 + 1 + q] = Math.round(top / 1.25);
+        glint(X + Math.sin(yaw) * 0.45, top + 2.2, Z + Math.cos(yaw) * 0.45, [1, 0.8, 0.55], 2, 0.7);
+      }
+      // 높은 건물과 굴뚝 꼭대기의 붉은 경고등: 위에 다른 것이 얹혀 있지 않은 꼭대기에만. 넓은 지붕은 마주 보는 두 귀퉁이, 첨탑과 안테나는 끝에 하나
+      for (const r of blocks[id]) {
+        const top = r[4] + r[5],
+          m = Math.min(r[2], r[3]),
+          tip = r[8] != null || (m < 4 && r[5] >= 10);
+        if (top < (tip && r[8] == null && m >= 2.5 && r[5] >= 24 ? 24 : kindAt(X0, Z0) ? 80 : 58) || (!tip && m < 8)) continue;
+        if (blocks[id].some((q) => q !== r && q[4] + q[5] > top + 0.01 && (Math.min(q[2], q[3]) >= 8 || q[8] != null || q[5] >= 10) && Math.abs(r[0] - q[0]) < q[2] / 2 && Math.abs(r[1] - q[1]) < q[3] / 2)) continue;
+        const ph = h01(Math.round(r[0]), Math.round(r[1]), 730) * 6.283;
+        for (const [a, b] of tip || m < 10 ? [[0, 0]] : [[1, 1], [-1, -1]]) glint(r[0] + a * (r[2] / 2 - 0.5), top + 0.4, r[1] + b * (r[3] / 2 - 0.5), [1, 0.1, 0.05], 4, 1.3, 1, ph);
+      }
     }
+  lightMaps();
 }
 let pool;
 export function initDetail() {
@@ -549,7 +784,7 @@ export function initDetail() {
     };
   for (const k in T) {
     const t = T[k],
-      m = new THREE.InstancedMesh(build(k), t.mat?.() ?? mat, t.n * 25);
+      m = new THREE.InstancedMesh(build(k), t.mat?.() ?? mat, Math.round(t.n * 25)); // 0.28 * 25 는 7 이 아니다: 자리 번호가 정수가 아니면 그려지지 않는다
     m.receiveShadow = true;
     m.castShadow = /awning|balcony|tank|hvac|garden|hedge|gargoyle|escape/.test(k);
     if (t.tint) m.setColorAt(0, _c.set('#fff'));
@@ -557,6 +792,18 @@ export function initDetail() {
     t.slots = new Slots(m);
   }
   dress(Object.keys(T).map((k) => [T[k].slots.mesh, T[k].model ?? k, 0, T[k].model && build(k, true)]));
+  initGlints();
+  if (bigs.length) {
+    // 큰 옥상 간판은 멀리서도 보여야 하므로 블록 풀에 넣지 않고 전부 올려 둔다. 보이는 것만 그려진다(pool.js 의 cullSlots)
+    const m = new THREE.InstancedMesh(bigGeo(), surf(new THREE.MeshStandardMaterial({ vertexColors: true, map: signTex(2, BIGS) }), 'neon'), bigs.length);
+    m.setColorAt(0, _c.set('#fff'));
+    scene.add(m);
+    const sl = new Slots(m, true, 620);
+    bigs.forEach(([x, y, z, yaw, s, col], n) => {
+      sl.set(n, _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, yaw), _s.setScalar(s)));
+      sl.tint(n, _c.set(col));
+    });
+  }
   pool = new BlockPool(
     2,
     (b) => {
@@ -576,9 +823,16 @@ export function initDetail() {
   );
 }
 // 늦은 밤에는 상가 셔터가 내려온다. 간판 불은 셰이더가 해를 보고 켠다
+const LIT = [[0, 0.5], [2, 0.34], [5, 0.3], [7, 0.6], [17, 0.8], [19, 1], [21.5, 1], [24, 0.5]]; // 시각마다 불 켜진 창의 비율(초저녁이 1)
 export function detailNight(k, h) {
   T.shutter.slots.mesh.visible = h >= 22 || h < 7;
+  const i = LIT.findIndex((q) => q[0] > h),
+    [a, b] = [LIT[i - 1], LIT[i]];
+  U.uLit.value = a[1] + ((b[1] - a[1]) * (h - a[0])) / (b[0] - a[0]);
+  U.uLamp.value = clamp((k - 0.2) / 0.25, 0, 1);
+  if (glow) glow.visible = U.uLamp.value > 0.01;
 }
 export const updateDetail = () => pool.update(S.p.x, S.p.z, 1);
 export const detailTypes = T,
-  detailPlans = plans;
+  detailPlans = plans,
+  detailBigs = bigs;

@@ -85,5 +85,12 @@ G.mods.game.boot(); ok('예전 저장 옮기기', T.slots('solo').map((h) => h.c
   G.toMenu(); G.start(); run(2); ok('두 번째에는 틀지 않음', !A.at()); A.play('c0'); await A.prep('c0'); await wait(20); run(60); G.toMenu(); ok('메뉴로 나가면 장면도 끝', !A.at());
   for (const [n, L] of Object.entries(A.SCENE)) for (const c of L) if (!(c.t > 0) || (c.say || []).some(([t, w, x]) => t >= c.t || !x) || (c.fx || []).some(([t, f]) => t >= c.t || typeof f !== 'function') || (!c.cam && !c.black)) ok('장면표 오류 ' + n, false);
   localStorage.heartTale = 'open hero0 hero1 hero2 hero3 hero4'; }
+{ // 회상 속 간부는 조각을 받기 전의 사람 모습(src/cast.js): 시민과 같은 목록으로 그려지고, 장면이 끝나면 치워지며, 샷에 now 를 주면 지금 모습으로 나온다. 장면표가 바뀌어도 되게 간부가 나오는 첫 장면을 찾아 쓴다
+  const A = G.mods.tale, K = G.mods.peopleMod.skinKit(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), seen = (a) => { const D = K.tex.image.data, C = a.boss.p.look.C; let n = 0; for (let r = 0; r < K.live; r++) if (C.every((v, i) => D[r * 384 + 308 + i] === v)) n++; return n; };
+  const n = Object.keys(A.SCENE).find((k) => A.SCENE[k].some((s) => !s.now && (s.cast || []).some((c) => c.w > 9))), keep = A.SCENE[n].map((s) => s.now);
+  G.start(); run(2); A.play(n); const c = await A.prep(n), [w, a] = [...c].find(([, x]) => x?.man) || []; await wait(20); for (let i = 0; i < 4000 && !a?.boss.root.visible; i++) run(1); run(5);
+  const y = a ? a.boss.J.head.getWorldPosition(new G.camera.position.constructor()).y - a.boss.root.position.y : 0; ok('회상의 간부는 사람 모습으로 그려짐', !!K && !!a && a.boss.root.visible && seen(a) === 1 && y > 1.3 && y < 1.95);
+  G.toMenu(); await wait(5); run(2); ok('장면이 끝나면 사람 모습도 치워짐', !!a && !a.boss.root.parent && !seen(a));
+  for (const s of A.SCENE[n]) s.now = 1; A.play(n); const d = await A.prep(n); ok('샷에 now 를 주면 지금 모습', !d.has(w) && d.has(-w) && !d.get(-w)?.man); A.stopTale(); A.SCENE[n].forEach((s, i) => (keep[i] === undefined ? delete s.now : (s.now = keep[i]))); }
 let sum = 0; for (let i = 0; i < 100; i++) sum += T.trickXp(3); ok('곡예 경험치 상한', sum <= 12);
 process.exit();

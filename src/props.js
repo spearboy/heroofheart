@@ -4,7 +4,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { U as SURF, cbox, crown, finish, leafMaterial, surf, tube } from './surface.js';
 import { line } from './letters.js';
 import { G, S, PI, UP, V, HH, clamp, damp, sin } from './core.js';
-import { GROVE, N, SIDE, h01, hash, canvasTex, parks, land, wet } from './city.js';
+import { GROVE, LAMPC, N, SIDE, h01, hash, kindAt, parks, land, wet } from './city.js';
 import { camera, scene } from './view.js';
 import { BlockPool, Slots } from './pool.js';
 import { box, cyl, orb, turn, paint, join } from './geo.js';
@@ -489,14 +489,6 @@ const TYPES = {
       ),
   },
 };
-const glowTex = canvasTex(128, 128, (g) => {
-  const d = g.createRadialGradient(64, 64, 2, 64, 64, 64);
-  d.addColorStop(0, '#fff');
-  d.addColorStop(0.5, '#555');
-  d.addColorStop(1, '#000');
-  g.fillStyle = d;
-  g.fillRect(0, 0, 128, 128);
-});
 const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }),
   leafMat = leafMaterial();
 surf(mat, 'paint');
@@ -555,12 +547,13 @@ export function propLeaves(pal) {
   }
   c.needsUpdate = true;
 }
-// 가로등: 전구, 빛기둥, 바닥 빛은 모두 그리고 실제 조명은 가까운 네 개만 켠다 (조명 수가 변하면 셰이더를 다시 만들어야 하므로 고정)
+// 가로등: 전구와 빛기둥은 모두 그리고 실제 조명은 가까운 네 개만 켠다 (조명 수가 변하면 셰이더를 다시 만들어야 하므로 고정).
+// 바닥과 벽에 떨어지는 빛은 표면 셰이더(surface.js 의 lampE)가 먼 곳까지 그린다. 빛깔은 구역 성격을 따른다(city.js 의 LAMPC)
 const shaftMat = new THREE.ShaderMaterial({
   uniforms: { k: { value: 0 } },
-  vertexShader: `varying vec3 n,e;varying float y;void main(){vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);n=normalMatrix*normal;e=p.xyz;y=-position.y/5.1;gl_Position=projectionMatrix*p;}`,
-  fragmentShader: `varying vec3 n,e;varying float y;uniform float k;void main(){float f=abs(dot(normalize(n),normalize(e)));f*=f;
-gl_FragColor=vec4(vec3(1.,.72,.38)*f*f*k*pow(max(0.,1.-y),1.6)*smoothstep(0.,.04,y)*smoothstep(1.5,7.,-e.z),1.);}`,
+  vertexShader: `varying vec3 n,e,c;varying float y;void main(){vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);n=normalMatrix*normal;e=p.xyz;y=-position.y/5.1;c=instanceColor;gl_Position=projectionMatrix*p;}`,
+  fragmentShader: `varying vec3 n,e,c;varying float y;uniform float k;void main(){float f=abs(dot(normalize(n),normalize(e)));f*=f;
+gl_FragColor=vec4(c*f*f*k*pow(max(0.,1.-y),1.6)*smoothstep(0.,.04,y)*smoothstep(1.5,7.,-e.z),1.);}`,
   transparent: true,
   blending: THREE.AdditiveBlending,
   depthWrite: false,
@@ -572,13 +565,9 @@ bulbs.init = () => {
   bulbs.m = [
     new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 8, 5).scale(1, 0.7, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), n),
     new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 5.1, 24, 1, true).translate(0, -2.55, 0), shaftMat, n),
-    new THREE.InstancedMesh(
-      new THREE.CircleGeometry(3.4, 24).rotateX(-PI / 2).translate(0, -5.12, 0),
-      new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffb866, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-      n,
-    ),
   ];
   for (const m of bulbs.m) {
+    m.setColorAt(0, _col.set('#fff'));
     m.frustumCulled = false;
     m.count = 0;
     scene.add(m);
@@ -592,9 +581,8 @@ bulbs.init = () => {
 bulbs.night = (k, dt) => {
   const on = k > 0.25;
   for (const m of bulbs.m) m.visible = on;
-  bulbs.m[0].material.color.setRGB(2.6 * k, 2.1 * k, 1.35 * k);
+  bulbs.m[0].material.color.setScalar(2.4 * k);
   shaftMat.uniforms.k.value = 0.16 * k * (1 + SURF.uWet.value); // 비 오는 밤에는 빛줄기가 더 뚜렷하다
-  bulbs.m[2].material.opacity = 0.26 * k;
   if (!on) {
     for (const l of bulbs.L) l.intensity = 0;
     return;
@@ -608,20 +596,25 @@ bulbs.night = (k, dt) => {
     const x = o.home.x + Math.cos(o.yaw),
       z = o.home.z - sin(o.yaw);
     _m.makeTranslation(x, 5.3, z);
+    const c = LAMPC[kindAt(x, z)];
     for (const m of bulbs.m) m.setMatrixAt(n, _m);
+    bulbs.m[0].setColorAt(n, _col.setRGB(c[0] * 0.65 + 0.35, c[1] * 0.65 + 0.35, c[2] * 0.65 + 0.35)); // 전구는 제 빛보다 희게 보인다
+    bulbs.m[1].setColorAt(n, _col.setRGB(...c));
     if (Math.hypot(x - camera.position.x, z - camera.position.z) < 5) bulbs.m[1].setMatrixAt(n, _m.makeScale(0, 0, 0)); // 빛기둥 안에 들어가면 화면이 뿌예진다
     n++;
-    near.push([(x - S.p.x) ** 2 + (z - S.p.z) ** 2, x, z]);
+    near.push([(x - S.p.x) ** 2 + (z - S.p.z) ** 2, x, z, c]);
   }
   for (const m of bulbs.m) {
     m.count = n;
-    m.instanceMatrix.needsUpdate = true;
+    m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
   }
   near.sort((a, b) => a[0] - b[0]);
+  // 바닥 빛은 셰이더가 그리므로 진짜 조명은 사람과 차를 비출 만큼만. 멀어지면 스르르 꺼져 가까운 네 개가 바뀌어도 튀지 않는다
   bulbs.L.forEach((l, i) => {
     if (!near[i]) return (l.intensity = 0);
     l.position.set(near[i][1], 4.9, near[i][2]);
-    l.intensity = 17 * k;
+    l.color.setRGB(...near[i][3]);
+    l.intensity = 9 * k * clamp((26 - Math.sqrt(near[i][0])) / 12, 0, 1);
   });
 };
 function add(b, key, x, z, yaw, seedK) {

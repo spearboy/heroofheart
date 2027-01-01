@@ -801,7 +801,7 @@ export function updateRope(R, dt = 0) {
   // 사슬로 잡은 사람의 몸통에 감긴 줄. 관절 행렬(J)은 이 뒤에 새로 계산되므로, 돌릴 때 한 프레임(60cm) 뒤처지지 않게 물리 몸에서 바로 읽는다
   const h = S.hold,
     b = h?.p.B?.chest;
-  if (b) drawHold(_m.compose(_x.copy(b.translation()), _q.copy(b.rotation()), _y.setScalar(h.p.r.h)), (R.wrap ??= tie(ci)), h.t, R.clock, h.p.r.w);
+  if (b) drawHold(_m.compose(_x.copy(b.translation()), _q.copy(b.rotation()), _y.setScalar(h.p.r.h)), (R.wrap ??= tie(ci)), h.t, R.clock, h.p.r.w, h.p.pack);
   else if (R.wrap) R.wrap = R.wrap.free();
   R.reel.forEach((w, i) => {
     const V0 = R.ropeV[3 + i];

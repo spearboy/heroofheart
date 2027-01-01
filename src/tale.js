@@ -1,9 +1,11 @@
 // 이야기 연출: 배우와 서커스 터로 찍는 짧은 장면, 싸움 중 대사, 찢긴 문서. 글의 정본은 story.js
 import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, keys, sin } from './core.js';
 import { BOSS, bossRig } from './boss.js';
+import { manRig } from './cast.js';
 import { CHARS, makeRig } from './rig.js';
 import { loadModel } from './models.js';
-import { circus, shut, trapeze } from './circus.js';
+import { circus, house, shut, trapeze } from './circus.js';
+import { clearCars } from './cars.js';
 import { CLUE, PART, partOf } from './story.js';
 import { K, bend, emit, fire, flash, line, ring, rv, smokeUp, surface } from './fx.js';
 import { shock } from './impact.js';
@@ -16,7 +18,8 @@ import { streamCity } from './city.js';
 import { lettering } from './letters.js';
 import { initAudio, sfx } from './audio.js';
 import { me } from './stats.js';
-import { fit } from './view.js';
+import { fit, scene } from './view.js';
+import { loadStory, storyProp } from './storyProps.js';
 import { T } from './time.js';
 
 /* ───── 진행: 앞에서부터 이어서 쓰러뜨린 간부 수. 조각 셋을 모으면 다음 간부의 레이드가 열린다 ───── */
@@ -77,7 +80,9 @@ export function updateTale(dt) {
    C 천막 가운데 기준(정문 +z 12, 뒷문 -z -12), F 시작 옥상 기준(천막 쪽이 -z). cam [처음 자리, 끝 자리, 처음 보는 곳, 끝 보는 곳, 화각]
    cast 배우 { w 0~4 영웅, 10~19 간부, p 자리, y 향, go 걷는 속도 [x, z], s 상태 값, act 간부 몸짓, a t 초부터, f(배우, t) 매 프레임 }
    aim 이 초부터 카메라가 첫 배우를 좇는다
-   say [초, 말하는 사람, 글], fx [초, 함수], role 인물 소개 [이름, 설명] */
+   say [초, 말하는 사람, 글], fx [초, 함수], role 인물 소개 [이름, 설명]
+   props 샷에 세울 소품 [storyProps 의 이름, 자리, 향], empty 공연이 없는 날(객석이 빈다), fog 안개(0~1.4, 없으면 지금 날씨 그대로), cu: false 얼굴로 컷하지 않는다, open 처음 이 초 동안은 넓게(기본 2.3)
+   cast 의 f 는 자세가 정해진 뒤에 불려 관절을 더 돌릴 수 있다(PHONE, HEART). hold: 오른손에 든 것이 있어 손짓은 왼손만 한다. 영웅이 서 있을 때의 버릇(기지개 등)은 이야기 장면에서 나오지 않는다 */
 const C = (x, y, z) => V(x, y, z - 44), // circus.js 의 LOT 자리
   F = (x, y, z) => V(11.5 + x, 32 + y, -9 + z),
   N = null;
@@ -144,14 +149,14 @@ const still = () => {
   for (const [a] of run.acts) if (a.R?.in) a.R.in.idle = Math.min(a.R.in.idle, 3.4);
 };
 const card = (i, end) => ({ t: 3.8, set: 'ruin', h: 22, black: true, role: [PART[i][0], end ? `${i + 1}장 끝` : `${i + 1}장. ${PART[i][3]}`] });
-/* 대사를 차례로 늘어놓는다. 글 길이만큼 머물고 반 초를 쉰다. 줄 [누가, 글, 앞에서 더 쉬는 시간]
+/* 대사를 차례로 늘어놓는다. 글 길이만큼 머물고 반 초를 쉰다. 줄 [누가, 글, 앞에서 더 쉬는 시간, 듣는 사람(없는 번호면 혼잣말), 듣는 얼굴(1 이 말 내내 듣는 사람을 비춘다, 0 긴 말이어도 말하는 사람만)]
    say(처음 시각, 줄…) 은 [초, 누가, 글] 로 바꾸고, shot(값, 줄…) 은 길이 t 를 대사에 맞춘 샷을 만든다 */
 export const talkT = (s) => 1 + s.length * 0.125;
 const say = (t, ...rows) =>
-    rows.map(([w, s, gap = 0, to]) => {
+    rows.map(([w, s, gap = 0, to, re]) => {
       const at = (t += gap);
       t += talkT(s) + 0.5;
-      return to === undefined ? [+at.toFixed(2), w, s] : [+at.toFixed(2), w, s, to]; // to 듣는 사람(없는 번호면 혼잣말)
+      return [+at.toFixed(2), w, s, to, re];
     }),
   shot = (o, ...rows) => {
     const L = say(o.at ?? 0.6, ...rows),
@@ -163,12 +168,19 @@ const EDGE0 = F(-6.5, 0, -4.5),
   down = (u) => [F(-3.3, 3.7, -0.5), F(-4, 3.2, -1.5), F(-9.5, u ? 0 : -15, -30), F(-10, -17, -28), 50];
 // 다섯이 선 자리
 const five = (z, o = {}) => [0, 1, 2, 3, 4].map((i) => ({ w: i, p: C([0, 3, -3, 1.6, -1.6][i], 0.14, z + [0, -0.5, -0.5, 0.3, 0.3][i]), y: 0, ...o[i] }));
-// 자주 쓰는 자리. 옥상에 마주 선 두 사람(a 가 왼쪽), 빗속 옥상의 두 사람, 천막 뒷문, 무대 한가운데, 천막 터
+// 자주 쓰는 자리. 옥상에 마주 선 두 사람(a 가 왼쪽), 빗속 옥상의 두 사람, 천막 뒷문, 무대 한가운데, 천막 터. 뒷문과 무대는 g 를 주면 두 사람이 그만큼씩 물러선다(거인 둘)
 const ROOF = (o, a, b) => pair({ cam: [F(1.9, 1.75, 0.2), F(1.6, 1.7, -0.3), F(-1.9, 1.35, 1.4), F(-1.9, 1.35, 1.4), 38], ...o }, { w: a, p: F(-2.7, 0, 0.9), y: 1.2 }, { w: b, p: F(-1, 0, 1.6), y: -1.95 }),
-  WET = (o, a, b) => pair({ set: 'ruin', rain: 0.8, cam: [F(-5, 1.6, -1.8), F(-4.6, 1.6, -1.6), F(-2.4, 1.35, 0.4), F(-2.4, 1.35, 0.4), 38], ...o }, { w: a, p: F(-3.1, 0, -0.4), y: 0.7 }, { w: b, p: F(-1.8, 0, 0.9), y: PI + 0.7 }),
-  GATE = (o, a, b) => pair({ set: 'lit', cam: [C(-3, 1.5, -18), C(-2.4, 1.6, -17.2), C(0.7, 1.3, -14), C(0.7, 1.3, -14), 42], ...o }, { w: a, p: C(1.8, 0.14, -13.8), y: PI + 1 }, { w: b, p: C(-0.3, 0.14, -14.4), y: 1 }),
-  RING = (o, a, b) => pair({ set: 'lit', cam: [C(2.9, 1.7, 4.4), C(2.6, 1.6, 4), C(0, 1.4, 0), C(0, 1.4, 0), 42], ...o }, { w: a, p: C(-1, 0.14, 0), y: 1.3 }, { w: b, p: C(0.9, 0.14, -0.2), y: -1.2 }),
+  WET = (o, a, b) => pair({ set: 'ruin', rain: 0.8, cam: [F(-5.7, 2.7, 3.3), F(-5.2, 2.4, 2.9), F(-2.45, 1.15, 0.25), F(-2.45, 1.2, 0.25), 42], ...o }, { w: a, p: F(-3.1, 0, -0.4), y: 0.7 }, { w: b, p: F(-1.8, 0, 0.9), y: PI + 0.7 }),
+  GATE = (o, a, b, g = 0) => pair({ set: 'lit', cam: [C(-3, 1.5, -18), C(-2.4, 1.6, -17.2), C(0.7, 1.3, -14), C(0.7, 1.3, -14), 42], ...o }, { w: a, p: C(1.8 + g, 0.14, -13.8 + g * 0.28), y: PI + 1 }, { w: b, p: C(-0.3 - g, 0.14, -14.4 - g * 0.28), y: 1 }),
+  RING = (o, a, b, g = 0) => pair({ set: 'lit', cam: [C(2.9, 1.7, 4.4), C(2.6, 1.6, 4), C(0, 1.4, 0), C(0, 1.4, 0), 42], ...o }, { w: a, p: C(-1 - g, 0.14, 0), y: 1.3 }, { w: b, p: C(0.9 + g, 0.14, -0.2), y: -1.2 }),
   LOT2 = (o, a, b) => pair({ set: 'ruin', cam: [C(3, 1.6, 7), C(2.6, 1.6, 6.6), C(0, 1.35, 3.6), C(0, 1.35, 3.6), 38], ...o }, { w: a, p: C(0.95, 0.14, 3.4), y: -1.4 }, { w: b, p: C(-0.95, 0.14, 3.8), y: 1.75 });
+// 자세 덧칠(cast 의 f): [관절, 축, 각] 만큼 더 돌린다(k 0~1). 값은 실제 모델의 클로즈업에서 바꿔 가며 찍어 고른 것이다
+const paint = (L) => (a, k = 1) => L.forEach(([j, ax, v]) => a.R.J[j]['rotate' + ax](v * k)),
+  PHONE = paint([['shR', 'X', -1.15], ['shR', 'Z', 0.4], ['shR', 'Y', 0.2], ['elR', 'X', -2.5], ['head', 'Z', 0.1]]), // 전화기를 귀에 댄 오른손, 그쪽으로 기운 고개
+  HEART = paint([['shR', 'X', -0.7], ['shR', 'Y', 0.9], ['elR', 'X', -1.6], ['head', 'X', 0.22]]), // 쥔 오른손을 가슴에 대고 고개를 숙인다
+  ease = (x) => x * x * (3 - 2 * x);
+// 뒷문 옆에 부려 놓은 '얼음' 상자
+const CRATES = [[3.5, 0, -14.4, 0.5], [4.45, 0, -14.75, 0.42], [5.4, 0, -15.1, 0.5], [3.95, 0.6, -14.55, 0.38], [4.95, 0.6, -14.9, 0.55], [4.4, 1.2, -14.75, 0.3], [2.6, 0, -15.5, -0.5], [6, 0, -13.9, 1.3]].map(([x, y, z, a]) => ['scrate', C(x, 0.14 + y, z), a]);
 export const SCENE = {
   /* 서막. 아홉 시 */
   open: [
@@ -227,7 +239,7 @@ export const SCENE = {
   ],
   /* 애셔. 가방을 든 손 */
   hero0: [
-    { ...shot({ set: 'ruin', h: 22, rain: 0.7, cam: [C(3.2, 1.2, 8), C(2.6, 1.5, 7), C(0, 1.3, 2), C(0, 1.4, 2), 44] }, [N, '달무리 참사 일 년. 추모비에는 이름이 이백열두 개 있다.'], [0, '이백열둘.', 0.4], [0, '끝까지 읽는 데 십일 분이 걸린다. 매일 밤 읽는다.']), cast: [{ w: 0, p: C(0, 0.14, 2), y: 0.35 }] },
+    { ...shot({ set: 'ruin', h: 22, rain: 0.4, cam: [C(1.2, 0.9, 18), C(2, 1.15, 17), C(4.3, 1.1, 13.4), C(4.4, 1.25, 13.4), 44] }, [N, '달무리 참사 일 년. 정문 앞 추모의 벽에는 이름이 이백열두 개 붙어 있다.'], [0, '이백열둘.', 0.4], [0, '끝까지 읽는 데 십일 분이 걸린다. 매일 밤 읽는다.']), cast: [{ w: 0, p: C(4.45, 0.14, 14.9), y: PI - 0.05 }] },
     { ...shot({ set: 'ruin', h: 22, rain: 0.7, cu: false, cam: down(0) }, [0, '영감은 내가 그 불 속에서 죽은 줄 안다. 죽은 사람은 잃을 것이 없지.'], [0, '가방을 든 손은 내 손이었다. 그러니 끝내는 것도 내 손이다.', 0.5]), cast: [{ w: 0, p: EDGE0, y: PI }] },
   ],
   /* 카르돈. 지워야 했던 문장 */
@@ -251,43 +263,45 @@ export const SCENE = {
   /* 제피라. 놓지 않는 손 */
   hero2: [
     { ...shot({ set: 'lit', h: 20.9, aim: 0, cam: [C(-3.6, 7, 2.6), C(-3.2, 7.8, 3.2), C(0, 8, 0), C(0, 8, 0), 46] }, [13, '자, 우리 제피라가 날아오릅니다! 한 번도 손을 놓친 적 없는 아이지요!'], [2, '받는 사람은 놓지 않는다. 공중그네의 첫째 규칙이야.']), cast: [{ w: 2, p: C(0, 8.5, 0), y: 0, swing: 1 }] },
-    { t: 4.4, set: 'lit', h: 21, aim: 1.8, cam: [C(9, 4, 26), C(10, 5, 28), C(0, 7, 6), C(2, 5, 12), 46], say: [[0.4, N, '밤 아홉 시.']], fx: [[1.7, blast]], cast: [{ w: 2, p: C(0, 9, 6), y: 0, a0: 1.75, go: (q) => [1.4, 5.4, 7.5 - (q - 1.75) * 7.2], s: (q) => ({ ground: false, air: 1, trick: { ...TRICKS.KeyX, t: ((q - 1.75) * 0.7) % TRICKS.KeyX.dur } }) }] },
-    { ...shot({ set: 'ruin', h: 5.2, cam: [C(2.6, 0.8, 16.4), C(2.1, 1, 15.8), C(0, 0.9, 12.6), C(0, 1, 12.6), 42] }, [N, '그녀는 천막에서 삼십 미터 떨어진 곳에서 발견되었다. 짝의 장갑을 쥔 채였다.'], [2, '놓지 않았어, 리오. 끝까지.', 0.5], [2, '문을 잠근 사람을 찾을 때까지, 막은 내리지 않아.']), cast: [{ w: 2, p: C(0, 0.14, 12.8), y: 0.7 }] },
+    { t: 4.4, set: 'lit', h: 21, aim: 1.8, cam: [C(9, 4, 26), C(10, 5, 28), C(0, 7, 6), C(2, 5, 12), 46], say: [[0.4, N, '밤 아홉 시.']], fx: [[0, shut], [1.7, blast]], cast: [{ w: 2, p: C(0, 9, 6), y: 0, a0: 1.75, go: (q) => [1.4, 5.4, 7.5 - (q - 1.75) * 7.2], s: (q) => ({ ground: false, air: 1, trick: { ...TRICKS.KeyX, t: ((q - 1.75) * 0.7) % TRICKS.KeyX.dur } }) }] },
+    { ...shot({ set: 'ruin', h: 5.2, cam: [C(2.6, 0.8, 16.4), C(2.1, 1, 15.8), C(0, 0.9, 12.6), C(0, 1, 12.6), 42] }, [N, '그녀는 천막에서 삼십 미터 떨어진 곳에서 발견되었다. 짝의 장갑을 쥔 채였다.'], [2, '놓지 않았어, 리오. 끝까지.', 0.5], [2, '문을 잠근 사람을 찾을 때까지, 막은 내리지 않아.']), cast: [{ w: 2, p: C(0, 0.14, 12.8), y: 0.7, hold: 1, f: (a, q) => HEART(a, ease(clamp((q - 7.5) / 0.8, 0, 1) * clamp((11.9 - q) / 0.9, 0, 1))) }] }, // 짝의 장갑을 쥔 손을 가슴에 댔다가, 다짐하는 말에 고개를 든다
   ],
   /* 카젠. 팔 분 */
   hero3: [
-    GATE(shot({ h: 12.3, role: ['카젠', '헬의 배선공'] }, [12, '얼음 창고다. 선 여섯 가닥. 정오에 잇고, 돈 받고, 잊어라.'], [3, '시계에 맞물리는 배선인데요. 뭘 태우는 겁니까.'], [12, '빈 창고.'], [3, '위에는 뭐가 있습니까.'], [12, '네가 신경 쓸 위는 없다.']), 12, 3),
-    { ...shot({ set: 'lit', h: 20.8, cu: false, t: 13, cam: [C(5, 1.5, 24), C(3.6, 1.6, 21.4), C(0, 3, 8), C(0, 4, 6), 46] }, [N, '그날 저녁, 그는 길모퉁이에서 포스터를 보았다. 마지막 공연, 밤 아홉 시. 얼음 창고 바로 위였다.'], [3, '아니야. 아니야, 아니야.', 0.4]), cast: [{ w: 3, p: C(2.2, 0.14, 19.2), y: PI, go: (q) => (q > 9.5 ? [-0.25, -5.8] : [0, 0]) }] },
-    { ...shot({ set: 'ruin', h: 2, rain: 0.9, cu: false, cam: [F(0.4, 0.9, 4), F(0.1, 1.1, 3.2), F(-2, 1, 0.4), F(-2, 1, 0.4), 42] }, [N, '그는 팔 분 늦었다. 그리고 범인이 되었다.'], [N, '감옥선의 전기의자는 재판보다 이레 빨랐다.']), cast: [{ w: 3, p: F(-2, 0, 0.4), y: 0.6, s: (q) => (q > 5.6 ? { flin: 0.3 } : {}) }], fx: [5.6, 6.1, 6.8, 7.2, 7.8].map((q) => [q, () => bolt(F(-2, 1.2, 0.4))]) },
-    { ...shot({ set: 'ruin', h: 2.4, rain: 0.4, cam: [F(-0.2, 1.5, 2.6), F(-0.5, 1.6, 2.2), F(-2, 1.45, 0.4), F(-2, 1.5, 0.4), 36] }, [3, '전기는 나를 죽이지 못했어.', 0.4], [3, '이제 어느 선을 끊을지는 내가 골라.']), cast: [{ w: 3, p: F(-2, 0, 0.4), y: 0.6, s: () => ({ over: 1 }) }] },
+    GATE(shot({ h: 11.2, empty: true, role: ['카젠', '헬의 배선공'] }, [12, '얼음 창고다. 선 여섯 가닥. 정오에 잇고, 돈 받고, 잊어라.'], [3, '시계에 맞물리는 배선인데요. 뭘 태우는 겁니까.'], [12, '빈 창고.'], [3, '위에는 뭐가 있습니까.'], [12, '네가 신경 쓸 위는 없다.']), 3, 12, 0.2),
+    shot({ set: 'burn', h: 21.13, cu: false, t: 5.6, cam: [C(5.4, 1.1, 27.8), C(4.6, 1.3, 26.2), C(0.5, 4.2, 12), C(0.5, 4.8, 11), 54] }, [N, '그날 저녁, 그는 길모퉁이에서 포스터를 보았다.']),
+    { ...shot({ set: 'burn', h: 21.13, t: 10.6, cam: [C(-3.87, 1.25, 19), C(-3.6, 1.3, 19.02), C(34.9, 1.2, 21.5), C(34.9, 1.2, 21.5), 22] }, [N, '달무리 서커스 마지막 공연, 오늘 밤. 빈 창고가 아니었다.'], [3, '아니야. 아니야, 아니야.', 0.7]), cast: [{ w: 3, p: C(34.9, 0, 21.5), y: PI, go: (q) => [-5.75, -0.37].map((v) => v * clamp((6 - q) / 0.6, 0, 1)), s: (q) => ({ yaw: -1.635 - 1.507 * clamp((q - 5.3) / 0.8, 0, 1) ** 2, flin: q > 6 && q < 6.5 ? 0.3 : 0 }) }], fx: [[0, () => clearCars(C(16, 0, 21), 42)]] }, // 길의 차를 치우고, 길을 따라 달려와 천막 앞에서 멈춰 선다. 카메라는 그 길의 끝에서 긴 렌즈로 마주 본다
+    { ...shot({ set: 'ruin', h: 2, rain: 0.9, fog: 1.3, cu: false, cam: [F(-4.4, 0.9, -3.2), F(-4.1, 1.1, -2.4), F(-2, 1, 0.4), F(-2, 1, 0.4), 42] }, [N, '그는 팔 분 늦었다. 그리고 범인이 되었다.'], [N, '감옥선의 전기의자는 재판보다 이레 빨랐다.']), cast: [{ w: 3, p: F(-2, 0, 0.4), y: 0.6 + PI, s: (q) => (q > 5.6 ? { flin: 0.3 } : {}) }], fx: [5.6, 6.1, 6.8, 7.2, 7.8].map((q) => [q, () => bolt(F(-2, 1.2, 0.4))]) },
+    { ...shot({ set: 'ruin', h: 2.4, rain: 0.4, cam: [F(0.9, 0.7, 2.9), F(0.5, 0.9, 2.6), F(-2, 1.25, 0.4), F(-2, 1.3, 0.4), 40] }, [3, '전기는 나를 죽이지 못했어.', 0.4], [3, '이제 어느 선을 끊을지는 내가 골라.']), cast: [{ w: 3, p: F(-2, 0, 0.4), y: 0.6, s: () => ({ over: 1 }) }] },
   ],
   /* 셀레인. 초대권 세 장 */
   hero4: [
-    { ...shot({ set: 'lit', h: 20.8, role: ['셀레인', '네온하르트 천문대 연구원'], cam: [F(-0.4, 1.5, -1.4), F(-0.8, 1.6, -1), F(-2.2, 1.6, 1), F(-2.2, 1.7, 1), 40] }, ['미아', '엄마! 이제 그네 타는 언니가 나온대. 아빠가 솜사탕도 사 줬어.'], [4, '엄마는 오늘 별 보는 날이잖아. 끝나면 무슨 별이 떴는지 말해 줄게.'], ['미아', '응. 아홉 시에 제일 멋진 게 나온대. 끊을게!'], [4, '표는 선생님이 주셨어. 세 장이나.', 0.6]), cast: [{ w: 4, p: F(-2.2, 0, 1), y: PI - 0.5 }] },
+    { ...shot({ set: 'lit', h: 20.8, role: ['셀레인', '네온하르트 천문대 연구원'], cam: [F(0.9, 1.3, -3.1), F(0.3, 1.45, -2.5), F(-2.2, 1.5, 1), F(-2.2, 1.6, 1), 40] }, ['미아', '엄마! 이제 그네 타는 언니가 나온대. 아빠가 솜사탕도 사 줬어.'], [4, '엄마는 오늘 별 보는 날이잖아. 끝나면 무슨 별이 떴는지 말해 줄게.'], ['미아', '응. 아홉 시에 제일 멋진 게 나온대. 끊을게!'], [4, '표는 선생님이 주셨어. 세 장이나.', 0.6]), cast: [{ w: 4, p: F(-2.2, 0, 1), y: PI - 0.5, hold: 1, f: (a, q) => PHONE(a, ease(clamp((17.9 - q) / 0.7, 0, 1))) }] }, // 미아가 끊으면 손을 내린다
     { t: 6.4, set: 'lit', h: 21, cu: false, cam: down(0), say: [[0.4, N, '밤 아홉 시.']], cast: [{ w: 4, p: EDGE0, y: PI, s: (q) => (q > 2.1 && q < 2.7 ? { flin: 0.4 } : {}) }], fx: [[2, blast]] },
     { ...shot({ set: 'ruin', h: 5.4, cam: [C(-2.6, 1, 16.6), C(-2.1, 1.2, 16), C(0, 1.1, 12.8), C(0, 1.2, 12.8), 42] }, [N, '그녀는 언덕길 육 킬로미터를 달려 내려왔다. 찾은 것은 이름 셋뿐이었다.'], [4, '별은 떨어지지 않았어요. 누가 깨운 거예요.', 0.5], [4, '끝까지 볼게요. 누가, 왜 그랬는지.']), cast: [{ w: 4, p: C(0, 0.14, 12.8), y: -0.7 }] },
   ],
   /* 볼가를 쓰러뜨린 뒤: 얼음 서른 상자 */
-  c0: [GATE(shot({ h: 19.6 }, [N, '마지막 공연 열흘 전. 달무리 서커스 뒷문.'], [10, '얼음 서른 상자. 서커스가 얼음을 이렇게 많이 쓰나.'], [11, '마지막 밤에는 손님이 많을 거라서.'], [10, '몇이나 오는데.'], [11, '객석이 가득 찰 만큼. 한 명도 빠지지 않고.'], [10, '나는 실어 날랐을 뿐이오.', 0.7]), 10, 11)],
+  c0: [GATE(shot({ h: 19.6, props: CRATES }, [N, '마지막 공연 열흘 전. 달무리 서커스 뒷문.'], [11, '스물아홉. 서른. 맞군.'], [10, '얼음 서른 상자. 얼음치고는 갑절이 무겁소.'], [11, '마지막 밤에는 손님이 많을 걸세.'], [10, '손님이 몇이나 온다는 거요.'], [11, '객석이 가득 찰 만큼. 한 명도 빠지지 않고.'], [10, '나는 실어 나르기만 하오.', 0.7], [11, '그래서 자네를 쓰는 걸세.', 0.4]), 10, 11, 0.45)],
   /* 모르텐을 쓰러뜨린 뒤: 인쇄된 명단 */
-  c1: [RING(shot({ h: 20 }, [N, '폭발 하루 전. 빈 객석.'], [13, '초대권은 모두 나갔습니다, 선생님. 이름도 다 받아 두었고요.'], [11, '단원 명부도 주게. 명단은 오늘 인쇄하지.'], [13, '무슨 명단 말씀이십니까.', 0.5], [11, '자네는 문만 잠그면 돼. 세는 것은 내 일이야.']), 13, 11)],
+  c1: [RING(shot({ h: 20, empty: true }, [N, '폭발 하루 전. 빈 객석.'], [13, '초대권은 모두 나갔습니다, 선생님. 이름도 다 받아 두었고요.'], [11, '단원 명부도 주게. 명단은 오늘 인쇄하지.'], [13, '무슨 명단 말씀이십니까.', 0.5], [11, '자네는 문만 잠그면 돼. 세는 것은 내 일이야.']), 13, 11, 0.5)],
   /* 바르곤을 쓰러뜨린 뒤: 빈 창고라고 전할 것 */
   c2: [
-    RING(shot({ h: 20.4 }, [12, '아홉 시 정각. 일 초도 틀리지 않습니다. 밖으로 터지지 않고 안으로 탑니다.'], [19, '배선공과 운반책에게는.'], [12, '빈 창고라고 해 두었습니다.'], [19, '좋아. 객석이 가득 찼을 때 울려라.'])  , 12, 19),
-    WET(shot({ h: 22.5, cam: [F(-0.6, 1.8, 4.4), F(-0.9, 1.8, 3.8), F(-2.6, 1.2, 0), F(-2.6, 1.2, 0), 44] }, [3, '설계도에서 운반한 사람의 이름은 긁혀 있더군요. 저는 가는 선을 읽는 게 일입니다. 애셔. 형님 이름이었습니다.', 0.6], [0, '너는 팔 분 늦었다고 들었다.', 0.5], [3, '형님은 십 분 일찍 알았고요. 그래도 터졌습니다.'], [0, '그래. 그래도 터졌다.', 0.5]), 0, 3),
+    RING(shot({ h: 20.4, empty: true, props: [['scrate', C(-0.1, 0.14, -1.5), 0.3], ['sbomb', C(-0.1, 0.74, -1.5), 0.3]] }, [N, '폭발 사흘 전. 공연이 끝난 천막.'], [12, '아홉 시 정각. 일 초도 틀리지 않습니다. 밖으로 터지지 않고 안으로 탑니다.'], [19, '배선공과 운반책에게는.'], [12, '빈 창고라고 해 두었습니다.'], [19, '좋아. 객석이 가득 찼을 때 울려라.']), 12, 19, 0.5),
+    WET(shot({ h: 22.5, cam: [F(-0.6, 1.8, 4.4), F(-0.9, 1.8, 3.8), F(-2.6, 1.2, 0), F(-2.6, 1.2, 0), 44] }, [3, '설계도에서 운반한 사람의 이름은 긁혀 있더군요. 저는 가는 선을 읽는 게 일입니다.', 0.6, undefined, 0], [3, '애셔. 형님 이름이었습니다.', 0.3, undefined, 1], [0, '너는 팔 분 늦었다고 들었다.', 0.5], [3, '형님은 제시간에 거기 있었고요. 그래도 터졌습니다.'], [0, '그래. 그래도 터졌다.', 0.5]), 0, 3),
     WET(shot({ h: 22.5 }, [3, '헬을 무너뜨릴 거면 저도 끼워 주십시오. 선을 이은 손이 끊는 법도 압니다.'], [0, '천막에서 살아 나온 사람들이 있다. 곧 만나게 될 거다.'], [0, '우리가 한 일은 네 입으로 말하지 마라. 내가 말한다. 때가 되면.', 0.4], [3, '그 때라는 게 오기는 합니까.', 0.6]), 0, 3),
     card(0, 1),
     card(1),
   ],
   /* 벨라도르를 쓰러뜨린 뒤: 쇠사슬 */
   c3: [
-    { ...shot({ set: 'lit', h: 20.8, cu: false, t: 15.5, cam: [C(2.4, 1.3, 18.4), C(1.9, 1.4, 17.6), C(0, 1.5, 13.6), C(0, 1.5, 13.6), 42] }, [N, '막이 오르기 오 분 전.'], [13, '신사 숙녀 여러분. 오늘 밤은 끝까지 자리를 지켜 주십시오.'], [13, '막이 내릴 때까지는, 아무도 나가실 수 없습니다.']), cast: [{ w: 13, p: C(0, 0.14, 13.6), y: 0.5, act: 'raise', a: 4, wt: 1.4 }], fx: [[12.6, () => sfx('clank', null, 1.6)], [13.3, () => sfx('clank', null, 1.2)]] },
+    { ...shot({ set: 'lit', h: 19.9, cu: false, cam: [C(3, 1.2, 19.9), C(1.5, 1.45, 16.9), C(0, 1.5, 13.6), C(0, 1.66, 13.6), 42] }, [N, '막이 오르기 오 분 전.'], [13, '신사 숙녀 여러분. 오늘 밤은 끝까지 자리를 지켜 주십시오.'], [13, '막이 내릴 때까지는, 아무도 나가실 수 없습니다.']), cast: [{ w: 13, p: C(0, 0.14, 13.6), y: 0.5, act: 'raise', a: 4, wt: 1.4 }] },
+    { t: 2.9, set: 'lit', h: 19.9, black: true, fx: [[0.5, () => sfx('clank', null, 1.6)], [1.3, () => sfx('clank', null, 1.2)]] }, // 어둠 속에서 쇠사슬이 걸린다
     LOT2(shot({ h: 5.6 }, [2, '단장님은 나를 일곱 살에 거두었어요. 그네 잡는 법도, 인사하는 법도 그 사람한테 배웠고.'], [1, '그런 사람이 문에 쇠사슬을 걸었군.'], [2, '빚이 있었대요. 비가 새지 않는 극장이 갖고 싶었고. 이백열두 명 값으로는 싸죠.'], [1, '문 앞에서 본 사람들이 있을 거다. 증언하겠다고 나선 사람들. 그들이 어디로 갔는지부터 찾지.', 0.5]), 2, 1),
   ],
   /* 그라흐를 쓰러뜨린 뒤: 재판보다 이레 먼저 */
   c4: [
-    pair({ ...shot({ set: 'ruin', h: 1.5, rain: 0.9, t: 19.5, cam: [F(0.7, 1.5, 3.4), F(0.4, 1.5, 2.8), F(-2, 1.2, 0.2), F(-2, 1.2, 0.2), 42] }, [N, '감옥선 빙하호. 삼월 이일 새벽.'], [14, '413번. 마지막으로 할 말은.'], [3, '재판은 언제 합니까.'], [14, '이레 뒤다.'], [3, '그럼 저는 그때 뭘 합니까.', 0.4], [14, '유죄를 받지.']), fx: [[2.6, () => (T.flash = 1)], [18.6, () => bolt(F(-1.3, 1.2, 0.6))]] }, { w: 14, p: F(-3, 0, -0.4), y: 1.1 }, { w: 3, p: F(-1.3, 0, 0.6), y: -2 }),
-    LOT2(shot({ h: 4.6, rain: 0.6 }, [2, '그 배에 탄 증인이 열아홉이었대. 우리 관객의 가족들.'], [3, '한 명도 못 내렸습니다. 나는 자루에 담겨 내렸고.'], [2, '당신은 왜 잡혀 들어간 거야?', 0.5], [3, '선을 만졌으니까요. 지문이 남았습니다.', 0.7]), 2, 3),
+    pair({ ...shot({ set: 'ruin', h: 1.5, rain: 0.9, fog: 1.3, t: 19.5, cam: [F(0.7, 1.5, 3.4), F(0.4, 1.5, 2.8), F(-2, 1.2, 0.2), F(-2, 1.2, 0.2), 42] }, [N, '감옥선 빙하호. 삼월 이일 새벽.'], [14, '413번. 마지막으로 할 말은.'], [3, '재판은 언제 합니까.'], [14, '이레 뒤다.'], [3, '그럼 저는 그때 뭘 합니까.', 0.4], [14, '유죄를 받지.']), fx: [[2.6, () => (T.flash = 1)], [18.6, () => bolt(F(-1.3, 1.2, 0.6))]] }, { w: 14, p: F(-3, 0, -0.4), y: 1.1 }, { w: 3, p: F(-1.3, 0, 0.6), y: -2 }),
+    LOT2(shot({ h: 4.6, rain: 0.6 }, [2, '그 배에 탄 증인이 열아홉이었대. 우리 관객의 가족들.'], [3, '한 명도 못 내렸습니다. 나는 자루에 담겨 내렸고.'], [2, '신문에는 당신이 범인이라고 났어. 선을 이은 손이라고.', 0.5, undefined, 1], [3, '이은 건 맞습니다. 빈 창고라는 말을 믿었고요. 그 말은 신문에 안 났습니다.'], [2, '그 말을 한 입부터 찾자. 당신 손은 그다음이야.', 0.6]), 2, 3),
   ],
   /* 로젤린을 쓰러뜨린 뒤: 땅 밑을 다오 */
   c5: [
@@ -368,7 +382,7 @@ export const SCENE = {
         }
       },
     },
-    { ...shot({ set: 'ruin', h: 4.6, cam: [C(3.2, 1.5, 8.6), C(2.8, 1.6, 8.2), C(-0.2, 1.3, 4), C(-0.2, 1.3, 4), 42] }, [4, '우리 안의 조각은 그가 삼키지 못한 다섯 박자예요. 그 다섯이 없으면 그의 심장은 오래 못 버텨요.'], [4, '그러니 하나씩 찾아올 거예요. 흩어져 있으면 하나씩 빼앗기고요.']), cast: [{ w: 4, p: C(1.6, 0.14, 4.6), y: -1.2 }, { w: 0, p: C(-0.7, 0.14, 3.6), y: 1 }, { w: 1, p: C(-2.2, 0.14, 4.4), y: 1.4 }, { w: 3, p: C(-0.9, 0.14, 5.4), y: 1.7 }], each: still },
+    { ...shot({ set: 'ruin', h: 4.6, cam: [C(3.2, 1.5, 8.6), C(2.8, 1.6, 8.2), C(-0.2, 1.3, 4), C(-0.2, 1.3, 4), 42] }, [4, '우리 안의 조각은 그가 삼키지 못한 다섯 박자예요. 그 다섯이 없으면 그의 심장은 오래 못 버텨요.'], [4, '그러니 하나씩 찾아올 거예요. 흩어져 있으면 하나씩 빼앗기고요.']), cast: [{ w: 4, p: C(1.6, 0.14, 4.6), y: -1.2 }, { w: 0, p: C(-0.7, 0.14, 3.6), y: 1 }, { w: 1, p: C(-2.6, 0.14, 5), y: 1.6 }, { w: 3, p: C(-0.9, 0.14, 5.4), y: 1.7 }], each: still }, // 카르돈은 카젠의 왼쪽 옆: 넓은 화면에서 카젠 뒤에 가려지지 않게
     { ...shot({ set: 'ruin', h: 4.8, at: 1.4, cam: [C(-2.2, 1.6, 7.8), C(-1.9, 1.6, 7.4), C(0.6, 1.4, 4.2), C(0.4, 1.4, 4.2), 40] }, [2, '용서한 거 아니야.'], [0, '안다.'], [2, '리오는 내 손을 놓지 않았어. 나도 이 일을 놓지 않을 거고. 그뿐이야.'], [0, '끝나면 내 발로 가겠다. 네가 정하는 곳으로.', 0.5], [2, '끝나고 말해.', 0.5]), cast: [{ w: 2, p: C(2.9, 0.14, 5.4), y: -1.8, go: (q) => (q < 1.3 ? [-1.2, -0.5] : [0, 0]) }, { w: 0, p: C(-0.6, 0.14, 3.8), y: 1.45 }] },
     card(2, 1),
     card(3),
@@ -377,7 +391,7 @@ export const SCENE = {
   c9: [
     { t: 8, set: 'ruin', h: 5.4, cam: [C(-3, 2.4, 21), C(-4, 5, 24), C(0, 4, 0), C(0, 13, 0), 50], say: [[0.6, N, '검은 심장이 멎었다.'], [3.6, N, '이백열두 개의 박동이 제자리로 돌아갔다.']], fx: [[0.3, () => (flash(C(0, 3, 0), 0xffe0b0, 9), sfx('star', null, 1.2))], ...Array.from({ length: 10 }, (_, i) => [0.5 + i * 0.55, () => souls(i < 9 ? 21 : 23)])] }, // 모두 이백열둘
     // 무릎 꿇은 왕과 그 앞에 선 애셔. 처음에는 둘을 넓게 보고, 네크로스는 앞에서 혼자 잡는다(애셔의 어깨 너머로는 낮은 얼굴이 가린다)
-    pair(shot({ set: 'ruin', h: 5.6, at: 2.4, cam: [C(3, 1.4, 7), C(2.6, 1.35, 6.6), C(0, 1.15, 3.6), C(0, 1.15, 3.6), 38] }, [19, '다섯 박자. 고작 다섯 박자가 모자랐구나.', 0, -1], [0, '남을 위해 뛰는 심장은 삼킬 수 없답니다. 영감님의 박사가 그렇게 적었더군요.'], [19, '내가 가면 그 자리가 빈다. 헬은 누가 잇느냐.', 0.6, -1], [0, '그 자리에는 이제 아무도 앉지 않습니다, 영감님.']), { w: 0, p: C(0.95, 0.14, 3.4), y: -1.4 }, { w: 19, p: C(-0.95, 0.14, 3.8), y: 1.75, down: 1, hurt: 1 }),
+    pair(shot({ set: 'ruin', now: 1, h: 5.6, at: 2.4, cam: [C(3, 1.4, 7), C(2.6, 1.35, 6.6), C(0, 1.15, 3.6), C(0, 1.15, 3.6), 38] }, [19, '다섯 박자. 고작 다섯 박자가 모자랐구나.', 0, -1], [0, '남을 위해 뛰는 심장은 삼킬 수 없답니다. 영감님의 박사가 그렇게 적었더군요.'], [19, '내가 가면 그 자리가 빈다. 헬은 누가 잇느냐.', 0.6, -1], [0, '그 자리에는 이제 아무도 앉지 않습니다, 영감님.']), { w: 0, p: C(0.95, 0.14, 3.4), y: -1.4 }, { w: 19, p: C(-0.95, 0.14, 3.8), y: 1.75, down: 1, hurt: 1 }),
     // 촛불 앞에 선 다섯. 저마다 죽은 이에게 말한다(듣는 사람 없음). 카젠만 카르돈을 본다. 마지막 말 뒤에 넓은 화면으로 돌아와 다섯을 한 번 더 본다
     { ...((s) => ({ ...s, t: s.t + 2 }))(shot({ set: 'ruin', h: 7.6, at: 2.4, cam: [C(0.9, 1.5, 17), C(0.4, 1.55, 16.2), C(0, 1.3, 11), C(0, 1.3, 11), 40] }, [2, '막을 내릴게, 모두들. 오래 기다렸지.', 0, -1], [4, '둘째 장, 셋째 줄부터 다섯째 줄. 이제 그만 읽어도 되겠어요.', 0, -1], [1, '보고서를 새로 써야겠군. 이번에는 지울 문장이 없다.', 0, -1], [3, '제 이름은 산 사람 쪽에 적어 주십시오, 형사님.', 0, 1])), cast: five(11, { 1: { y: -1 }, 3: { p: C(1.4, 0.14, 10.9), y: 1.05 }, 4: { y: 0.2 } }), each: still },
     LOT2(shot({ h: 7.9 }, [0, '약속대로다. 어디로 가면 되지.'], [2, '옥상. 이 도시에는 아직 잠긴 문이 많아. 여는 손이 모자라.', 0.8]), 2, 0),
@@ -388,13 +402,30 @@ export const SCENE = {
 
 /* ───── 상영 ───── */
 let run = null; // { shots, i, t, done, cast, was }
+// 샷의 소품을 세운다. 샷이 바뀌거나 장면이 끝나면 치운다(도형과 재질은 storyProps 가 함께 쓰므로 버리지 않는다)
+const dressed = [];
+function dress(L = []) {
+  for (const o of dressed.splice(0)) scene.remove(o);
+  for (const [n, p, y = 0] of L) {
+    const o = storyProp(n);
+    o.position.copy(p);
+    o.rotation.y = y;
+    scene.add(o);
+    dressed.push(o);
+  }
+}
 const casts = {}; // 미리 불러 둔 배우. 장면이 끝나면 치운다
-const whoIn = (n) => [...new Set(SCENE[n].flatMap((s) => (s.cast || []).map((c) => c.w)).concat())];
+// 간부(10~19)는 조각을 받아 거인이 되기 전의 사람 모습(cast.js)으로 나온다. 샷에 now: 1 을 주면 그 샷에서는 지금의 모습
+const castKey = (s, c) => (c.w > 9 && s.now ? -c.w : c.w);
+const whoIn = (n) => [...new Set(SCENE[n].flatMap((s) => (s.cast || []).map((c) => castKey(s, c))).concat())];
 export async function prep(n) {
   casts[n] ??= Promise.all(
     whoIn(n).map(async (w) => {
-      if (w > 9) {
-        const r = await bossRig(w - 10);
+      if (w < 0 || w > 9) {
+        const k = Math.abs(w) - 10,
+          m = w > 0 && manRig(k);
+        if (m) return [w, { boss: m, man: m.man }]; // man: 얼굴을 잡을 때 넓히는 배율
+        const r = await bossRig(k);
         r?.root.scale.setScalar(1.07); // 조각을 받기 전에는 보통 사람 크기였다
         return [w, r && { boss: r }];
       }
@@ -405,13 +436,14 @@ export async function prep(n) {
       return [w, { R, s }];
     }),
   ).then((L) => new Map(L));
+  if (SCENE[n].some((s) => s.props)) await loadStory(); // 소품이 단순한 도형으로 먼저 보였다가 바뀌지 않게
   return casts[n];
 }
 const MID = V(6, 1, -30); // 도시를 채우는 가운데: 천막과 옥상 사이
 // n 장면을 튼다. 끝나거나 건너뛰면 done
 export async function play(n, done) {
   stopTale();
-  const me0 = (run = { n, shots: SCENE[n], i: -1, t: 1e9, wait: 0.5, done, was: { rain: T.rain, wet: T.wet, cloud: T.cloud } });
+  const me0 = (run = { n, shots: SCENE[n], i: -1, t: 1e9, wait: 0.5, done, was: { rain: T.rain, wet: T.wet, cloud: T.cloud, fog: T.fog } });
   G.tale = film;
   G.taleP = MID;
   G.taleQ = _q;
@@ -438,6 +470,8 @@ export function stopTale(skip) {
   });
   delete casts[r.n];
   circus('ruin');
+  house(true);
+  dress();
   trapeze.u = null;
   document.body.classList.remove('cine');
   $('tale').className = '';
@@ -451,6 +485,7 @@ export function stopTale(skip) {
   if (skip !== undefined) r.done?.(skip);
 }
 export const at = () => run && [run.i, run.t]; // 점검용
+export const peek = () => run; // 점검용: 상영 중인 값(배우, 말하는 사람)
 // 이 브라우저에서 처음일 때만 튼다. 예전 이야기를 본 사람도 새 이야기는 한 번 본다
 const log = () => {
   try {
@@ -484,61 +519,84 @@ const joint = (x, n) => (x[0].boss ? x[0].boss.J[n] : x[0].R[n]),
   headOf = (x, o) => joint(x, 'head').getWorldPosition(o),
   wrap = (a) => a - Math.round(a / (2 * PI)) * 2 * PI,
   yawOf = (x) => x[0].s?.yaw ?? x[1].y; // 샷 안에서 몸을 돌렸으면 돌린 방향
-// 말하는 사람이 바뀌었다. 듣는 사람은 바로 앞에 말한 사람, 없으면 가장 가까운 사람
-function cue(r, s, w, q, text, to) {
-  const sp = typeof w === 'number' ? r.acts.find((x) => x[1].w === w && !x[1].swing) || null : null,
-    end = q + talkT(text) + 0.3;
-  if (sp && sp !== r.sp) r.ls = (r.sp !== sp && r.sp) || r.acts.filter((x) => x !== sp).sort((a, b) => a[2].distanceToSquared(sp[2]) - b[2].distanceToSquared(sp[2]))[0] || null;
-  if (to !== undefined) r.ls = r.acts.find((x) => x[1].w === to) || null; // 줄에 듣는 사람을 적었으면 그 사람을 본다
+// i 번째 줄을 말할 사람에게 카메라가 간다. 듣는 사람은 바로 앞에 말한 사람, 없으면 가장 가까운 사람
+const STRICT = /^(open|c[5-9])$/, // 이 장면들은 어깨 너머 컷을 더 가려서 쓴다(그렇게 찍어 확인한 장면들)
+  LEAD = 0.28, // 말하는 사람이 바뀔 때 카메라는 이만큼 먼저 간다(입을 떼기 전의 얼굴)
+  OPEN = 2.3; // 샷의 처음 이만큼은 넓은 화면으로 자리를 보여 준다
+function cue(r, s, i) {
+  const [q, w, text, to] = s.say[i],
+    sp = typeof w === 'number' ? r.acts.find((x) => x[1].w === w && !x[1].swing) || null : null,
+    D = talkT(text),
+    end = q + D + 0.3;
+  if (sp && sp !== r.sp) r.ls = r.sp || r.acts.filter((x) => x !== sp).sort((a, b) => a[2].distanceToSquared(sp[2]) - b[2].distanceToSquared(sp[2]))[0] || null;
+  if (to !== undefined) r.ls = r.acts.find((x) => x[1].w === to) || null; // 줄에 듣는 사람을 적었으면 그 사람을 본다(없는 번호면 혼잣말)
   r.sp = sp;
-  if (sp?.[0].R) sp[0].R.say = [text, talkT(text)]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf)
   r.spT = q;
-  r.spE = (s.say[r.say]?.[0] ?? s.t) - end > 1.3 ? end : 1e9; // 말이 끝나고 틈이 길면 넓은 화면으로 돌아간다
+  r.spD = D;
+  r.rev = s.say[i][4];
+  r.spE = (s.say[i + 1]?.[0] ?? s.t) - end > 1.3 ? end : 1e9; // 말이 끝나고 틈이 길면 넓은 화면으로 돌아간다
+  r.beat = sp ? [q + 0.1, ...[...text].flatMap((ch, j) => (/[.,?!]/.test(ch) && j < text.length - 3 ? [q + 0.125 * (j + 1) + 0.12] : []))] : []; // 말의 마디: 첫마디와 쉼표, 마침표 뒤
+}
+// 카메라가 서는 쪽(_s 의 어느 편인가): 넓은 화면의 카메라(_m)가 있는 쪽으로 처음 한 번 정하고, 같은 자리의 같은 사람들에게는 장면이 끝날 때까지 넘지 않는다
+function side(r, a, b, o) {
+  const k = [a, b].filter(Boolean).map((x) => `${x[1].w}:${x[2].x.toFixed(0)},${x[2].z.toFixed(0)}`).sort().join('|'),
+    n = ((r.side ??= {})[k] ??= _s.clone().multiplyScalar(_s.dot(_k.subVectors(_m, o)) < 0 ? -1 : 1));
+  return _s.dot(n) < 0 ? -1 : 1;
 }
 function close(eye, r, s, e) {
-  const H = headOf(r.sp, _h),
-    [a, b] = s.cam || r.shots.find((x) => x.cam).cam,
-    u = r.t - r.spT,
-    y = yawOf(r.sp);
-  let sg = 1,
+  let u = Math.max(0, r.t - r.spT),
+    sg = 1,
+    big = 0,
     L = null;
+  // 긴 말의 한가운데에서는 듣는 사람의 얼굴을 잠깐 본다(장면표가 고른 말은 처음부터 끝까지). 그동안에는 아래의 sp 가 듣는 사람이다
+  const w = r.rev ? 0 : r.spD * 0.46,
+    re = !!r.ls && (r.rev || (r.rev !== 0 && r.spD > 5.2 && u > w && u < w + Math.min(2, r.spD * 0.3))) && !r.ls[1].swing && !(r.ls[0].s?.down > 0),
+    sp = re ? r.ls : r.sp,
+    ls = re ? r.sp : r.ls,
+    H = headOf(sp, _h),
+    [a, b] = s.cam || r.shots.find((x) => x.cam).cam,
+    y = yawOf(sp);
+  if (re) u -= w;
   _m.lerpVectors(a, b, e);
-  _f.set(sin(y), 0, Math.cos(y)); // 말하는 사람이 보는 쪽
-  if (r.ls) {
-    L = headOf(r.ls, _l);
-    const ly = yawOf(r.ls);
-    if (_d.subVectors(L, H).setY(0).normalize().dot(_f) < 0.3 || _d.x * sin(ly) + _d.z * Math.cos(ly) > -0.2 || L.distanceTo(H) > 3.4) L = null; // 등 뒤에 있는 사람에게 말할 때, 듣는 사람이 나를 보고 있지 않을 때, 멀리 떨어져 있을 때는 어깨 너머로 잡지 않는다
+  _f.set(sin(y), 0, Math.cos(y)); // 찍히는 사람이 보는 쪽
+  if (ls) {
+    L = headOf(ls, _l);
+    const ly = yawOf(ls);
+    if (_d.subVectors(L, H).setY(0).normalize().dot(_f) < 0.3 || (STRICT.test(r.n) && (_d.x * sin(ly) + _d.z * Math.cos(ly) > -0.2 || L.distanceTo(H) > 3.4))) L = null; // 등 뒤에 있는 사람에게 말할 때는 어깨 너머로 잡지 않는다. 서막과 3~4막은 듣는 사람이 나를 보고 있지 않거나 멀 때도 잡지 않는다
   }
   if (L) {
     // 듣는 사람 어깨 너머. 몸집이 크거나 등에 큰 것을 멘 사람은 곁에서 잡는다
-    const big = r.ls[0].boss ? 2 : r.ls[1].w === 1 || r.ls[1].w === 3 ? 1 : 0;
+    big = ls[0].boss && !ls[0].man ? 2 : ls[1].w === 1 || ls[1].w === 3 ? 1 : 0;
     _s.set(-_d.z, 0, _d.x);
-    sg = _s.dot(_k.subVectors(_m, L)) < 0 ? -1 : 1;
-    eye.position.copy(L).addScaledVector(_d, [0.95, -0.25, -0.7][big]).addScaledVector(_s, sg * [0.4, 0.55, 0.75][big]);
-    eye.position.y = big ? H.y + 0.04 : Math.max(L.y, H.y - 0.25) + 0.1; // 곁에서 잡을 때는 말하는 사람의 눈높이
+    sg = side(r, sp, ls, L);
+    eye.position.copy(L).addScaledVector(_d, [0.95, -0.25, -clamp(L.distanceTo(H) - 1.8, 0.7, 1.1)][big]).addScaledVector(_s, sg * [0.55, 0.55, 0.75][big]); // 간부 곁에서는 틈이 넉넉한 만큼 그 몸에서 더 떨어진다(가시와 무기가 화면에 걸리지 않게)
+    eye.position.y = big ? H.y + 0.04 + clamp((L.y - H.y) * 0.5, -0.45, 0.35) : Math.max(L.y, H.y - 0.25) + 0.1; // 곁에서 잡을 때는 듣는 사람의 눈높이 쪽으로: 큰 사람은 올려다보고 작은 사람은 내려다본다
     _q.copy(H).addScaledVector(_s, -sg * 0.12);
   } else {
     // 혼자 말할 때는 얼굴 앞에서 비스듬히
     _s.set(_f.z, 0, -_f.x);
-    sg = _s.dot(_k.subVectors(_m, H)) < 0 ? -1 : 1;
+    sg = side(r, sp, null, H);
     eye.position.copy(H).addScaledVector(_f, 1.75).addScaledVector(_s, sg * 0.75);
     eye.position.y = H.y + 0.03;
     _q.copy(H);
   }
-  _q.y = H.y - 0.04;
+  _q.y = H.y + (sp[0].boss ? 0.02 : -0.04); // 간부는 머리 위에 솟은 것(굴뚝, 왕관)이 잘리지 않게 위를 더 둔다
   eye.position.lerp(H, Math.min(0.07, u * 0.009)); // 말하는 동안 아주 천천히 다가간다
   if (!CALM) eye.position.add(_p.set(sin(G.clock * 1.1) * 0.006, sin(G.clock * 1.7 + 1) * 0.005, 0));
   eye.lookAt((G.taleQ = _q));
-  eye.fov = fit(L ? 30 : 33);
-  G.dof = [eye.position.distanceTo(H), 0.013, 0.3];
+  // 어깨 너머는 긴 렌즈로 당겨 마주 보는 두 컷의 얼굴 크기를 맞춘다(멀리 선 사람은 더 당긴다). 간부는 모자와 뿔까지 담기게 가까울수록 넓게 잡는다(물러서면 듣는 사람의 몸이 화면을 가린다)
+  const far = eye.position.distanceTo(H),
+    giant = sp[0].boss && !sp[0].man; // 사람 모습의 간부는 스스로 빛나는 거인이 아니라 보통 사람처럼 잡고 얼굴 빛을 준다
+  eye.fov = fit(Math.max(L && !big ? clamp(Math.atan(0.53 / far) * 114.6, 15, 22) : 33 * (sp[0].man || 1), giant ? Math.atan(0.64 / far) * 114.6 : 0)); // 사람 모습의 간부가 혼자 말할 때는 cast.js 의 man 값만큼 넓게 잡는다
+  G.dof = [far, 0.013, 0.3];
   _d.subVectors(eye.position, H).setY(0).normalize();
-  if (s.set !== 'burn' && !r.sp[0].boss) flash(_k.copy(_d).applyAxisAngle(UP, -sg * 0.8).multiplyScalar(1.9).add(H).setY(H.y - 0.4), 0xffe2c4, 0.3); // 간부는 스스로 빛나서 더하면 하얗게 날아간다
+  if (s.set !== 'burn' && !giant) flash(_k.copy(_d).applyAxisAngle(UP, -sg * 0.8).multiplyScalar(1.9).add(H).setY(H.y - 0.4), 0xffe2c4, 0.3); // 간부는 스스로 빛나서 더하면 하얗게 날아간다
   RIM[0].copy(_d).applyAxisAngle(UP, sg * 0.55).multiplyScalar(-10).add(H).setY(H.y + 6);
   RIM[1].copy(H);
-  RIM[2] = r.sp[0].boss ? 0.8 : 2.1;
+  RIM[2] = giant ? 0.8 : 2.1;
   G.rimAt = RIM;
 }
-// 시선: 말하는 사람은 듣는 사람을, 나머지는 말하는 사람을 본다. 말하는 동안에는 고개가 조금씩 움직인다
+// 시선: 말하는 사람은 듣는 사람을, 나머지는 말하는 사람을 본다. 말하는 동안에는 고개가 조금씩 움직이고, 듣는 사람은 마디가 끝날 때마다 한 박자 늦게 조금 끄덕인다
 function gaze(x, r, q, dt) {
   const [a, c] = x,
     head = joint(x, 'head'),
@@ -559,9 +617,38 @@ function gaze(x, r, q, dt) {
   a.gy = (a.gy || 0) + (gy - (a.gy || 0)) * k;
   a.gp = (a.gp || 0) + (gp - (a.gp || 0)) * k;
   if (a.R) a.R.look = to && to !== x ? [gy - a.gy * 0.85, gp - a.gp * 0.8] : null; // 고개가 돌고 남은 각도는 눈이 마저 본다(models.js 의 faceOf)
+  if (to && to !== x) head.rotation.y *= 0.25; // 마주 선 사람이 있으면 서 있을 때의 두리번거림을 줄인다
   joint(x, 'neck')?.rotateY(a.gy * 0.35);
   head.rotateY(a.gy * 0.5);
-  head.rotateX(-a.gp * 0.8 + (r.sp === x ? sin(ut * 6.3) * 0.03 + sin(ut * 9.7 + 1) * 0.018 : 0));
+  head.rotateX(-a.gp * 0.8 + (r.sp === x && ut > 0 ? sin(ut * 6.3) * 0.016 + sin(ut * 9.7 + 1) * 0.01 + 0.05 * Math.min(1.2, r.beat.reduce((m, t) => m + bump(q - t), 0)) : r.ls === x ? 0.04 * Math.min(1.2, r.beat.reduce((m, t, i) => m + (i ? bump(q - t - 0.4) : 0), 0)) : 0));
+}
+/* 몸짓: 자세 위에 얹는다. 말하는 사람은 듣는 사람 쪽으로 조금 기울며 말의 마디마다 손과 고개가 따라 움직인다. 간부는 무게를 천천히 옮겨 싣는다 */
+const GEST = [0.5, 0.4, 1, 0.9, 0.6], // 애셔와 카르돈은 손을 아끼고 제피라와 카젠은 손이 먼저 나간다
+  bump = (u) => (u > 0 ? (u / 0.24) * Math.exp(1 - u / 0.24) : 0); // 0.24초에 가장 크고 천천히 가라앉는다
+function body(x, r, q, dt) {
+  const [a, c] = x,
+    J = a.boss ? a.boss.J : a.R.J,
+    st = a.s || {};
+  if (a.man || c.swing || st.down > 0 || st.fly || st.trick || st.over || (c.act && q > c.a - 0.2) || (st.v && st.v.lengthSq() > 0.04)) return; // 사람 모습의 간부는 제 몸짓을 스스로 한다(cast.js)
+  const on = r.sp === x && q > r.spT && q < r.spT + r.spD - 0.7 ? 1 : 0,
+    sw = a.boss ? sin(q * 0.5 + c.w * 1.9) * 0.014 : 0, // 영웅은 서 있는 자세가 스스로 짝다리를 짚는다(poseMove 의 idle)
+    gain = a.boss ? 0.5 : GEST[c.w];
+  let gL = 0,
+    gR = 0;
+  if (r.sp === x) r.beat.forEach((t, i) => ((i + c.w) % 2 && !a.boss && !c.hold ? (gR += bump(q - t)) : (gL += bump(q - t)))); // 간부의 오른손은 무기를 쥐고 있다. 영웅도 든 것이 있으면(hold) 왼손만 쓴다
+  a.sk = (a.sk || 0) + (on - (a.sk || 0)) * (1 - Math.exp(-4 * dt));
+  J.pelvis.rotateZ(sw);
+  J.hipL.rotateZ(-sw);
+  J.hipR.rotateZ(-sw);
+  J.spine.rotateZ(-sw * 0.7);
+  J.spine.rotateX(0.03 * a.sk);
+  J.chest.rotateX(0.02 * a.sk + 0.012 * Math.min(1.2, gL + gR));
+  for (const [X, g] of [['L', gL], ['R', gR]]) {
+    const k = Math.min(1.2, g) * gain;
+    if (k < 0.01) continue;
+    J['sh' + X].rotateX(-0.14 * k);
+    J['el' + X].rotateX(-0.5 * k);
+  }
 }
 function film(eye, dt) {
   const r = run,
@@ -583,7 +670,7 @@ function film(eye, dt) {
       if (r.acts?.length && s.set !== 'burn' && _k.length() < 8) flash(_k.setY(0).normalize().applyAxisAngle(UP, 0.7).multiplyScalar(2.2).add(_q).setY(_q.y + 0.2), 0xffe8d0, 0.32);
       eye.fov = fit(fov || 46);
       if (r.acts?.length && _k.length() < 14) G.dof = [eye.position.distanceTo(_q), 0.0055, 1.2]; // 넓게 찍을 때도 먼 배경은 조금 흐린다
-      if (r.sp && r.t < r.spE && s.cu !== false && !(r.t >= s.aim)) close(eye, r, s, e);
+      if (r.sp && r.t < r.spE && s.cu !== false && !(r.t >= s.aim) && r.t >= (s.open ?? OPEN)) close(eye, r, s, e);
     };
   if (!r.cast || r.wait > 0) {
     // 배우와 도시가 준비될 때까지 어둡게 둔다
@@ -597,13 +684,16 @@ function film(eye, dt) {
     if (++r.i >= r.shots.length) return stopTale(false);
     r.t = 0;
     trapeze.u = null;
-    r.fx = r.say = 0;
+    r.fx = r.say = r.cue = 0;
     r.sp = r.ls = null;
+    r.beat = [];
     const s = r.shots[r.i];
     s.shards = null;
     if (r.set !== s.set) circus((r.set = s.set));
+    house(!s.empty);
+    dress(s.props);
     r.acts = (s.cast || []).map((c) => {
-      const a = r.cast.get(c.w);
+      const a = r.cast.get(castKey(s, c));
       if (a?.s) Object.assign(a.s, newState(), { swing: false });
       if (a) a.gy = a.gp = 0;
       if (a?.R) for (let i = 0; i < 20; i++) act(a, c, 0, 0.05); // 앞 장면의 자세와 옷자락을 지운다
@@ -623,13 +713,17 @@ function film(eye, dt) {
   T.rain = s.rain || 0;
   T.wet = s.rain ? 1 : 0.25;
   T.cloud = s.rain ? 0.6 : 0.2;
+  T.fog = s.fog ?? r.was.fog;
   while (s.fx && r.fx < s.fx.length && q >= s.fx[r.fx][0]) s.fx[r.fx++][1](s);
   s.each?.(s, q, dt);
   while (s.say && r.say < s.say.length && q >= s.say[r.say][0]) {
-    const [t0, w, text, to] = s.say[r.say++];
-    talk(w, text, Math.min((s.say[r.say]?.[0] ?? s.t - 0.35) - t0, talkT(text) + 0.35)); // 다 읽을 만큼만 띄운다. 말이 없는 동안은 자막도 없다
-    cue(r, s, w, q, text, to);
+    const [t0, w, text] = s.say[r.say++],
+      nx = s.say[r.say];
+    talk(w, text, Math.min((nx ? nx[0] - (nx[1] !== w ? LEAD : 0) : s.t - 0.35) - t0, talkT(text) + 0.35)); // 다 읽을 만큼만 띄운다. 말이 없는 동안은 자막도 없다
+    const who = typeof w === 'number' ? r.acts.find((x) => x[1].w === w && !x[1].swing) : null;
+    if (who?.[0].R) who[0].R.say = [text, talkT(text)]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf). 카메라는 먼저 가도 입은 자막과 함께 뗀다
   }
+  while (s.say && r.cue < s.say.length && q >= s.say[r.cue][0] - (r.cue && s.say[r.cue][1] !== s.say[r.cue - 1][1] ? LEAD : 0)) cue(r, s, r.cue++); // 카메라는 말보다 한 박자 먼저 간다
   for (const [w, a] of r.cast) {
     if (!a) continue;
     const on = r.acts.find((x) => x[0] === a);
@@ -637,7 +731,7 @@ function film(eye, dt) {
     if (a.R) a.R.scarf.visible = a.R.root.visible && !!a.R.ch.ribbon;
     if (on) act(a, on[1], q, dt, on[2]);
   }
-  for (const x of r.acts) gaze(x, r, q, dt);
+  for (const x of r.acts) body(x, r, q, dt), gaze(x, r, q, dt), x[1].f?.(x[0], q);
   G.me.root.visible = !!s.me;
   G.me.scarf.visible = !!s.me && !!G.me.ch.ribbon;
   view(s, e * e * (3 - 2 * e));
@@ -653,8 +747,9 @@ function act(a, c, q, dt, at = _p.copy(c.p)) {
     v = g.length > 2 ? V(g[0], g[2], g[1]) : V(g[0], 0, g[1]);
   at.addScaledVector(v, dt);
   if (a.boss) {
-    const k = BOSS[c.w - 10];
-    a.boss.pose({ p: at, yaw: c.y, sp: (v.length() * k.tall) / 1.9, act: c.act && q > c.a ? c.act : null, at: q - (c.a || 0), w: c.wt || 1, down: c.down || 0, air: 0, hurt: c.hurt || 0 }, dt); // down 무릎 꿇음, hurt 부서진 정도
+    const k = BOSS[c.w - 10],
+      L = a.man && run?.shots[run.i]?.say?.findLast((x) => x[0] <= q); // 사람 모습은 제 대사 동안 입과 손이 움직인다
+    a.boss.pose({ p: at, yaw: c.y, sp: (v.length() * k.tall) / 1.9, act: c.act && q > c.a ? c.act : null, at: q - (c.a || 0), w: c.wt || 1, down: c.down || 0, air: 0, hurt: c.hurt || 0, say: !!L && L[1] === c.w && q < L[0] + talkT(L[2]) }, dt); // down 무릎 꿇음, hurt 부서진 정도
     return;
   }
   const { R, s } = a;
@@ -677,6 +772,7 @@ function act(a, c, q, dt, at = _p.copy(c.p)) {
   s.land = 0;
   if (c.s) Object.assign(s, { down: 0, flin: 0 }, c.s(q));
   R.root.position.copy(s.p);
+  if (R.in) R.in.idle = Math.min(R.in.idle, 3.4); // 서 있을 때의 버릇(가면을 짚고, 기지개를 켜는)은 대화 한가운데에 나오면 안 된다
   pose(R, dt);
   updateRope(R, dt);
   updateScarf(R, dt);
@@ -686,3 +782,4 @@ export const sceneName = (n) => (n === 'open' ? '서막. 아홉 시' : n[0] === 
 // 다시 볼 수 있는 장면: 서막과 영웅의 과거, 쓰러뜨린 간부까지
 export const seen = (n, won) => ALL || n[0] !== 'c' || +n[1] < won;
 export const part = () => PART[Math.max(0, partOf(Math.min(9, next())))];
+export { manRig }; // 점검과 촬영에서 쓴다

@@ -96,11 +96,11 @@ export function cullSlots(hero) {
         z = s[o + 14],
         k = Math.max(Math.abs(s[o]) + Math.abs(s[o + 2]), Math.abs(s[o + 5]), Math.abs(s[o + 8]) + Math.abs(s[o + 10])),
         r = (t.c + t.r) * k,
-        d = Math.hypot(x - C.x, y - C.y, z - C.z);
+        d = Math.sqrt((x - C.x) ** 2 + (y - C.y) ** 2 + (z - C.z) ** 2); // Math.hypot 은 느리다: 자리마다 도는 곳이라 직접 센다
       if (!k || d > (t.far || far * Math.min(1.4, 0.45 + r * 0.45))) continue; // 작은 물건일수록 가까이에서만
       ball.center.set(x, y, z);
       ball.radius = r;
-      if (Math.hypot(x - hero.x, z - hero.z) > keep && !fr.intersectsSphere(ball)) continue;
+      if ((x - hero.x) ** 2 + (z - hero.z) ** 2 > keep * keep && !fr.intersectsSphere(ball)) continue;
       for (let q = 0; q < 16; q++) A[n * 16 + q] = s[o + q];
       if (K) for (let q = 0; q < 3; q++) K[n * 3 + q] = t.col[i * 3 + q];
       n++;
