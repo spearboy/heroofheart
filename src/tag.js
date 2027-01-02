@@ -387,6 +387,8 @@ export function updateTag(dt) {
   if (!TAG.on || (S.mode !== 'play' && !net.live)) return; // 혼자 할 때 메뉴를 열면 멈춘다
   wall.material.uniforms.t.value = G.clock;
   if (S.mode !== 'play' && !net.live) return; // 혼자면 메뉴에서 멈춘다
+  const seen = S.p;
+  S.p = own; // 관전 중에는 S.p 가 보는 사람의 자리다(loop.js). 구역 벽은 내 몸에만 친다: 보던 사람의 자리를 되밀었다
   // 구역 밖으로 나가지 못하게 부드럽게 되민다
   if (zoneAt(S.p.x, S.p.z) === TAG.zone || S.sink > 0) TAG.lost = 0;
   else {
@@ -417,6 +419,7 @@ export function updateTag(dt) {
       sfx('flip');
     }
   }
+  S.p = seen;
   TAG.hit = Math.max(0, (TAG.hit || 0) - dt);
   if (TAG.it === net.id && TAG.head > 0) S.v.x = S.v.z = 0;
   lunge(dt);

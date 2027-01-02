@@ -103,6 +103,7 @@ const goodHero = (q, c = q?.c) => {
     clue: Array.from({ length: 10 }, (_, i) => (int(q.clue?.[i], 0, 3) ? q.clue[i] : 0)),
     made: n(q.made, 1, 8e15) ? q.made : Date.now(),
     play: n(q.play, 0, 1e10) ? q.play : 0,
+    ...(int(q.tut, 0, 5) ? { tut: q.tut } : {}), // 새 칸의 첫 걸음(hud.js 의 firstSteps). 첫 임무를 맡으면 지워진다. 예전 저장과 임시 캐릭터에는 없다
   };
 };
 const goodCity = (o) => {
@@ -200,7 +201,7 @@ export function pick(k, i) {
 export function create(k, i, c) {
   if (db[k][i] || !CHARS[c]) return false;
   edit((d) => {
-    d[k][i] ??= fresh(c);
+    d[k][i] ??= { ...fresh(c), tut: 0 };
     if (k === 'solo') d[k][i].city ??= goodCity();
   });
   return true;

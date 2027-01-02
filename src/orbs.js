@@ -8,7 +8,7 @@ import { scene } from './view.js';
 export const orbs = [],
   orbG = new THREE.SphereGeometry(0.9, 16, 12).scale(1, 1.2, 1),
   beamG = new THREE.CylinderGeometry(0.8, 0.8, 120, 16, 1, true);
-// 빛줄기: 가장자리가 부드럽게 사라지고, 물체에서 멀어질수록 옅어지며, 결이 천천히 올라간다
+// 빛줄기: 가장자리가 부드럽게 사라지고, 물체에서 멀어질수록 옅어지며, 결이 천천히 올라간다. 세로로 줄여 세운 기둥(먼 등불)은 그만큼 옅다
 export const beamMat = (c, len) =>
   new THREE.ShaderMaterial({
     transparent: true,
@@ -16,11 +16,11 @@ export const beamMat = (c, len) =>
     depthWrite: false,
     uniforms: { c: { value: new THREE.Color(c) }, len: { value: len }, uT: U.uT },
     vertexShader:
-      'varying vec3 n,w;varying float y;void main(){y=position.y;vec4 m=modelMatrix*vec4(position,1.);n=mat3(modelMatrix)*normal;w=cameraPosition-m.xyz;gl_Position=projectionMatrix*viewMatrix*m;}',
-    fragmentShader: `varying vec3 n,w;varying float y;uniform vec3 c;uniform float len,uT;
+      'varying vec3 n,w;varying float y,s;void main(){y=position.y;s=length(modelMatrix[1].xyz)/length(modelMatrix[0].xyz);vec4 m=modelMatrix*vec4(position,1.);n=mat3(modelMatrix)*normal;w=cameraPosition-m.xyz;gl_Position=projectionMatrix*viewMatrix*m;}',
+    fragmentShader: `varying vec3 n,w;varying float y,s;uniform vec3 c;uniform float len,uT;
 void main(){float f=abs(dot(normalize(n),normalize(vec3(w.x,0.,w.z)))),h=abs(y)/len;
 float a=pow(f,3.)*(.16+.5*exp(-h*14.))*(1.-smoothstep(.55,1.,h));a*=.8+.2*sin(y*.45-uT*2.2);a+=pow(f,22.)*.2*(1.-h);
-a*=smoothstep(3.,14.,length(w));gl_FragColor=vec4(c*a*.85,1.);
+a*=smoothstep(3.,14.,length(w))*mix(.35,1.,smoothstep(.15,.5,s));gl_FragColor=vec4(c*a*.85,1.);
 #include <colorspace_fragment>
 }`,
   });
@@ -59,7 +59,9 @@ for (let i = 0; i < 14; i++) {
   const cap = mat(0x7a3f4e);
   add(o, new THREE.CylinderGeometry(0.4, 0.55, 0.25, 10), cap, 0, 1.05, 0);
   add(o, new THREE.CylinderGeometry(0.55, 0.4, 0.25, 10), cap, 0, -1.05, 0);
-  o.add(new THREE.Mesh(beamG, orbBeam));
+  const beam = new THREE.Mesh(beamG, orbBeam);
+  beam.scale.y = 0.14; // 짧은 빛만: 하늘까지 뻗는 노란 기둥은 기지와 임무의 것이라 헷갈린다
+  o.add(beam);
   orbs.push(o);
   scene.add(o);
 }

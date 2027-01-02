@@ -4,7 +4,7 @@ import { CAST, PLAY } from './jobs.js';
 import { EV, alarm, begin, boom, finish, foeLv, gang, site, size, waves } from './events.js';
 import { PITCH, near, wet } from './city.js';
 import { callCar, evCar } from './cars.js';
-import { buried, floorBelow } from './rays.js';
+import { buried, cast as ray, floorBelow } from './rays.js';
 import { land } from './land.js';
 import { RAPIER, world } from './physics.js';
 import { releaseAll } from './moves.js';
@@ -346,6 +346,22 @@ function film(c, dt) {
   G.rimAt = RIM;
   c.fov = (fit(tight ? 33 : 30) - fit(48) * (1 - e)) / e; // loop.js 가 이 뒤에 48 쪽으로 당기는 만큼을 미리 뺀다
 }
+// 조작으로 돌아오는 첫 화면이 볼 쪽: to 에서 30도씩, 그리고 길이 난 동서남북(벽에 바짝 섰을 때는 벽과 나란한 쪽만 앞뒤가 함께 트인다) 가운데
+// to 에 가까운 것부터, 카메라가 설 뒤쪽 4.2m 가 트이고(막히면 카메라가 뒤통수에 붙는다) 앞도 8m 넘게 트인 첫 각.
+// 그런 데가 없으면 뒤만 트인 각, 그것도 없으면 to
+function openYaw(to) {
+  let back;
+  const off = (a) => Math.abs(wrap(a - to)),
+    eye = () => _h.copy(S.p).setY(S.p.y + 0.85);
+  for (const a of Array.from({ length: 16 }, (_, i) => (i < 4 ? (i * PI) / 2 : to + ((i - 4) * PI) / 6)).sort((a, b) => off(a) - off(b))) {
+    _w.set(-cos(a), 0, sin(a)); // 카메라는 어깨 쪽으로 0.6m 비켜서고, 그쪽에 벽이 있으면 벽 앞 0.7m 까지만 간다(loop.js 와 같은 셈)
+    _h.addScaledVector(_w, Math.min(0.6, ray(eye(), _w, 0.9, null, 0.5, 0.7)));
+    if (ray(_h, _w.set(-sin(a), 0, -cos(a)), 4.2, null, 0.5, 0.2) < 4.2) continue;
+    if (ray(eye(), _w.negate(), 8, null, 0.5) >= 8) return a;
+    back ??= a;
+  }
+  return back ?? to;
+}
 function setChat(e, on) {
   if (on) for (const k in keys) keys[k] = false;
   if (on === !!chat) return;
@@ -375,6 +391,14 @@ function setChat(e, on) {
   } else {
     cam.fp = chat.fp;
     cam.pitch = chat.pit0;
+    {
+      // 조작으로 돌아오는 첫 화면은 벽이나 내 뒤통수가 아니라 다음 목표 쪽을 본다(목표가 없거나 바로 곁이면 보던 쪽에서 가장 가까운 길 쪽).
+      // 뒤따를 차는 방금 불려 나왔고 e.p 는 다음 프레임에야 그 차로 옮겨지므로 차의 자리를 직접 본다
+      const q = e && stepOf(e),
+        c = evCar(),
+        g = !q ? null : (q.do === 'tail' || q.do === 'chase') && c.ev === e.id ? c.b.translation() : e.pts[0] || e.p;
+      cam.yaw = openYaw(g && Math.hypot(g.x - S.p.x, g.z - S.p.z) > 6 ? Math.atan2(g.x - S.p.x, g.z - S.p.z) : cam.yaw);
+    }
     if (G.me.in) G.me.in.idle = 0; // 이야기가 끝나자마자 버릇 몸짓이 나오지 않게 처음부터 센다
     [S.swing, S.fight] = chat.md;
     furl();
@@ -480,6 +504,8 @@ export function showMission(dt) {
     e.pts.forEach((p, k) => e.c >> k & 1 || ring(p, UP, 2.2, 0.9, 0xffd76a));
   }
 }
+// 막대로도 보일 수치 [0~1, 찰수록 나쁜가]: 뒤따를 때의 들킬 위험, 지키는 사람의 체력. 없으면 null
+export const gauge = (e) => ({ tail: [e.grip / 100, 1], guard: [e.grip / 100, 0] })[stepOf(e)?.do] || null;
 // 화면 왼쪽 안내: 목표와 지금 형편
 export function goalText(e) {
   const q = stepOf(e);

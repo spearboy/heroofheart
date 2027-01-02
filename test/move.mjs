@@ -91,6 +91,27 @@ for (let c = 0; c < 5; c++) {
 { G.setChar(0); G.start(); G.setSwing(true); sky(0, 400); S.energy = 100; key('KeyZ'); fr(3); const e = S.energy; fr(177); ok(`공중에서 3초 누르고 있어도 떨어진다 ${(400 - S.p.y).toFixed(0)}m, 쓴 기력 ${(100 - e).toFixed(0)}`, S.p.y < 375 && e < 90); off(); fr(2);
   const N = G.netTest; sky(1); key('KeyZ'); fr(12); const m = JSON.parse(JSON.stringify({ ...N.pack(), id: 2 })); off(); N.gotState(2, m); const q = G.net.players.get(2).R; ok('다른 화면에 급정지 전달', m.brake > 0 && q.S.brake > 0); fr(3); const w = q.bkW; N.gotState(2, { ...m, ts: m.ts + 50, brake: 'x' }); ok('자세가 섞이고 잘못된 값은 무시', w > 0.3 && q.S.brake === 0); N.drop(2);
   G.setSwing(true); go(P / 2, 0.98, 0, 0, 0, 0, 0); S.ground = true; key('KeyW'); fr(50); const v = Math.hypot(S.v.x, S.v.z); key('KeyZ'); fr(24); ok(`땅에서 ${v.toFixed(0)}m/s → 0.4초 뒤 ${Math.hypot(S.v.x, S.v.z).toFixed(1)}m/s`, v > 8 && Math.hypot(S.v.x, S.v.z) < 2.5 && S.ground); off(); }
+{ const X = globalThis.__fx.fx, land = (h, vz = 0) => { off(); G.setChar(0); G.start(); G.setSwing(true); go(P / 2, 0.98, 0, 0, 0, 0, 0); S.ground = true; fr(30); X.clearFx(); if (h) go(P / 2, 0.98 + h, 0, 0, 0, vz, 0); else G.jump(); fr(3); let n = 0; while (!S.ground && n++ < 900) fr(1); fr(2); return [S.landPow, X.live(3).filter((q) => q.size > 0.095 && q.p.distanceTo(S.p) < 3).length, Object.values(X.K).reduce((s, k) => s + X.live(k).length, 0), S.slide]; }, lo = land(0), hi = land(30), skim = land(1.2, 24);
+  ok(`제자리 뛰기 착지(세기 ${lo[0].toFixed(2)})는 파편 없이 잔먼지 ${lo[2]}개뿐이고, 30m 낙하(세기 ${hi[0].toFixed(2)})에는 파편 ${hi[1]}개와 알갱이 ${hi[2]}개가 난다`, lo[0] > 0.05 && lo[0] < 0.3 && !lo[1] && lo[2] > 0 && lo[2] < 12 && hi[0] > 0.9 && hi[1] > 3 && hi[2] > lo[2] * 3);
+  ok(`빠르게 스치듯 내려서면(미끄러짐 ${skim[3]}, 자세용 세기 ${skim[0].toFixed(2)}) 파편이 튀지 않는다: ${skim[1]}개`, skim[3] && skim[0] >= 0.65 && !skim[1]); }
 ok('비정상 값 없음(급정지)', !nan);
+// 벽 앞의 카메라(loop.js). 둘레 6m 에 다른 것이 없는 높고 넓은 건물의 +x 쪽 벽 앞에서 잰다
+{
+  G.setChar(0); G.start(); G.setSwing(false); off(); G.mods.tale.stopTale(); for (const q of G.crowd) q.p.y = -99;
+  const C = G.camera.position, U = G.mods.surface.U.uNear, all = [...new Set(G.near(-300, -300, 300, 300))], mid = (b) => (b.z0 + b.z1) / 2 + 1.3;
+  const b = all.find((b) => b.y0 <= 0.2 && b.y1 > 8 && b.x1 - b.x0 > 20 && b.z1 - b.z0 > 20 && !all.some((q) => q !== b && q.y1 > 0.3 && q.y0 < 5 && q.x0 < b.x1 + 6 && q.x1 > b.x1 + 0.1 && q.z0 < mid(b) + 6 && q.z1 > mid(b) - 6)), z = mid(b);
+  const inBox = (p) => G.near(p.x, p.z, p.x, p.z).some((q) => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && p.y > q.y0 && p.y < q.y1);
+  const hold = (x, y, z, n, f) => { for (let i = 0; i < n; i++) { S.p.set(x, y, z); S.prev.copy(S.p); S.v.set(0, 0, 0); S.ground = true; S.air = 0; f?.(i); G.frame(F); } };
+  G.cam.yaw = Math.PI / 2; G.cam.pitch = 0.15; hold(b.x1 + 0.6, 1.1, z, 90); const d1 = C.x - b.x1, up = C.y - S.p.y - 0.85, n1 = U.value; G.mods.game.setMode(1); hold(b.x1 + 0.6, 1.1, z, 2); const n2 = U.value; G.mods.game.setMode(2); G.setView(true); hold(b.x1 + 0.6, 1.1, z, 2); const n0 = U.value; G.setView(false);
+  ok(`벽을 0.6m 뒤에 두면 카메라는 벽 앞 ${d1.toFixed(2)}m 에 서고 어깨 위로 ${up.toFixed(2)}m 오른다. 가까운 몸 비우기: 3인칭 ${n1}, 싸울 때 ${n2}, 1인칭 ${n0}`, d1 > 0.18 && d1 < 0.6 && up > 0.25 && n1 === 1 && n2 > 1 && n0 === 0);
+  let ins = 0, out = 0, pb = null; hold(b.x1 + 0.45, 1.1, z, 60);
+  hold(b.x1 + 0.45, 1.1, z, 361, (i) => { if (i) { const d = Math.hypot(C.x - S.p.x, C.z - S.p.z); ins += inBox(C); if (pb !== null) out = Math.max(out, d - pb); pb = d; } G.cam.yaw = Math.PI / 2 + (i / 180) * Math.PI; });
+  ok(`벽에서 0.45m 에 서서 카메라를 두 바퀴 돌릴 때: 벽 속에 든 프레임 ${ins}, 한 프레임에 멀어지는 최대 ${out.toFixed(2)}m`, !ins && out < 0.45);
+  const side = [0.45, 1, 2].map((g) => { G.cam.yaw = 0; hold(b.x1 + g, 1.1, z, 90); return +(C.x - b.x1).toFixed(2); }); // cam.yaw 0 이면 어깨 쪽이 벽이다
+  ok(`벽을 어깨 쪽에 끼고 설 때 카메라와 벽 사이: 0.45m 에서 ${side[0]}, 1m 에서 ${side[1]}, 2m 에서 ${side[2]}`, side[0] > 0.43 && side[1] > 0.68 && Math.abs(side[2] - 1.4) < 0.03);
+  const thin = all.filter((q) => Math.max(q.x1 - q.x0, q.z1 - q.z0) < 0.5 && q.y1 - q.y0 > 3).slice(0, 12); let clear = 0; G.cam.pitch = 0;
+  for (const t of thin) { hold((t.x0 + t.x1) / 2 + 0.6, t.y0 + 1.1, t.z1 + 1.2, 40); clear += Math.hypot(C.x - S.p.x + 0.6, C.z - S.p.z) > 3.5; } // 보는 점과 카메라 사이에 기둥이 선다
+  ok(`가는 기둥 ${thin.length}개를 1.2m 뒤에 두고 설 때 카메라가 당겨지지 않은 곳 ${clear}`, thin.length > 0 && clear > thin.length / 2);
+}
 if (process.env.IMG) save(sh, 'test/out/A/move.png');
 process.exit();

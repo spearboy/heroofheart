@@ -31,10 +31,14 @@ export function initWorld() {
   initRide();
   initToys();
 }
+const own = S.p; // 내 몸의 자리. 이야기 장면이나 관전 중에는 loop.js 가 S.p 를 화면이 보는 곳으로 바꿔 끼운다(tag.js 와 같다)
 export function updateWorld(dt) {
   const heroes = (walkers.heroes = [S, ...[...net.players.values()].map((q) => q.R.S)]);
   streamStatics();
+  const at = S.p;
+  S.p = own; // 내 몸의 일(쓰러짐, 물에 빠짐, 기지로 옮기기)은 내 자리로 한다: 이야기 무대나 보던 사람의 자리가 대신 옮겨졌다
   updateCombat(dt);
+  S.p = at;
   if (G.mode === 'tag') updateTag(dt);
   else {
     updateEvents(dt);

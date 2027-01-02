@@ -58,13 +58,15 @@ export function talk(w, t, sec = 4.2) {
   sayT = sec;
   if (t && w === G.me?.ci) G.me.say = [t, sec]; // 내 영웅이 말한다: 얼굴이 읽는 값(models.js 의 faceOf)
 }
-const EDGE = [0, 35, 65, 100].map((y, k) => Array.from({ length: 17 }, (_, i) => [(i / 16) * 100, y + (y % 100 ? sin(i * 2.3 + k * 5) * 1.5 + sin(i * 5.1 + k) * 0.9 : 0)]));
+// 찢긴 금은 둘째 줄과 넷째 줄 아래의 빈 띠를 지난다(제목 41 + 줄마다 41, 종이 높이 349 기준). 글자 허리를 자르면 덜 그려진 화면처럼 보였다
+const EDGE = [0, 38.9, 62.4, 100].map((y, k) => Array.from({ length: 17 }, (_, i) => [(i / 16) * 100, y + (y % 100 ? sin(i * 2.3 + k * 5) * 0.8 + sin(i * 5.1 + k) * 0.45 : 0)]));
 const clip = (i) => `polygon(${[...EDGE[i], ...[...EDGE[i + 1]].reverse()].map(([x, y]) => `${x.toFixed(1)}% ${y.toFixed(1)}%`).join()})`;
 // n 조각까지 맞춘 문서. 조각마다 같은 종이를 찢긴 모양으로 오려 겹친다
 export function docHtml(k, n) {
   const [title, rows, stamp] = CLUE[k].doc,
     body = `<h4>${title}</h4>${rows.map(([a, b, hot]) => `<p>${a ? `<span>${a}</span>` : ''}<b${hot ? ' class="hot"' : ''}>${b}</b></p>`).join('')}<em>${stamp}</em>`;
-  return `<div class="doc${n > 2 ? ' full' : ''}">${[0, 1, 2].map((i) => `<div class="${i < n ? (i === n - 1 ? 'new' : '') : 'gap'}" style="clip-path:${clip(i)}"${i < n ? '' : ' aria-hidden="true"'}>${i < n ? body : ''}</div>`).join('')}</div>`;
+  // 아직 없는 조각은 빗금 친 빈자리와 글로 보인다: 비워 두면 덜 그려진 화면처럼 보였다
+  return `<div class="doc${n > 2 ? ' full' : ''}">${[0, 1, 2].map((i) => `<div class="${i < n ? (i === n - 1 ? 'new' : '') : 'gap'}" style="clip-path:${clip(i)}"${i < n ? '' : ' aria-hidden="true"'}>${i < n ? body : `<i style="top:${[19, 51, 81][i]}%">아직 찾지 못한 조각</i>`}</div>`).join('')}</div>`;
 }
 let docT = 0;
 export function showDoc(k, n) {

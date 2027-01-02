@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FA, PI, Q, S, SH, TH, UA, V, clamp, cos, lerp, sin } from './core.js';
 import { h01 } from './city.js';
 import { scene } from './view.js';
-import { U as SURF } from './surface.js';
+import { U as SURF, nearFade } from './surface.js';
 import { modelBody, modelOf } from './models.js';
 
 export const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
@@ -672,7 +672,8 @@ export const ROPES = [
     zig: 1,
     link: () => new THREE.TorusGeometry(0.1, 0.011, 5, 10).rotateX(PI / 2 - 0.4),
     turn: (i, t) => i * 2.4 + t * 14,
-    tip: () => new THREE.IcosahedronGeometry(0.2, 0),
+    // 손안에서 사방으로 튀는 방전: 작은 알맹이와 길이가 제각각인 가는 가시 일곱
+    tip: () => mergeGeometries([new THREE.IcosahedronGeometry(0.045, 1), ...[0.26, 0.17, 0.22, 0.13, 0.24, 0.15, 0.19].map((l, i) => new THREE.OctahedronGeometry(l).scale(1, 0.07, 0.07).rotateZ(i * 0.9).rotateY(i * 2.4))]),
     fx: [0x8fd0ff, 0xffffff],
     path(o, u, L, t, r, A, B) {
       const i = Math.round(u * 20),
@@ -716,15 +717,17 @@ export function makeRope(k) {
   return { d, core, links, tip, all: [core, links, tip] };
 }
 // 다친 만큼 그을음이 번지고 갈라진 틈이 빛난다. 좌표는 관절 기준이라 움직여도 무늬가 붙어 있다
-export const scorch = (m, u, c) => {
+export const scorch = (m, u, c, near = SURF.uNear) => {
   m.onBeforeCompile = (s) => {
     s.uniforms.dmg = u;
+    s.uniforms.uNear = near;
     s.uniforms.uDay = SURF.uDay;
     s.uniforms.dmgC = { value: new THREE.Color(c) };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDmg;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDmg = position * 11.0;');
-    s.fragmentShader = s.fragmentShader
+    // 내 몸은 다른 사람보다 조금 더 가까이까지 남긴다: 벽 앞에서 1.5m 쯤 당겨진 카메라에는 온전히 보여야 한다
+    s.fragmentShader = nearFade(s.fragmentShader, '.7', '1.3')
       .replace(
         '#include <common>',
         `#include <common>
@@ -1485,6 +1488,7 @@ export function makeRig(ci, state) {
     scG.setAttribute('uv1', new THREE.Float32BufferAttribute(Array.from({ length: SR * SW }, (_, i) => [(i % SW) / (SW - 1), ((i / SW) | 0) / (SR - 1)]).flat(), 2));
     scarf.material.setValues({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.9, alphaTest: 0.5 });
   }
+  scarf.material.onBeforeCompile = (s) => ((s.uniforms.uNear = SURF.uNear), (s.fragmentShader = nearFade(s.fragmentShader, '.7', '1.3'))); // 몸과 함께 비운다
   scarf.frustumCulled = false;
   scarf.castShadow = true;
   scarf.visible = !!ch.ribbon;

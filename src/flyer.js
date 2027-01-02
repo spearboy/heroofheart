@@ -276,8 +276,9 @@ const jetU = { t: { value: 0 } },
       vertexShader: `varying float y;varying float f;uniform float t,k;
 void main(){y=-position.y;float w=mix(1.,.12,smoothstep(.1,1.,y))*(1.+.35*sin(min(1.,y*6.)*3.1416)*k)*(1.+.08*sin(y*22.-t*60.));vec3 p=vec3(position.x*w,position.y,position.z*w);
 vec4 m=modelViewMatrix*vec4(p,1.);vec3 n=normalize(normalMatrix*vec3(position.x,.0,position.z));f=abs(dot(n,normalize(-m.xyz)));gl_Position=projectionMatrix*m;}`,
+      // 도형 가장자리의 화소는 보간값이 범위를 조금 벗어난다. 음수를 거듭제곱하면 그 화소가 검은 점이 되어 불꽃 둘레에 줄지어 박혔다
       fragmentShader: `varying float y;varying float f;uniform float t,k;uniform vec3 c;
-void main(){float d=.72+.28*sin(y*26.-t*70.)*(1.-y),a=pow(f,1.6)*pow(1.-y,1.5)*d*(.85+.15*sin(t*83.));
+void main(){float d=.72+.28*sin(y*26.-t*70.)*(1.-y),a=pow(max(0.,f),1.6)*pow(max(0.,1.-y),1.5)*d*(.85+.15*sin(t*83.));
 vec3 o=mix(c*1.6,vec3(1.,1.,.96)*2.6,smoothstep(.45,1.1,a*(1.5-y)));gl_FragColor=vec4(o*a*min(1.,k*2.5),1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -306,7 +307,7 @@ export function flyerFx(R, dt) {
   if (want > 0.3 && R.jetK < 0.05 && dt > 0) {
     // 점화
     const f = V(s.p.x, s.p.y - HH + 0.1, s.p.z);
-    flash(s.p, 0x35e6c4, 0.8);
+    flash(s.p, 0x35e6c4, 0.45);
     ring(f, UP, 1.8, 0.3, 0x9ff2e2);
     smokeUp(f, 5, 0xb9bcc2, 0.5);
     sfx('ignite', f);

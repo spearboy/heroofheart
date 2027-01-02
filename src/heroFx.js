@@ -497,7 +497,7 @@ export function hookFx(R, r) {
   const p = r.a,
     c = R.ch.col[4],
     n = V().copy(R.S.p).sub(p).normalize();
-  const up = R.S.wall?.up; // 벽을 오를 때는 1초에 두 번씩 걸린다: 소리와 이펙트를 줄인다
+  const up = R.S.wall?.up; // 벽을 오를 때는 1초에 두 번씩 걸린다: 소리를 줄이고 고리는 그리지 않는다
   sfx('hook' + R.ci, p, (R === G.me ? 1.6 : 1) * (up ? 0.5 : 1));
   spark(p, R.ci === 1 ? 22 : 8, 6, n, c);
   star(p, 0.7, HC[R.ci], 0.13);
@@ -508,7 +508,7 @@ export function hookFx(R, r) {
   } else if (R.ci === 1) {
     dust(p, 10, 5, 0.3);
     chips(p, 9, 6, 0x9a9298, n);
-    ring(p, n, 2, 0.3, 0xd8dde2);
+    if (!up) ring(p, n, 2, 0.3, 0xd8dde2);
     if (R === G.me) G.shake = Math.max(G.shake, up ? 0.14 : 0.28);
   } else if (R.ci === 2) {
     leaves(p, 9, 3, n);
@@ -516,7 +516,7 @@ export function hookFx(R, r) {
   } else if (R.ci === 3) bolt(p, c, 4);
   else {
     motes(p, 9, 2.6);
-    ring(p, n, 1.5, 0.6, c);
+    if (!up) ring(p, n, 1.5, 0.6, c);
   }
 }
 // 내 캐릭터와 다른 참가자 모두 상태 변화만 보고 같은 효과를 낸다
@@ -532,18 +532,20 @@ export function updateFx(R, dt) {
   const slammed = R.wslam && !S.slam && S.quake > 1.45;
   R.wslamT = slammed ? 0.3 : Math.max(0, (R.wslamT || 0) - dt); // 강타의 충격이 나간 뒤 0.3초는 착지 이펙트를 또 내지 않는다(벤치에 닿은 다음 프레임에 땅 판정이 붙으면 충격이 두 번 나간다)
   if (slammed || (S.ground && !R.wg && S.landPow > 0.05 && !R.wslamT)) {
-    const k = slammed ? 1 : S.landPow;
-    shock(foot.clone().setY(foot.y - 0.06), UP, R.wslam ? 1.8 : k);
-    dust(foot, (8 + k * 30) | 0, 3 + k * 8, 0.18 + k * 0.26);
-    if (k > 0.3) {
-      smokeUp(foot, (k * 9) | 0, 0xb9a79e, 0.5);
-      flash(foot, c, k * 0.9);
-      spark(foot, (k * 26) | 0, 5 + k * 6, null, c);
+    /* 뛰기와 낮은 착지(4m 아래)는 발밑의 작은 먼지뿐이다(가장 높이 뛰는 제피라의 도약이 세기 0.32). 그 위로는 세기 h 에 비례해 낮게 깔리는 먼지 자락과 불꽃이 붙고,
+       파편은 높은 낙하(8m 위)에서, 돌덩이와 땅의 균열은 더 높은 낙하(12m 위)에서만 나온다. 먼지는 무릎 아래로 깔려 30m 를 떨어져도 영웅을 가리지 않는다 */
+    const k = slammed ? 1 : S.slide && S.landPow <= 0.7 ? 0.3 : S.landPow, // 미끄러지거나 전선을 타며 내려서면 자세 때문에 세기가 0.65~0.7 로 올라가 있다(moves.js, toys.js). 수직으로 찧은 것이 아니다
+      h = R.wslam ? 1 : clamp((k - 0.36) / 0.64, 0, 1);
+    if (h > 0) shock(foot.clone().setY(foot.y - 0.06), UP, R.wslam ? 1.8 : Math.max(0.29, k * 3.5 - 2.5)); // 0.3 아래의 충격은 둘레만 흔든다. 돌과 균열은 12m 위에서 떨어질 때부터 커진다
+    if (h > 0) dust(foot, (9 + h * 14) | 0, 3.5 + h * 4.5, 0.15 + h * 0.07);
+    else dust(foot, (3 + k * 7) | 0, 1.2 + k * 2, 0.12);
+    if (h > 0.2) spark(foot, (h * 12) | 0, 4 + h * 5, null, c);
+    if (h > 0.4) {
+      chips(foot, (h * 10) | 0, 2 + h * 4, 0x9a9094);
+      flash(foot, c, h * 0.35);
+      if (R.ci === 0) fire(foot, 4, 2.4, 0.2); // 잔불만: 다섯부터는 폭발이 된다
+      if (R.ci === 3) bolt(foot, c, 2);
     }
-    if (k > 0.45 && R.ci === 0) fire(foot, (k * 34) | 0, 4, 0.26);
-    if (k > 0.45 && R.ci === 3) bolt(foot, c, 5);
-    ring(foot, UP, 1.4 + k * 4.4, 0.35 + k * 0.25, 0xffe2c0);
-    if (k > 0.45) chips(foot, (k * 20) | 0, 6 * k + 2, 0x9a9094);
     if (R.wslam) {
       // 거신 낙하: 땅에 남는 열과 둘레로 솟는 증기
       const p0 = foot.clone();
@@ -559,7 +561,7 @@ export function updateFx(R, dt) {
   swingFx(R);
   chargeFx(R, foot, c, dt);
   wallFx(R, c, hs, dt);
-  if (!S.ground && R.wg && S.v.y > 4) dust(foot, 9, 3, 0.3);
+  if (!S.ground && R.wg && S.v.y > 4) dust(foot, 4, 1.6, 0.12);
   if (S.slide) {
     for (let i = 0; i < 2; i++)
       emit(foot, _e.set(S.v.x * 0.3 + rv(), 0.8 + Math.random(), S.v.z * 0.3 + rv()), {
@@ -599,7 +601,8 @@ export function updateFx(R, dt) {
       hookFx(R, r);
     }
   }
-  if (S.boost && !R.wb && !S.ride) {
+  if (S.boost && !R.wb && !S.ride && !(R.ch.fly && !(R.jetK > 0.05))) {
+    // 카르돈이 막 떠오르며 가속할 때(벽 꼭대기, 이륙)는 점화(flyer.js)만 터진다: 겹치면 고리 셋과 섬광이 온몸과 벽을 덮는다
     flash(S.p, c, 1);
     spark(S.p, 16, 7, S.v, c);
     const n = _e.copy(S.v).normalize().clone();
@@ -618,7 +621,7 @@ export function updateFx(R, dt) {
     for (const n of ['wrL', 'wrR', 'toL', 'toR']) {
       R.J[n].getWorldPosition(_f);
       const o = L[n];
-      if (o && o.distanceToSquared(_f) < 9) line(o, _f.clone(), 0.14, c, 0.28, 0, trail * 0.62);
+      if (o && o.distanceToSquared(_f) < 9) line(o, _f.clone(), 0.1, c, Math.min(0.28, 3.2 / sp), 0, trail * 0.62); // 길어야 3m 남짓: 가속하면 카메라까지 뻗어 화면을 가로지르는 막대가 된다
       (L[n] ??= V()).copy(_f);
     }
   else R.limb = null;
@@ -632,14 +635,18 @@ export function updateFx(R, dt) {
     bend(S.p, 6, 0.7);
   }
   if (S.bump) {
-    const { p, n, k } = S.bump;
+    // 스치는 정도(벽으로 초속 14m 아래)는 잔먼지와 갑옷이 긁히는 불꽃뿐이다. 파편은 그 위에서, 돌과 균열은 세게 박을 때(초속 18m 위)만
+    const { p, n, k } = S.bump,
+      h = clamp((k - 0.45) / 0.55, 0, 1);
     S.bump = null;
-    shock(p, n, k * 0.9);
-    dust(p, (6 + k * 16) | 0, 3 + k * 4, 0.4);
-    ring(p, n, 1 + k * 2.4, 0.35, 0xffe2c0);
-    chips(p, (k * 10) | 0, 3 + k * 4, 0x9a9094, n);
+    if (R.ch.fly) spark(p, (5 + k * 12) | 0, 4 + k * 5, n);
+    dust(p, h > 0 ? (9 + h * 8) | 0 : 4, 2 + k * 4, h > 0 ? 0.22 : 0.14);
+    if (h > 0) {
+      shock(p, n, Math.max(0.29, k * 1.5 - 0.6)); // 0.3 아래의 충격은 둘레만 흔든다
+      chips(p, (3 + h * 8) | 0, 3 + k * 4, 0x9a9094, n);
+      sfx('rubble', p, k);
+    }
     sfx('body', p, 0.6 + k * 0.6);
-    sfx('rubble', p, k);
     if (mine) G.shake = Math.max(G.shake, k * 0.6);
   }
   if (R.ch.fly) flyerFx(R, dt);
@@ -778,11 +785,13 @@ function wallFx(R, c, hs, dt) {
     (R.wN ??= V()).set(w.n.x, 0, w.n.z);
     const s = Math.floor(S.phase / PI),
       X = s & 1 ? 'R' : 'L';
-    if (s !== R.wStep) {
+    if (s !== R.wStep && !(w.out > 0.3)) {
+      // 발코니를 돌아 사슬에 매달린 동안(out)에는 발이 벽에 닿지 않는다
       R.wStep = s;
       R.J['to' + X].getWorldPosition(_w);
       _w.addScaledVector(R.wN, 0.04);
       grit(R, _w, R.wN, 1, c);
+      if (w.up && R.ci !== 1) chips(_w, 2, 1.4, 0x8d8288, R.wN, 0.05); // 벽을 차며 오를 때는 돌 부스러기가 떨어진다(카르돈은 grit 에 들어 있다)
       for (let i = 0; i < 3; i++) emit(_w, _e.copy(R.wN).multiplyScalar(0.8 + Math.random()).add(_b.set(rv() * 0.5, 0.2, rv() * 0.5)), { c: 0xcdbfb6, size: 0.12, life: 0.55, grow: 2, drag: 2.5, a: 0.28 });
       sfx(R.ci === 1 ? 'heavy' : 'step', _w, w.up ? 0.55 : 0.9);
     }

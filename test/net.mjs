@@ -46,6 +46,7 @@ if(role==='host'){
     const q=S.p.clone();G.keys.KeyW=true;run(60);G.keys.KeyW=false;ok('묶이면 움직이지 못함',S.p.distanceTo(q)<.01);
     run(30);const who=[T.eye];ok('잠시 뒤 다른 도망자를 관전',T.eye===2||T.eye===3);for(let i=0;i<3;i++){tag.lookNext(1);run(1);who.push(T.eye)}ok('관전 순서 '+who,new Set(who).size>=3&&who.includes(1)&&who.includes(0));
     while(T.eye!==1)tag.lookNext(1);run(2);const c=G.camera.position.distanceTo(T.bots[0].p);tag.lookNear();run(2);ok(`술래 시점 거리 ${c.toFixed(1)}m, 눈높이 ${G.camera.position.distanceTo(T.bots[0].p).toFixed(1)}m`,c<9&&G.camera.position.distanceTo(T.bots[0].p)<1.6&&S.p===P0);
+    {/* 관전하는 동안에는 S.p 가 보는 사람의 자리다(loop.js). 구역 벽이 그 자리를 되밀지 않는다 */const z0=T.zone,e=[2,3].find(i=>!T.out.has(i)),o=G.net.players.get(e),at=S.p.clone();while(T.eye!==e)tag.lookNext(1);run(30);let mv=0;T.zone=(z0+7)%G.ZONES.length;for(let i=0;i<60;i++){const a=o.R.S.p.clone();run(1);if(a.distanceTo(o.R.S.p)>8)mv++}const w=!!tag.watched();T.zone=z0;S.p.copy(at);S.prev.copy(at);S.v.set(0,0,0);run(2);ok(`관전 중에는 구역 벽이 보던 사람의 자리를 건드리지 않음 (튄 횟수 ${mv})`,w&&mv===0)}
     tag.startTag();run(2);ok('새 판이 시작되면 풀려나고 시점도 돌아옴',!S.bound&&G.cam.fp&&!tag.watched());G.setView(false);
   }
   process.exit();

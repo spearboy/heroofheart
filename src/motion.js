@@ -797,7 +797,7 @@ export function updateRope(R, dt = 0) {
       handAt(R, r.hand, _r0);
       _f.copy(r.a).sub(_r0).normalize();
       flash(_r0, c, S.wall?.up ? 0.15 : 0.45);
-      ring(_r0, _f.clone(), 0.55, 0.16, c);
+      if (ci > 1 && !S.wall?.up) ring(_r0, _f.clone(), 0.55, 0.16, c); // 불사슬과 강철 줄에는 어울리지 않고, 벽을 오를 때는 1초에 두 번씩 몸에 테가 걸린다
       if (ci === 0) fire(_r0, 4, 1.6, 0.18); // 다섯부터는 폭발이 되어 던질 때마다 불덩이가 몸을 가린다
       else if (ci === 1) smokeUp(_r0, 3, 0xc9ccd2, 0.35);
       if (ci) spark(_r0, 8, 3, _e.copy(_f).multiplyScalar(9), c);
@@ -820,9 +820,9 @@ export function updateRope(R, dt = 0) {
     if (w && (w.t += dt / REEL[ci]) >= 1) {
       // 손에 닿는 순간
       handAt(R, w.hand, _r0);
-      if (ci === 0) fire(_r0, 5, 1, 0.2);
+      if (ci === 0) fire(_r0, 3, 1, 0.16); // 다섯부터는 폭발이 된다
       else spark(_r0, ci === 1 ? 8 : 5, 2, null, c);
-      if (ci === 4) ring(_r0, UP, 0.5, 0.25, c);
+      if (ci === 4 && !S.wall?.up) ring(_r0, UP, 0.5, 0.25, c);
       sfx('hook' + ci, _r0, 0.3, 1.25);
       w = R.reel[i] = null;
     }

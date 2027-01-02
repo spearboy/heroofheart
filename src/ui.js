@@ -181,7 +181,11 @@ export function begin(again) {
   askFull(() => go(firstTime('open', () => go('title')) ? 'story' : 'title'));
 }
 G.scr = 'boot';
+// 조작법: 갈래를 고르면 그 대목만 보인다. 한 장에 다 두면 좁은 상자 안의 긴 두루마리였다
+const helpTab = () => all('#s-help section').forEach((s, i) => (s.hidden = i !== +(document.querySelector('[name=ht]:checked')?.value || 0)));
+$('htab').onchange = helpTab;
 export function initUi() {
+  helpTab();
   $('logo').classList.add('lit');
   all('[data-let]').forEach((e) => (e.innerHTML = lettering(e.textContent)));
   CHARS.forEach((q, i) => document.documentElement.style.setProperty('--c' + i, hex(q.col[4])));

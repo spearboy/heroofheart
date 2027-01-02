@@ -43,7 +43,7 @@ if (on('fail')) {
   ok(`가까이 가면 들켜서 바로 추격 ${w.toFixed(1)}초`, w > 1 && e.n === 2 && !K.evCar().won);
   e.t = e.T + 1; step(0.1); ok('시간이 지나면 실패', !V.EV.length && X.me().clue[0] === 0);
   e = begin(0, 0); ok('다시 맡으면 실패한 대목부터', e.n === 2); V.resetEvents(); ok('치우면 인물도 돌아감', !G.crowd.some((p) => p.st === 'cast'));
-  e = begin(0, 2); V.EV.length = 0; V.EV.push(e); M.enter(e, 2); step(0.2); const g = e.grip, m = step(45, () => { put(e.pts[0].clone().setX(e.pts[0].x + 300)); return V.EV.includes(e) ? undefined : false; });
+  e = begin(0, 2); V.EV.length = 0; V.EV.push(e); M.enter(e, 2); step(0.2); ok('지키는 사람의 체력은 막대로도 보임', !document.getElementById('gauge').hidden && document.getElementById('gaugei').style.transform === `scaleX(${(e.grip / 100).toFixed(3)})`); const g = e.grip, m = step(45, () => { put(e.pts[0].clone().setX(e.pts[0].x + 300)); return V.EV.includes(e) ? undefined : false; });
   ok(`지키지 않으면 실패 ${g} → ${e.grip} ${m.toFixed(0)}초`, m > 3 && !V.EV.length);
   // 기지로 돌아가지 않고 그 자리에서 다시 맡는다
   const was = e.pts[0].clone(), txt = (id) => document.getElementById(id).textContent; put(was.clone().setX(was.x + 3)); step(0.4);
@@ -51,12 +51,19 @@ if (on('fail')) {
   key('KeyF'); step(0.2); e = V.EV.find((x) => x.k === 'story');
   ok(`다시 하면 실패한 대목부터, 실패한 자리에서 ${e ? e.p.distanceTo(was).toFixed(0) : '-'}m`, e?.n === 2 && e.cl.join() === '0,2' && e.p.distanceTo(was) < 165 /* 다시 벌어지는 곳은 실패한 자리(영웅이 60m 안에 있을 때)에서 시작하고, 지킬 사람은 거기서 두 칸 안의 모퉁이에 새로 선다(mission.js enter 의 curb(site(at, 0.5, 1.8))). 가로 88 + 30.8, 세로 88 + 18.8 이라 가장 멀면 160m 다. 예전 기준 130 은 그 안쪽이어서, 두 칸씩 어긋나는 2% 쯤에서 138m 같은 값으로 깨졌다 */ && !M.canRetry());
   V.resetEvents(); step(0.1); M.mark({ cl: [0, 2], n: 2, p: was, z: 0, lv: 1 }, false); G.net.up = { open: true, send() {} }; const guest = M.canRetry(); G.net.up = null;
-  ok('참가자는 다시 맡지 못하고 방장만', !guest && !!M.canRetry()); G.net.up = { open: true, send() {} }; V.note('end', { k: 'story', cl: [0, 2], z: 0, lv: 1 }, false); G.net.up = null; ok('참가자의 실패 알림은 방장이 다시 맡는다고 알림: ' + txt('alert'), txt('alert').includes('방장이 다시 맡으면')); step(26); ok('25초가 지나면 다시 하기가 사라짐', !M.canRetry());
+  ok('참가자는 다시 맡지 못하고 방장만', !guest && !!M.canRetry()); G.net.up = { open: true, send() {} }; V.note('end', { k: 'story', cl: [0, 2], z: 0, lv: 1 }, false); G.net.up = null; ok('참가자의 실패 알림은 방장이 다시 맡는다고 알림: ' + txt('alert'), txt('alert').includes('방장이 다시 맡으면')); step(0.2); ok('다시 하기는 처음 20초만 아래 안내 줄에 크게: ' + txt('hint'), txt('hint').includes('다시 하기') && document.getElementById('hint').classList.s.has('big') && !txt('track').includes('다시 하기')); step(20.3); ok('그 뒤에는 목표 글 끝에 작게 남고 안내 줄은 비켜 줌: ' + txt('track').split('\n').pop(), !!M.canRetry() && !txt('hint').includes('다시 하기') && !document.getElementById('hint').classList.s.has('big') && txt('track').includes('실패한 임무 다시 하기')); step(5.5); ok('25초가 지나면 다시 하기가 사라짐', !M.canRetry() && !txt('track').includes('다시 하기') && document.getElementById('gauge').hidden);
   // 놓친 차나 달아난 사람을 따라 멀리 와 있으면 내가 선 곳 둘레에서 다시 벌어진다
   { const b = G.mods.cityMod.BASES.reduce((a, c) => (Math.hypot(c.x - was.x, c.z - was.z) > Math.hypot(a.x - was.x, a.z - was.z) ? c : a)), far = V.site(new S.p.constructor(b.x, 0, b.z), 1.5, 3);
     V.resetEvents(); step(0.1); M.mark({ cl: [0, 2], n: 2, p: was, z: 0, lv: 1 }, false); put(far); step(0.4); key('KeyF'); step(0.2); e = V.EV.find((x) => x.k === 'story');
     const d = e ? Math.hypot(e.p.x - S.p.x, e.p.z - S.p.z) : 999;
     ok(`멀리서 다시 하면 내가 선 곳 둘레에서 시작: 나에게서 ${d.toFixed(0)}m`, d < 170 && e.p.distanceTo(was) > 200); V.resetEvents(); }
+}
+if (on('fail')) { // 쓰러져 있는 동안 이야기 장면이 시작돼도 깨어나면 기지 앞에 선다: 장면이 도는 프레임에는 S.p 가 무대 자리라(loop.js) 무대가 대신 옮겨지고 몸은 쓰러진 곳에 남았다
+  G.start(); V.resetEvents(); const b = V.nearestBase(S.p); put({ x: b.x + 60, z: b.z + 90 }); step(0.3); S.hpMax = S.hp = 50; S.iv = 0; G.mods.combat.hurt(1e6, S.p); G.frame(1 / 60); const down = S.down > 0;
+  G.mods.tale.play('c0'); G.frame(1 / 60); const stage = G.G.taleP?.clone(); step(9);
+  const near = V.nearestBase(S.p), d = Math.hypot(S.p.x - near.x, S.p.z - (near.z + 11.5)), slid = stage && G.G.taleP ? stage.distanceTo(G.G.taleP) : 0;
+  ok(`쓰러진 채 이야기 장면이 시작돼도 깨어나면 기지 앞: ${d.toFixed(1)}m, 무대가 밀린 거리 ${slid.toFixed(1)}m`, down && !!stage && d < 3 && slid < 1);
+  G.mods.tale.stopTale(); G.start(); X.derive(true); step(0.2);
 }
 if (on('site')) {
   // 모든 의뢰 장소에서 옥상과 모퉁이가 모자라지 않고, 달아나는 길이 건물을 뚫지 않는다
@@ -126,6 +133,7 @@ if (on('shot')) {
   const C = G.mods.viewMod.camera, B = G.mods.cityMod.BASES, P = S.p.constructor, bad = []; let N = 0, moved = 0;
   const AW = G.mods.cityDetail.detailTypes.awning.slots, awn = (p, r) => { let up = 0, down = 0; for (const i of AW.used) if (Math.hypot(AW.src[i * 16 + 12] - p.x, AW.src[i * 16 + 14] - p.z) < r) AW.src[i * 16 + 5] ? up++ : down++; return [up, down]; }; let furl = 0, kept = 0; // 차양 자리의 세로 크기가 0 이면 걷힌 것
   const cut = (a, b) => { for (let u = 0.04; u < 1; u += 0.04) if (inside(new P().lerpVectors(a, b, u))) return 1; return 0; };
+  let ends = 0; const tight = [], blind = [], RY = G.mods.rays, UN = G.mods.surface.U.uNear; // 대화가 끝나 조작으로 돌아온 첫 화면
   for (let r = 0; r < 24; r++) {
     V.resetEvents(); step(0.1); put(B[r % B.length]); const e = begin(0, 0), a = r * 1.31, at = e.pts[0];
     step(3, () => { put({ x: at.x + Math.sin(a) * 3.4, y: at.y, z: at.z + Math.cos(a) * 3.4 }); return e.c ? false : undefined; });
@@ -135,9 +143,12 @@ if (on('shot')) {
     if (inside(S.p)) bad.push(w + ' 영웅이 건물 속');
     { const [up, down] = awn(n.p, 6.9); kept += up; furl += down; }
     step(30, (i) => { if (!film()) return false; if (i % 12) return; const h = new P(S.p.x, S.p.y + 0.66, S.p.z), m = new P(n.p.x, n.y + 1.55 * n.r.h, n.p.z);
+      if (UN.value) { if (i < 60) bad.push(w + ' 대화 장면에서 가까운 몸을 비움'); return false; } // 장면이 끝나고 안내 글이 바뀌기까지 몇 프레임은 이미 뒤따르는 카메라다
       if (inside(C.position) || cut(C.position, h) || cut(C.position, m)) { bad.push(w + ' 가림'); return false; } });
+    if (!film()) { step(0.4); ends++; const a = G.cam.yaw; if (Math.hypot(C.position.x - S.p.x, C.position.z - S.p.z) < 2.5) tight.push(w); if (RY.cast({ x: S.p.x, y: S.p.y + 0.85, z: S.p.z }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 8, null, 0.5) < 8) blind.push(w); }
   }
   V.resetEvents(); ok(`대화 장면 ${N}번: 인물 앞에 선 것 ${moved}번${bad.length ? ' 문제 ' + bad.join(' / ') : ''}`, N === 24 && !bad.length);
+  ok(`대화가 끝난 첫 화면 ${ends}번: 카메라가 뒤에서 막혀 당겨진 곳 ${tight.length}, 앞이 8m 안에서 벽에 막힌 곳 ${blind.length}${tight.length + blind.length ? ' 문제 ' + [...tight.map((x) => x + ' 뒤'), ...blind.map((x) => x + ' 앞')].join(' / ') : ''}`, ends > 20 && tight.length + blind.length < 2); // 컨테이너 사이처럼 어느 쪽도 트이지 않은 자리가 가끔 걸린다
   // 차양: 가게 쪽을 찍으면 화면 위쪽을 덮으므로 대화 동안에는 인물 둘레의 것을 걷고, 끝나면 도로 편다(toys.js 의 furl)
   { const fp = G.cam.fp; G.cam.fp = true; step(0.1); ok(`대화 동안 인물 둘레 7m 의 차양: 걷힌 것 ${furl}장, 남은 것 ${kept}장, 대화가 끝난 뒤에도 걷혀 있는 것 ${awn(S.p, 1e9)[1]}장`, furl > 0 && !kept && !awn(S.p, 1e9)[1]); G.cam.fp = fp; } /* 어깨 너머 카메라로 돌아오면 그 카메라가 밑에 든 차양은 말려 있는 것이 맞다(toys.js 의 rollAwnings). 대화 때문에 걷힌 것이 남았는지만 보려고 1인칭으로 센다 */
   // 옥상에서 붙잡은 사람을 지킬 때: 바로 아래 보도로 함께 내려온다
@@ -160,7 +171,7 @@ if (on('shot')) {
     V.resetEvents(); step(0.1); const e = begin(0, 0); step(0.3); const at = S.p.clone(), w = `${at.x.toFixed(0)},${at.z.toFixed(0)}`; M.enter(e, 4); step(0.3);
     if (!film()) continue; // 둘레가 막힌 자리에서는 자막으로만 듣는다
     solo++; if (S.p.distanceTo(at) > 0.6) bad3.push(w + ' 자리가 바뀜');
-    step(20, (i) => { if (!film()) return false; if (i % 12) return; const h = new P(S.p.x, S.p.y + 0.66, S.p.z), d = C.position.distanceTo(h);
+    step(20, (i) => { if (!film() || UN.value) return false; /* uNear 가 켜졌으면 장면은 끝났고 안내 글만 몇 프레임 늦다 */ if (i % 12) return; const h = new P(S.p.x, S.p.y + 0.66, S.p.z), d = C.position.distanceTo(h);
       if (inside(C.position) || cut(C.position, h) || d > 3.6 || d < 0.7) { bad3.push(`${w} 가림 ${inside(C.position)}${cut(C.position, h)} ${d.toFixed(1)}m`); return false; } });
     step(0.3); if (V.EV.includes(e) || film()) bad3.push(w + ' 안 끝남');
   }

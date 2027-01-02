@@ -211,6 +211,10 @@ export function drop(id, quiet) {
   net.players.delete(id);
   if (!quiet) msg(q.name + ' 님이 나갔어요');
 }
+// 묶음이 닿은 때는 실제 시계로 잰다. net.now 는 프레임이 시작한 때라, 그것으로 재면 화면이 한 번 멈칫할 때마다 그 사이에 닿은 묶음이
+// 일찍 온 것으로 적혀 기준(q.off)이 내려앉고, 뒤의 묶음이 모두 늦은 것으로 읽혀 재생이 0.25초까지 늦어졌다
+// (net.real 은 화면이 돌 때 loop.js 가 켠다. 점검은 흉내 시계 net.now 로만 돈다)
+const heard = () => (net.real ? performance.now() / 1000 : net.now);
 export function gotState(id, m) {
   if (!Number.isInteger(id) || id < 0 || id >= MAXP || id === net.id || !vec(m.p) || !vec(m.v) || !num(m.y) || !int(m.c, 0, CHARS.length - 1))
     return false;
@@ -240,12 +244,13 @@ export function gotState(id, m) {
   q.seen = performance.now();
   q.ping = int(m.pg, 1, 5000) ? m.pg : 0;
   // 보낸 시각 순서로 쌓아 두고 조금 늦춰 사이를 이어 그린다. 늦추는 폭은 회선의 흔들림에 맞춘다
-  const d = net.now - ts;
+  const d = heard() - ts;
   if (Math.abs(d - q.off) > 2 || ts < q.ts - 5) Object.assign(q, { buf: [], late: [] }); // 처음이거나 시계가 바뀌었다
   q.late.push(d);
   if (q.late.length > 40) q.late.shift();
   q.off = Math.min(...q.late); // 최근 2초 가운데 가장 빨리 온 것이 기준
-  q.jit += (d - q.off - q.jit) * (d - q.off > q.jit ? 0.25 : 0.02);
+  const e = Math.max(0, net.now - ts - q.off); // 늦은 폭은 마지막 프레임이 시작한 때까지만 센다: 내 화면을 계산하느라 늦게 읽은 만큼은 회선이 늦은 것이 아니다
+  q.jit += (e - q.jit) * (e > q.jit ? 0.25 : 0.02);
   q.ts = ts;
   q.buf.push({ t: ts, p: V(...m.p), v: V(...m.v), y: m.y });
   if (q.buf.length > 12) q.buf.shift();
@@ -369,11 +374,14 @@ export function updateRemote(q, dt) {
   const R = q.R,
     s = R.S;
   q.age += dt;
-  // 재생 시계: 목표 시각에 맞추되 빠르기를 8%(많이 어긋나면 50%) 안에서만 바꿔 튀지 않게 한다
-  const want = net.now - q.off - clamp(0.056 + q.jit * 1.25, 0.06, 0.25);
-  const gap = want - q.r,
+  // 재생 시계: 화면 시계(net.now)로 흐른 만큼 간다. 게임 시간(dt)으로 돌리면 타격 멈칫이나 느린 화면(dt 가 줄거나 잘린다)에서 남의 모습이 뒤처졌다가 빨리 감겼다.
+  // 이 프레임은 한 프레임 뒤에야 화면에 나오므로 그만큼(0.05초까지) 앞을 겨눈다. 목표 시각에는 빠르기를 8%(많이 어긋나면 50%) 안에서만 바꿔 맞춰 튀지 않게 한다
+  const real = clamp(net.now - (q.now ?? net.now), 0, 0.5);
+  q.now = net.now;
+  const want = net.now + Math.min(real, 0.05) - q.off - clamp(0.056 + q.jit * 1.25, 0.06, 0.25);
+  const gap = want - q.r - real,
     most = Math.abs(gap) > 0.12 ? 0.5 : 0.08;
-  q.r = Math.abs(gap) < 0.5 ? q.r + dt * (1 + clamp(gap * 2, -most, most)) : want;
+  q.r = Math.abs(gap) < 0.5 ? q.r + real * (1 + clamp(gap * 2, -most, most)) : want;
   const B = q.buf,
     r = q.r;
   while (B.length > 2 && B[1].t <= r) B.shift();

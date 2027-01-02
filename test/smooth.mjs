@@ -9,16 +9,16 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 // 실제 화면처럼 프레임 간격이 조금씩 흔들린다
 const steps = { '60프레임': () => 1 / 60, '45프레임 흔들림': () => (rnd() < 0.35 ? 1 / 30 : 1 / 60) };
 function watch(n, dtf, each) {
-  let a = null, b = null, worst = 0, sum = 0, cnt = 0, top = 0, at = 0;
+  let a = null, b = null, worst = 0, sum = 0, cnt = 0, top = 0, at = 0, ins = 0, most = 0;
   for (let i = 0; i < n; i++) {
     each?.(i);
     const dt = dtf();
     G.frame(dt);
     const r = G.camera.position.clone().sub(G.me.root.position), v = b ? r.clone().sub(b).divideScalar(dt) : null;
     if (a && v) { const j = v.clone().sub(a).length() * dt; if (i > 20) { sum += j; cnt++; if (j > worst) { worst = j; at = i; } if (process.env.LOG && j > 0.08) console.log(i, 'j', (j * 100).toFixed(0), 'r', r.length().toFixed(2), 'v', S.v.length().toFixed(1), S.rope.on ? 'rope' : '', S.ground ? 'ground' : '', 'p', S.p.toArray().map((x) => x.toFixed(1)).join(',')); } }
-    a = v; b = r; top = Math.max(top, S.v.length());
+    a = v; b = r; top = Math.max(top, S.v.length()); const p = G.camera.position; ins = G.near(p.x, p.z, p.x, p.z).some((q) => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && p.y > q.y0 && p.y < q.y1) ? ins + 1 : 0; most = Math.max(most, ins);
   }
-  return { worst, mean: sum / cnt, top, at };
+  return { worst, mean: sum / cnt, top, at, most };
 }
 const say = (r) => `평균 ${(r.mean * 100).toFixed(1)}cm, 최대 ${(r.worst * 100).toFixed(0)}cm, 최고 속도 ${r.top.toFixed(0)}m/s (${r.at})`;
 for (const [n, f] of Object.entries(steps)) {
@@ -32,7 +32,7 @@ for (const [n, f] of Object.entries(steps)) {
     G.setChar(2); G.start(); S.p.y = 60; S.prev.copy(S.p); S.ground = false; G.setSwing(true); key('KeyW', true);
     const r = watch(900, f, (i) => { if (i % 95 === 5) G.grab(); if (i % 95 === 70) G.releaseAll(); G.cam.yaw = 0; });
     key('KeyW', false); G.releaseAll();
-    ok(`스윙 ${n}`, r.mean < 0.02, say(r));
+    ok(`스윙 ${n}`, r.mean < 0.02 && r.most < 9, `${say(r)}, 카메라가 이어서 벽 속에 든 프레임 ${r.most}`);
   }
 }
 // 줄 던지기: 손이 뒤로 갔다가 던지고, 줄이 걸린 뒤에 몸이 끌려가며, 손과 몸의 방향이 한 프레임에 튀지 않는다

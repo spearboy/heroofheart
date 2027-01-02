@@ -30,8 +30,7 @@ export function setMode(m) {
   S.fight = m === 1;
   if (m) releaseAll();
   if (m !== 1) dropFight(S.hold); // 사슬로 잡은 사람은 모드를 바꿔도 놓지 않는다
-  msg([G.me.ch.fly ? '비행 모드' : '스윙 모드', '전투 모드', '일반 모드'][m]);
-}
+} // 모드 이름은 화면 가운데(영웅의 몸, 적의 얼굴, 피해 숫자 위)에 띄우지 않는다. 왼쪽 아래 모드 표시가 알린다(hud.js)
 export const setSwing = (on) => setMode(on ? 0 : 2),
   nextMode = () => setMode(S.swing ? 1 : S.fight ? 2 : 0);
 const dropFight = (keep) => {
@@ -98,7 +97,7 @@ export function start(keep) {
   document.body.classList.add('play');
   document.activeElement?.blur();
   if (keep !== true && $q('[name=gm]:checked')?.value === 'tag') startTag();
-  else msg(G.me.ch.fly ? '뛰어오르면 추진기가 켜집니다' : '건물 사이로 뛰어내려 줄을 거세요');
+  else if (me().tut == null) msg(G.me.ch.fly ? '뛰어오르면 추진기가 켜집니다' : '건물 사이로 뛰어내려 줄을 거세요'); // 새 칸에서는 첫 걸음 안내가 차례로 알려 준다(hud.js)
   if (G.mode === 'city') firstTime('hero' + G.me.ci); // 처음 나서는 영웅은 자기 과거를 본다
 }
 // 키 이름이 바뀌면 다시 쓴다

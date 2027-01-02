@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { G, clamp } from './core.js';
 import { camera, renderer, scene } from './view.js';
 import { bytes, faceOf } from './models.js';
-import { surf } from './surface.js';
+import { nearFade, surf } from './surface.js';
 
 const PX = 96, // 한 사람이 쓰는 텍셀: 뼈 25 × 3줄, 체형 1, 입은 부품 1, 색 16
   PER = 16, // 텍스처 한 줄에 들어가는 사람. 줄 단위로만 부분 전송이 되므로 나란히 채운다
@@ -50,7 +50,7 @@ float ws=1./dot(aWgt,vec4(1.));k0*=ws;k1*=ws;k2*=ws;}
 const POS = /* glsl */ `
 transformed+=aFem*(.125*pS.x)+aFat*(.04*pS.y);
 #ifdef FACE
-transformed+=aGasp*(.04*pS.w)+aOld*(.04*pS.z);
+transformed+=aGasp*(.04*max(pS.w,0.))+aOld*(.04*pS.z);
 #endif
 #ifdef FACES
 {vec4 f[3]=vec4[3](pp(93),pp(94),pp(95));ivec2 fs=textureSize(tFace,0);int fx=gl_VertexID%fs.x,fy=gl_VertexID/fs.x,fh=fs.y/12; // 얼굴 모양키 열둘: 사람마다 세기 열두 개, 점마다 이동량(tFace)
@@ -61,26 +61,84 @@ for(int i=0;i<12;i++){float w=f[i/4][i%4];if(w!=0.)transformed+=w*texelFetch(tFa
 const NORMAL = /* glsl */ `
 {vec3 q=normalize(objectNormal+aNFem*(2.*pS.x));objectNormal=vec3(dot(k0.xyz,q),dot(k1.xyz,q),dot(k2.xyz,q));}
 {int ab=int(aSlot.x+.5);vA=pp(77+ab%16);vB=pp(77+ab/16);vC=pp(77+int(aSlot.y+.5));vAO=aSlot.w/255.;}
+#ifdef FACES
+vFace=vec4(pS.z,pS.x,max(-pS.w,0.),dot(pp(95).xyz,vec3(1.)));
+#endif
+`;
+/* 가까이 잡은 얼굴(FACES)의 살결. p 는 얼굴 그림 위의 자리(0~1000, 한 칸이 약 0.24mm)이고 얼굴은 가운데(x 0)에서 접은 반쪽이다:
+   눈썹 (30~320, 265), 눈 (80~200, 332), 코밑 465, 입 (0~90, 515), 턱 끝 620, 그 아래는 목.
+   vFace: 나이(0~1, 아이는 음수), 여자, 챙 그늘, 입 벌린 정도 */
+const FACE = /* glsl */ `
+#ifdef FACES
+flat varying vec4 vFace;
+float gv(float d,float w){d/=w;return exp(-d*d);}
+float band(float a,float b,float c,float d,float x){return smoothstep(a,b,x)*(1.-smoothstep(c,d,x));}
+// 살의 높이(칸). 주름은 나이만큼 깊고, 팔자와 눈 밑은 젊은 얼굴에도 옅게 있다
+float skinH(vec2 p){
+float a=clamp(vFace.x,0.,1.),h=0.;
+h-=a*2.4*band(188.,206.,240.,258.,p.y)*(1.-smoothstep(110.,190.,p.x))*pow(.5+.5*cos((p.y+5.*sin(p.x*.028)+3.*sin(p.x*.011+1.)-205.)*.37),5.);
+h-=a*3.2*gv(p.x-12.-.06*(285.-p.y),4.)*band(238.,252.,280.,298.,p.y);
+vec2 c=p-vec2(203.,334.);float l=length(c),n=atan(c.y,max(c.x,.01));
+h-=a*2.2*band(4.,14.,34.,64.,l)*step(0.,c.x)*pow(.5+.5*cos(n*9.),4.)*(1.-smoothstep(.5,.95,abs(n)));
+vec2 b=(p-vec2(138.,335.))/vec2(78.,42.);float r=(length(b)-1.)*42.,u=smoothstep(.15,.6,b.y);
+h+=(.12+a)*u*(2.4*gv(r+11.,8.)-3.4*gv(r,5.));
+float t=clamp((p.y-452.)/105.,0.,1.);
+h-=(.16+.84*a)*5.2*gv((p.x-50.-66.*pow(t,.8))*.82,9.)*band(444.,472.,520.,566.,p.y);
+h-=a*2.2*gv(p.x-98.-.2*(p.y-525.)-5.*sin((p.y-525.)*.05),10.)*band(516.,536.,548.,592.,p.y);
+h-=a*2.6*band(668.,690.,850.,900.,p.y)*pow(.5+.5*cos((p.y+12.*sin(p.x*.012))*.137),8.);
+return h+(a*.9+.25)*(n3(vec3(p*.085,2.))-.5)+.35*n3(vec3(p*.55,6.));}
+#endif
 `;
 const swap = (s, a, b) => {
   if (!s.includes(a)) throw new Error('셰이더에 ' + a + ' 자리가 없음');
   return s.replace(a, b);
 };
 export const skinVertex = (v, color) => {
-  v = (color ? 'flat varying vec4 vA,vB,vC;varying float vAO;\n' : '') + pars(color ? 'aRow' : 'aRowS') + v;
+  v = (color ? 'flat varying vec4 vA,vB,vC;varying float vAO;\n#ifdef FACES\nflat varying vec4 vFace;\n#endif\n' : '') + pars(color ? 'aRow' : 'aRowS') + v;
   v = swap(v, '#include <skinbase_vertex>', BASE);
   if (color) v = swap(v, '#include <skinnormal_vertex>', NORMAL);
   return swap(v, '#include <skinning_vertex>', POS);
 };
 // 색표의 알파: 소수부=거칠기, 1 이상=금속, 2 이상=스스로 빛남
 export const skinFragment = (f) => {
-  f = 'flat varying vec4 vA,vB,vC;varying float vAO;\nvec3 dec(float a){return vec3(fract(a),step(1.,a)*step(a,2.),step(2.,a));}\n' + f;
+  f = 'flat varying vec4 vA,vB,vC;varying float vAO;\nvec3 dec(float a){return vec3(fract(a),step(1.,a)*step(a,2.),step(2.,a));}\n' + FACE + f;
   f = swap(f, '#include <map_fragment>', `vec4 tA=texture2D(map,vMapUv),tB=texture2D(normalMap,vNormalMapUv);
+#ifdef FACES
+vec2 fp=vMapUv*1000.,fd=fwidth(fp);bool skin=fp.x<671.&&fp.y<960.;float near=1.-smoothstep(2.,4.5,max(fd.x,fd.y)),sH=0.; // near: 화면에서 작은 얼굴은 잔결을 뺀다(뒷빛에 점점이 반짝인다)
+if(!skin&&fp.y<250.&&tA.g<.38)discard; // 수염 조각의 맨살 자리는 비워 아래의 살결이 그대로 보이게 한다
+if(skin&&fp.x<336.&&fp.y>236.&&fp.y<294.)tA.g*=(.42+.58*smoothstep(.2,.55,n3(vec3((fp.y+fp.x*.32)*.5,(fp.x-fp.y*.3)*.05,4.))))*(1.-smoothstep(175.,262.,fp.x)); // 눈썹: 붓으로 그은 띠를 털로 가르고 관자놀이로 뻗은 꼬리는 지운다
+#endif
 vec3 mR=mix(mix(dec(vA.a),dec(vB.a),tA.g),dec(vC.a),tA.b);
-diffuseColor.rgb=mix(mix(vA.rgb,vB.rgb,tA.g),vC.rgb,tA.b)*(tA.r*1.6)*mix(.4,1.,vAO);`);
-  f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(mR.x*tB.b*2.,.05,1.);');
+diffuseColor.rgb=mix(mix(vA.rgb,vB.rgb,tA.g),vC.rgb,tA.b)*(tA.r*1.6)*mix(.4,1.,vAO);
+#ifdef FACES
+if(skin){float a=clamp(vFace.x,0.,1.),bare=(1.-tA.g)*(1.-smoothstep(.45,.8,tA.b));sH=skinH(fp);
+vec3 k=vec3(1.)-vec3(.05,.066,.07)*clamp(-sH,0.,7.); // 골은 붉은 그늘로
+k*=1.-vec3(.3,.37,.33)*(.3+.7*a)*gv(length((fp-vec2(122.,322.))/vec2(112.,56.)),.85); // 눈구멍
+k*=1.-vec3(.2,.22,.2)*a*(gv(length((fp-vec2(236.,505.))/vec2(110.,64.)),.9)+.7*gv(length((fp-vec2(330.,262.))/vec2(64.,54.)),.9)); // 꺼진 볼과 관자놀이
+k*=mix(vec3(.9,.86,.86),vec3(1.06,1.05,1.05),fb(vec3(fp*.013,3.)));k*=1.-vec3(.09,.15,.19)*a*smoothstep(.64,.88,n3(vec3(fp*.07,9.))*.8+.2*n3(vec3(fp*.3,1.))); // 얼룩과 검버섯
+float jaw=max(band(478.,530.,640.,700.,fp.y)*(1.-smoothstep(270.,390.,fp.x)),gv(fp.y-488.,13.)*(1.-smoothstep(56.,92.,fp.x)));
+k*=1.-vec3(.3,.27,.23)*(1.-.65*a)*(1.-vFace.y)*step(0.,vFace.x)*jaw*(.45+.55*smoothstep(.3,.7,n3(vec3(fp*.7,5.)))); // 깎은 수염 자국
+diffuseColor.rgb*=mix(vec3(1.),k,bare)*(1.-vFace.z*(1.-smoothstep(255.,450.,fp.y)));}
+else if(fp.y>249.&&fp.y<376.&&fp.x>796.){
+if(fp.x<922.)diffuseColor.rgb*=1.-.72*vFace.z; // 눈은 챙 그늘만큼 어둡다
+else if(fp.x<953.)diffuseColor.rgb=vec3(.05,.013,.013); // 입속
+else{float x=abs(vO.x);diffuseColor.rgb=vec3(.68,.58,.45)*(.16+.4*smoothstep(.05,.7,vFace.w))*(1.-.8*smoothstep(.008,.034,x))*(1.-.45*(1.-smoothstep(.0003,.001,abs(fract(x/.0078+.5)-.5)*.0078)));}} // 이는 입을 벌린 만큼 빛을 받고 옆으로 갈수록 입속에 묻힌다
+#endif`);
+  f = swap(f, '#include <roughnessmap_fragment>', `float roughnessFactor=clamp(mR.x*tB.b*2.,.05,1.);
+#ifdef FACES
+if(skin?fp.x<112.&&abs(fp.y-514.)<9.:fp.x>922.)roughnessFactor=1.; // 입술 사이의 금과 이가 뒷빛을 받아 흰 띠처럼 빛나지 않게
+#endif`);
   f = swap(f, '#include <metalnessmap_fragment>', 'float metalnessFactor=mR.y;');
-  f = swap(f, '#include <normal_fragment_maps>', 'vec3 mapN=vec3((tB.xy*2.-1.)*normalScale,1.);normal=normalize(tbn*mapN);');
+  f = swap(f, '#include <normal_fragment_maps>', `vec3 mapN=vec3((tB.xy*2.-1.)*normalScale,1.);
+#ifdef FACES
+if(skin&&near>0.)mapN.xy-=vec2(skinH(fp+vec2(1.2,0.))-sH,skinH(fp+vec2(0.,1.2))-sH)*.8*near*(1.-tA.g);
+#endif
+normal=normalize(tbn*mapN);`);
+  f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
+#ifdef FACES
+{float in_=!skin&&fp.x>922.&&fp.y>249.&&fp.y<376.?.22:skin?mix(.25,1.,smoothstep(.1,.4,tA.r)):1.; // 뒷빛은 그림자가 없어서 머리통을 뚫고 이와 입속, 귓구멍을 비춘다
+reflectedLight.directDiffuse*=in_;reflectedLight.directSpecular*=in_;if(in_<.23)reflectedLight.indirectSpecular=vec3(0.);}
+#endif`);
   return swap(f, '#include <emissivemap_fragment>', `{vec2 q=abs((vMapUv-vec2(.638,.861))/vec2(.0098,.0089)),r=(vMapUv-vec2(.638,.861))/vec2(.0098,.0089); // 고글 유리: 테두리와 치켜뜬 두 눈금만 타오르고 나머지는 그을린 유리
 float eye=smoothstep(.26,.1,abs(r.y-(q.x-.5)*.55))*smoothstep(.12,.2,q.x)*smoothstep(.86,.74,q.x),rim=smoothstep(.8,.95,max(q.x,q.y)),scan=.8+.2*sin(r.y*40.);
 vec3 hot=diffuseColor.rgb*(.11*scan+rim*.55)+mix(diffuseColor.rgb,vec3(1.,.62,.3),.45)*eye*3.4;
@@ -110,7 +168,7 @@ function prepare(g) {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uni);
       s.vertexShader = skinVertex(s.vertexShader, true);
-      s.fragmentShader = skinFragment(s.fragmentShader);
+      s.fragmentShader = nearFade(skinFragment(s.fragmentShader)); // 카메라에 바짝 붙은 사람은 비운다(uNear 는 surf 가 넣는다)
     };
     surf(m, 'paint'); // 비, 눈, 거리별 얼룩은 다른 물체와 같게
     m.customProgramCacheKey = () => 'people';
@@ -319,7 +377,7 @@ export function put(p, L, wide, dt) {
   D[o++] = L.fem;
   D[o++] = L.fat;
   D[o++] = L.old;
-  D[o++] = L.gasp;
+  D[o++] = L.brim ? -L.brim : L.gasp;
   D.set(L.bit, o);
   D.set(L.C, o + 4);
   if (L.f) {

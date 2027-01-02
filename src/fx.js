@@ -143,7 +143,7 @@ else if(k==3.){vec3 w=normalize(vec3(fract(m.z*7.1),fract(m.z*13.7),fract(m.z*29
 else if(k>8.5){vec4 r=aQ;vec3 v=vec3(q*s,0.);p+=v+2.*cross(r.xyz,cross(r.xyz,v)+r.w*v);}
 else{vec3 ax=ln>1e-4?aQ.xyz/ln:T,sd=normalize(cross(ax,F)+R*1e-4);
 float hl=k==7.?ln*.5:k==6.?ln*.5+s*.12:k==2.?s*1.45:s+ln*.5;if(k==7.)p+=ax*ln*.5;if(k==2.)p+=ax*hl*.42;
-if(k==1.||k==5.){m.w=hl/s;float w=max(s,px);c.a*=s/w;s=w;}
+if(k==1.||k==5.){m.w=hl/s;if(k==1.){float z=1.4-.4*smoothstep(1.2,2.4,m.w);s*=z;hl*=z;}float w=max(s,px);c.a*=s/w;s=w;}
 p+=sd*q.x*s+ax*q.y*hl;}
 if(k==7.)e=vec2(ln,m.x*.5);wy=p.y;vec4 mv=viewMatrix*vec4(p,1.);vd=-mv.z;gl_Position=projectionMatrix*mv;}`,
   fragmentShader: `varying vec2 q,e;varying vec3 nn;varying float wy,vd;flat varying vec4 c,m;flat varying vec3 l;flat varying float k;varying vec4 t;flat varying vec4 o0,o1,o2;uniform sampler2D tB,tF,tS,tR,tW,tD;uniform vec4 uR;
@@ -167,8 +167,8 @@ float n=smoothstep(.02,.22,e);if(k==12.)i*=1.3;o=mix(o,i,n);cov=mix(1.,k==12.?.5
 else if(k<.5){if(r>1.)discard;float n=n3(vec3(q*1.5,s+u*.9))*.6+n3(vec3(q*4.,s+u*1.6))*.4;h=(1.-r)*1.25+(n-.5)*1.7;
 a=smoothstep(u*.75,u*.75+.55,h)*min(1.,u*10.)*(1.-u*u)*smoothstep(-.02,.45,wy);
 vec3 N=normalize(vec3(e+(n-.5)*1.3,.7)),S=(viewMatrix*vec4(uSd,0.)).xyz;o*=l+uSun*(.22+.78*max(0.,dot(N,S)*.7+.3));o*=.72+.5*n;cov=1.;}
-else if(k==1.){float y=q.y*.5+.5,w=smoothstep(0.,.8,y)*(1.-smoothstep(.86,1.,y));h=mix((1.-r)*1.2,(1.-abs(q.x)/max(w,.04))*(.3+.75*y),smoothstep(1.2,2.4,m.w));
-a=smoothstep(0.,.3,h)*(1.-u*u);o=rmp(c.rgb,h*(1.35-u*.8));cov=.4;}
+else if(k==1.){float y=q.y*.5+.5,w=smoothstep(0.,.8,y)*(1.-smoothstep(.86,1.,y));h=mix(exp(-r*r*14.)*1.2+pow(max(0.,1.-r),2.)*.3,(1.-abs(q.x)/max(w,.04))*(.3+.75*y),smoothstep(1.2,2.4,m.w)); // 느려져 둥글어진 알갱이는 하얀 공이 아니라 가운데만 뜨겁고 둘레가 스러지는 빛점이다
+a=smoothstep(0.,mix(.8,.3,smoothstep(1.2,2.4,m.w)),h)*(1.-u*u);o=rmp(c.rgb,h*(1.35-u*.8));cov=.4;}
 else if(k==2.){float y=q.y*.5+.5,n=n3(vec3(q.x*2.1,y*2.4-u*3.,s))-.5,n2=n3(vec3(q.x*5.4,y*5.2-u*6.,s+9.))-.5,n4=n3(vec3(q.x*11.,y*9.-u*9.,s+3.))-.5;
 h=(1.-abs(q.x+n*.9*y)*(1.1+y*1.3))*smoothstep(0.,.2,y-.02-q.x*q.x*.3+n2*.12)*(1.2-y*.95)+n*1.25*(.25+y)+n2*.95*(.2+y)+n4*.4*y-u*.75;
 float e=smoothstep(.0,.42,h);a=e*e*(3.-2.*e)*smoothstep(1.,.7,y)*smoothstep(-.02,.3,wy)*(1.-u*u*.6);
@@ -257,7 +257,7 @@ d=vec2(sin(g),cos(g));float rr=max(0.,R-w*(1.-v.y));vec3 o=vec3(d*rr,aW.y*v.y*v.
 F=abs(dot(normalize(cameraPosition-p),z));c.a*=smoothstep(.3,1.3,distance(p,cameraPosition));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
   fragmentShader: `varying vec2 v,d;varying float F;flat varying vec4 c,m;flat varying float R;
 ${LIB}
-void main(){float u=m.y,s=m.z*50.,y=v.y,h,a,f=max(fwidth(y),.004),cov;
+void main(){float u=m.y,s=m.z*50.,y=clamp(v.y,0.,1.),h,a,f=max(fwidth(v.y),.004),cov; // 가장자리 화소는 y 가 0 밑으로 조금 벗어나고, 음수를 거듭제곱하면 검은 점이 된다
 if(abs(m.w)>6.2){float n=n3(vec3(d*(3.+R*1.6),s+y*.7-u*1.5))*.55+n3(vec3(d*(9.+R*4.),s+y*1.6+4.))*.45,e=smoothstep(.8,.955,y)*smoothstep(1.,.965,y),b=pow(y,3.2)*(.12+.95*smoothstep(.42,.8,n));
 float k=(1.-u)*(1.-u);h=e*(.55+.75*n)+b*.55;a=clamp(e*(.35+.6*n)+b*.6,0.,1.)*k;cov=.12;}
 else{float L=abs(m.w)*R,t=v.x,hd=min(1.,u*4.2),q=clamp(t/hd,0.,1.),er=smoothstep(0.,.55,q+.12-max(0.,u-.2)*1.6);
@@ -275,7 +275,7 @@ export const ribbonMat = () =>
     // t.x 끝(1)에서 안쪽(0), t.y 새것(0)에서 옛것(1): 끝을 따라 가는 심지와 뒤로 흐르는 결
     fragmentShader: `varying vec3 v;varying vec2 t;
 ${LIB}
-void main(){float w=max(v.r,max(v.g,v.b));if(w<.004)discard;float y=t.x,n=n3(vec3(t.y*3.-uT*3.,y*9.,1.))*.6+n3(vec3(t.y*7.-uT*5.,y*21.,7.))*.4,k=clamp(1.-t.y,0.,1.);
+void main(){float w=max(v.r,max(v.g,v.b));if(w<.004)discard;float y=clamp(t.x,0.,1.),n=n3(vec3(t.y*3.-uT*3.,y*9.,1.))*.6+n3(vec3(t.y*7.-uT*5.,y*21.,7.))*.4,k=clamp(1.-t.y,0.,1.);
 float e=smoothstep(.86,.96,y)*smoothstep(1.,.985,y),b=pow(y,1.5)*smoothstep(.38,.8,n);float h=e*1.1+b*.6,a=clamp(e*.9+b*.6,0.,1.)*k*min(1.,w*1.4);vec3 o=rm2(v/w,h);float cov=.15;${END}`,
   });
 
@@ -718,6 +718,7 @@ export function spray(p, v, k, dt) {
   for (let n = dt * (14 + sp * 2.4) * k; Math.random() < n; n--) emit(p, _e.set(v.x * 0.4 + rv() * 0.7, 1 + Math.random() * 2.8 * k, v.z * 0.4 + rv() * 0.7), { k: 5, c: 0xdfeaf0, size: 0.06, life: 0.4, g: 11, drag: 0.5, a: 0.8 }); // 물방울은 잘고 많게(크고 드물면 나뭇잎이 날리는 것처럼 보였다)
 }
 export const drops = () => pt.filter((q) => q.t < q.life && q.k === 5).length; // 점검용: 살아 있는 물방울 수
+export const live = (k) => (k < 0 ? arc : pt).filter((q) => q.t < q.life && (k < 0 || q.k === k)); // 점검용: 살아 있는 알갱이(종류 k). k 가 음수면 고리와 활 면
 /* 물보라. p 수면, R 퍼지는 반지름 */
 export function splash(p, R, c = 0xcbe4ee) {
   p = _b.copy(p);

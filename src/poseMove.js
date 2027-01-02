@@ -182,6 +182,8 @@ function ascend(R, dt, K) {
   const hop = (R.hop = damp(R.hop || 0, Math.abs(pl - (R.wd ?? pl)) < 1 ? clamp(Math.abs(pl - (R.wd ?? pl)) / dt / 4, 0, 1) : 0, 14, dt));
   R.wd = pl;
   S.phase = R.lastPh + (sp * dt * 3 * PI) / HAUL;
+  // 다른 사람의 걸음은 이 화면이 따로 센다: 사슬을 던진 때부터 센 걸음에 맞춰, 던진 손과 반대쪽 무릎이 함께 올라오게 한다(moves.js 의 climbUp)
+  if (R !== G.me && S.rope.on) S.phase += wrap((S.rope.hand === 'R' ? 0 : PI) + (S.rope.t * sp * 3 * PI) / HAUL - S.phase) * (1 - Math.exp(-8 * dt));
   const ph = S.phase,
     br = sin(R.clock * 2) * 0.03 * (1 - go),
     H = S.rope.hand === 'L' ? 1 : -1, // 방금 던진 손 쪽으로 가슴이 열린다

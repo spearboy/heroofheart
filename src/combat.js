@@ -190,7 +190,7 @@ export function dodge() {
   S.v.x = d.x * 17;
   S.v.z = d.z * 17;
   S.dash = 0.2;
-  S.iv = 0.38;
+  S.iv = Math.max(S.iv || 0, 0.38); // 더 긴 무적(폭주 컷, 기지에서 깨어남)을 구르기가 줄이지 않는다
   S.roll = 0.42;
   S.dodgeCd = 0.75;
   dust(V(S.p.x, S.p.y - HH + 0.06, S.p.z), 8, 3, 0.25);
@@ -246,7 +246,7 @@ function fire4(c) {
       go = Math.min(q.d, cast(S.p, d, q.d + 1) - 0.8);
     S.v.set((d.x * go) / 0.22, Math.max(S.v.y, 0), (d.z * go) / 0.22);
     S.dash = 0.22;
-    S.iv = 0.4;
+    S.iv = Math.max(S.iv || 0, 0.4);
     for (let u = 0; u <= go; u += 2) n += strike(from.clone().addScaledVector(d, u), d, q.r + 0.6, 7, dmg, { ...q, once: S.castN });
     castFx(G.me, c.i, { q, go });
   } else if (q.k === 'chain') {

@@ -92,5 +92,27 @@ G.mods.game.boot(); ok('예전 저장 옮기기', T.slots('solo').map((h) => h.c
   const y = a ? a.boss.J.head.getWorldPosition(new G.camera.position.constructor()).y - a.boss.root.position.y : 0; ok('회상의 간부는 사람 모습으로 그려짐', !!K && !!a && a.boss.root.visible && seen(a) === 1 && y > 1.3 && y < 1.95);
   G.toMenu(); await wait(5); run(2); ok('장면이 끝나면 사람 모습도 치워짐', !!a && !a.boss.root.parent && !seen(a));
   for (const s of A.SCENE[n]) s.now = 1; A.play(n); const d = await A.prep(n); ok('샷에 now 를 주면 지금 모습', !d.has(w) && d.has(-w) && !d.get(-w)?.man); A.stopTale(); A.SCENE[n].forEach((s, i) => (keep[i] === undefined ? delete s.now : (s.now = keep[i]))); }
+{ // 새 칸의 첫 걸음(hud.js firstSteps): 하나씩 알려 주고 해 보면 넘어간다. 그동안 거리의 사건은 미뤄지고, 맡은 임무가 없으면 가까운 기지에 빛기둥과 거리가 붙는다
+  const at = () => T.me().tut, lead = () => (E('lead').hidden ? '' : E('lead').innerHTML), put = (x, y, z) => { G.releaseAll(); S.p.set(x, y, z); S.prev.copy(S.p); S.v.set(0, 0, 0); }, goal = () => E('track').textContent.split('\n').pop(),
+    climb = (w) => { put(-230.5, 1.1, -1.4); Object.assign(S, { ground: true, air: 0, fly: false }); G.cam.yaw = S.yaw = Math.PI; key(w); key('ShiftLeft'); const k = at(); run(45); const mid = !!S.wall?.up && at() === k; run(100); key(w, false); key('ShiftLeft', false); return mid; }; // 12m 건물을 달려 올라 옥상까지
+  G.toMenu(); T.wipe(); delete localStorage[K]; delete localStorage.neonhartSave; T.load(); E('q[name=gm]:checked').value = 'city'; pick('KeyW'); key('KeyI'); key('KeyI', false); make('solo', 0, 0); ok('새 칸은 첫 걸음부터', at() === 0 && file().solo[0].tut === 0);
+  E('go').onclick(); while (!S.swing) tap('KeyT'); put(22, 0.98, -300); run(30); ok('움직이기 안내, 키 이름은 키 바꾸기를 따름: ' + lead(), lead().includes('<kbd>I</kbd>') && !lead().includes('<kbd>W</kbd>') && lead().includes('움직이기'));
+  V.conf.crime = true; const t0 = V.evState(); key('KeyI'); run(70); key('KeyI', false); const t1 = V.evState(); ok('걸으면 뛰기 안내: ' + lead(), at() === 1 && lead().includes('뛰기'));
+  ok('첫 임무를 맡기 전에는 거리의 사건이 미뤄짐', t1.small === t0.small && t1.next === t0.next && !V.EV.length);
+  run(30); key('Space'); run(2); key('Space', false); run(8); ok('뛰면 모드 안내: ' + lead(), at() === 2 && lead().includes('모드 바꾸기'));
+  tap('KeyT'); run(2); ok('모드를 바꾸면 벽 오르기 안내: ' + lead(), at() === 3 && lead().includes('<kbd>Shift</kbd>') && lead().includes('벽을 타고 오릅니다'));
+  const up = climb('KeyI'); ok('오르는 동안은 그대로, 옥상에 올라서면 줄타기 안내. 스윙 모드가 아니면 돌아오라고 알림: ' + lead(), up && S.p.y > 12 && at() === 4 && lead().includes('스윙 모드로 바꾸세요')); while (!S.swing) tap('KeyT'); run(2); ok('스윙 모드에서는 줄 거는 법', at() === 4 && lead().includes('줄을 겁니다'));
+  const swing = () => { put(22, 36, -22); S.v.set(0, 0, 18); S.ground = false; run(3); G.grab(0); run(30); }; swing(); ok('줄을 타면 기지 안내: ' + lead(), at() === 5 && lead().includes('기지') && file().solo[0].tut === 5);
+  T.me().tut = 2; const wall = climb('KeyI') && at() === 2; swing(); ok('줄을 타 본 사람은 벽 오르기부터. 오를 때 쥔 사슬은 줄타기로 치지 않음', wall && at() === 3); T.me().tut = 5; T.save();
+  put(22, 0.98, -300); run(40); const hb = V.homeBase(), far = hb && Math.round(Math.hypot(hb.x - S.p.x, hb.z + 9.2 - S.p.z)); ok('맡은 임무가 없으면 가까운 기지까지의 거리: ' + goal(), !!hb && hb === V.nearestBase(S.p) && goal() === `기지에서 임무를 받으세요   ${far}m`);
+  run(60 * 15); ok('기지 안내는 잠깐만, 단계는 첫 임무까지 남음', lead() === '' && at() === 5);
+  G.toMenu(); { const f = file(); f.solo[1] = { ...f.solo[0], tut: 9 }; f.solo[2] = { ...f.solo[0], tut: 2 }; delete f.solo[1].city; delete f.solo[2].city; localStorage[K] = JSON.stringify(f); T.load(); }
+  ok('첫 걸음은 칸에 적혀 이어지고, 틀린 값과 예전 저장에는 없음', T.slots('solo')[0].tut === 5 && T.slots('solo')[1].tut === undefined && T.slots('solo')[2].tut === 2);
+  card('pick', 1); E('go').onclick(); run(5); ok('예전 저장은 안내 없이 바로 사건이 흐름', lead() === '' && V.evState().small < t1.small); G.toMenu();
+  card('pick', 0); E('go').onclick(); put(hb.x, 1.1, hb.z + 9.4); run(40); ok('기지 앞에서는 빛기둥 자리가 발밑', V.homeBase() === hb && goal().endsWith('   0m')); tap('KeyF'); tap('Digit2'); run(3);
+  ok('첫 임무를 맡으면 첫 걸음이 끝나고 기지 안내도 꺼짐', V.EV.some((e) => e.quest) && at() === undefined && !('tut' in file().solo[0]) && V.homeBase() === null && lead() === '');
+  V.conf.crime = false; V.resetEvents(); E('keyreset').onclick(); G.toMenu();
+  make('multi', 0, 1); G.start(); while (!S.swing) tap('KeyT'); put(22, 0.98, -300); run(30); T.me().tut = 1; run(2); key('Space'); run(2); key('Space', false); run(70); ok('카르돈은 뛰어서 떠올라도 모드 안내를 건너뛰지 않음: ' + lead(), S.fly && at() === 2 && lead().includes('비행, 전투, 일반'));
+  T.me().tut = 3; run(2); const air = lead(); ok('떠 있는 카르돈에게는 내려서라고, 땅에서 올라 옥상에서 날면 기지 안내: ' + air, S.fly && air.includes('<kbd>C</kbd>') && air.includes('내려서서') && climb('KeyW') && at() === 5); G.toMenu(); T.wipe(); }
 let sum = 0; for (let i = 0; i < 100; i++) sum += T.trickXp(3); ok('곡예 경험치 상한', sum <= 12);
 process.exit();

@@ -122,7 +122,7 @@ export function initRide() {
       polygonOffsetUnits: -4,
       uniforms: { k: { value: 1 } },
       vertexShader: 'varying vec2 u; void main(){ u=vec2(position.x*2.,position.z); gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }',
-      fragmentShader: 'uniform float k; varying vec2 u; void main(){ float w=.16+u.y*.84, a=smoothstep(1.,.0,abs(u.x)/w)*smoothstep(0.,.12,u.y)*pow(1.-u.y,1.6); gl_FragColor=vec4(vec3(1.,.86,.62)*a*k,1.); }',
+      fragmentShader: 'uniform float k; varying vec2 u; void main(){ float w=.16+u.y*.84, a=smoothstep(1.,.0,abs(u.x)/w)*smoothstep(0.,.12,u.y)*pow(max(0.,1.-u.y),1.6); gl_FragColor=vec4(vec3(1.,.86,.62)*a*k,1.); }',
     }),
     6,
   );

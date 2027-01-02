@@ -41,7 +41,7 @@ import { findAnchor, grab, jump, letGo, release, releaseAll, skill, step, trick 
 import { RUN, pose, updateRope, updateScarf } from './motion.js';
 import { buried } from './rays.js';
 import { ZONES, boxes, buildCity, chunks, near, streamCity, zoneAt, zoneMid, zoneOf } from './city.js';
-import { mapBase, showMap } from './map.js';
+import * as mapMod from './map.js';
 import { camera, scene } from './view.js';
 import { CHARS, makeRig } from './rig.js';
 import { frame } from './loop.js';
@@ -135,10 +135,10 @@ window.__game = {
   chunks,
   streamCity,
   skill,
-  showMap,
+  showMap: mapMod.showMap,
+  mapMod,
   scene,
   camera,
-  mapBase,
   pose,
   updateRope,
   updateScarf,
@@ -177,5 +177,7 @@ window.__game = {
 };
 import * as cityDetail from './cityDetail.js';
 import * as propsMod from './props.js';
-Object.assign(window.__game.mods, { cityDetail, propsMod }); // 도시 세부와 거리 물건 점검용
+import * as rays from './rays.js';
+import * as surface from './surface.js';
+Object.assign(window.__game.mods, { cityDetail, propsMod, rays, surface }); // 도시 세부와 거리 물건, 카메라 점검용
 window.__game.core = G; // 자유 카메라(G.cine)로 도시를 찍을 때 쓴다

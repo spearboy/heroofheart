@@ -1093,7 +1093,7 @@ function own(dt) {
     }
     if (k) {
       S.iv = Math.max(S.iv, 0.1); // 묶인 동안 다른 공격은 비켜 가지만 천천히 닳는다
-      if (S.hp > 1) S.hp = Math.max(1, S.hp - S.hpMax * 0.025 * dt);
+      if (S.hp > 1 && !G.cine) S.hp = Math.max(1, S.hp - S.hpMax * 0.025 * dt); // 연출 카메라가 도는 동안(폭주 컷과 돌아오는 0.5초)에는 닳지 않는다
     }
     S.p.copy(I.at);
     S.prev.copy(I.at);
@@ -1119,7 +1119,7 @@ function own(dt) {
   }
   if (k === 1 && I.v > 0) {
     // 감염: 오래될수록 빨리 닳는다. 가까운 감염자는 더 깊어지게 한다
-    if (S.hp > S.hpMax * 0.05) S.hp -= S.hpMax * (0.003 + I.v * 0.00006) * dt;
+    if (S.hp > S.hpMax * 0.05 && !G.cine) S.hp -= S.hpMax * (0.003 + I.v * 0.00006) * dt;
     S.calm = Math.max(S.calm || 0, 1);
     I.v -= 2.2 * dt;
     if (I.v <= 0) cure();

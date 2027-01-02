@@ -175,6 +175,17 @@ if (on('fin') || on('half')) {
     await open(5); b.hp = b.max * 0.4; run(0.6); const m0 = b.mid > 0; kill(); run(2.2); ok('처치 연출: 폭주 컷 도중에 쓰러뜨려도 처치 연출로 넘어감', m0 && !b.mid && b.bars && b.shot === 5 && R.RAID.st === 'end', `${m0} ${b.mid} ${b.shot}`);
     await open(0); R.RAID.wreck = 99.99; run(1); const lose = [R.RAID.st, R.RAID.ok, b.bars]; run(6.5); ok('실패는 연출 없이 그대로 6초 뒤에 정리됨', lose.join() === 'end,false,false' && R.RAID.st === 'off', lose.join());
   }
+  if (on('fin')) { /* 처치 컷의 넓은 화면: 간부가 길가에 섰을 때 영웅이 길의 어느 쪽에 있든 같은 거리, 찻길 가운데 띠에서 잡는다(한쪽 화면만 건물에 막혀 바짝 붙고, 인도 끝에 선 카메라 앞을 가로등 기둥이 가렸다). 가로수가 간부 옆에 있으면 두 쪽 다 나무를 등지게 잡는다 */
+    const off = (v) => Math.abs(v - Math.round(v / 44) * 44), at = () => [Math.hypot(cm.position.x - b.p.x, cm.position.z - b.p.z) / b.tall, Math.max(off(cm.position.x), off(cm.position.z))], got = [], PL = Object.values(G.mods).find((m) => m.propList).propList, poles = () => [...PL()].filter((o) => o.fixed && o.t.snap && Math.hypot(o.home.x - b.p.x, o.home.z - b.p.z) < 5).length;
+    for (const [bz, hz] of [[27.4, -3.5], [16.6, 3.5]]) for (const hx of [8, -8]) { await open(4); const x = Math.floor(b.p.x / 44) * 44 + 9.3, z = Math.floor(b.p.z / 44) * 44 + bz; b.p.set(x, 0, z); S.p.set(x + hx, 0.98, z + hz); S.prev.copy(S.p); const n0 = poles(); kill(); till(0.9); const w4 = at(), n1 = poles(); till(1.7); const w5 = at()[0]; till(b.cut - 0.5); got.push([...w4, ...at(), b.shot, Math.sin(b.side), n0, n1, w5]); }
+    ok('처치 컷: 마지막 일격의 충격으로 간부 곁(5미터 안)에 서 있던 가로등 같은 소품이 뽑혀, 카메라와 간부 사이에 기둥이 남지 않음', got.some((g) => g[6] > 0) && got.every((g) => g[7] === 0), got.map((g) => g[6] + '→' + g[7]).join(' '));
+    ok('처치 컷: 마지막 말의 가까운 화면이 모퉁이 가까이에서도 같은 거리(찻길로 당길 때 길의 옆으로만 밀어 컷 도중에 튀지 않음)', got.every((g) => g[8] > 0.7 && g[8] < 1), got.map((g) => g[8].toFixed(2)).join(' '));
+    ok('처치 컷: 간부가 길가에 서도 넓은 화면이 어느 쪽에서든 같은 거리, 찻길 가운데 띠에서 잡힘', got.every((g) => g[0] > 1.4 && g[1] > 18.9 && g[2] > 1.6 && g[3] > 18.9 && g[4] === 6), got.map((g) => g.slice(0, 4).map((x) => x.toFixed(1)).join(' ')).join(' / '));
+    ok('처치 컷: 가로수가 간부 옆에 있으면 나무를 등지는 쪽에서 잡고, 없으면 영웅 쪽에서 잡음', got[0][5] * got[1][5] < -0.9 && got[2][5] * got[3][5] > 0.9 && got[2][5] > 0.9, got.map((g) => g[5].toFixed(1)).join(' '));
+    /* 두 사람이 간부의 양쪽에 서 있어도 한 장면을 본다: 방장이 보낸 끝 메시지를 반대편에 선 손님이 받는다. 손님 화면의 간부 자리는 늘 조금(0.3m 까지) 다르다 */
+    const pair = []; let end; for (const hx of [9, -9]) { await open(4); const x = Math.floor(b.p.x / 44) * 44 + 43, z = Math.floor(b.p.z / 44) * 44 + 22; b.p.set(x, 0, z + hx / 60); S.p.set(x + hx, 0.98, z); S.prev.copy(S.p); if (end) R.gotRaid(end); else { kill(); end = JSON.parse(JSON.stringify(R.raidHi())); } till(b.cut - 0.5); pair.push([R.RAID.ok, b.side, cm.position.clone()]); }
+    ok('처치 컷: 간부의 양쪽에 선 방장과 손님이 같은 쪽에서 찍은 한 장면을 봄', end.st === 'end' && pair.every((q) => q[0]) && Math.abs(pair[0][1] - pair[1][1]) < 0.01 && pair[0][2].distanceTo(pair[1][2]) < 0.5, `쪽 ${pair.map((q) => q[1].toFixed(2)).join(' ')}, 두 카메라 사이 ${pair[0][2].distanceTo(pair[1][2]).toFixed(2)}m`);
+  }
   if (on('half')) {
     // 폭주 컷: 체력이 절반 아래로 내려가면 짧게(2.5초) 간부를 가까이 잡는다. 그동안 나는 다치지 않고 간부는 공격하지 않는다
     await open(0); const q0 = b.seq; b.poise = 1e9; R.takeHit(b.max * 0.51); run(0.1);
@@ -184,6 +195,11 @@ if (on('fin') || on('half')) {
     await open(2); R.kneel(2); b.hp = b.max * 0.4; run(1); const d0 = [b.ph, b.down > 0]; run(1.3); const d1 = [b.ph, b.mid > 0]; ok('폭주 컷: 무릎 꿇은 동안에는 미뤘다가 일어나면 시작함', d0.join() === '1,true' && d1.join() === '2,true', `${d0} / ${d1}`);
     await open(3); b.hp = b.max * 0.4; run(0.5); tapX(); const e0 = b.cut > R.RAID.t + 1; till(b.mid + 1.3); tapX(); const e1 = Math.abs(b.cut - R.RAID.t) < 0.05; run(0.8); ok('폭주 컷: 처음 잠깐은 건너뛰지 않고, 그 뒤에는 키를 누르면 곧 돌아옴', e0 && e1 && !b.bars && away() < 7, `${e0} ${e1} ${b.bars}`);
     await open(4); Gm.startGim(0); b.hp = b.max * 0.4; run(1); const g0 = [b.ph, M.s > 0]; run(120, () => { S.hp = 1e6; return b.ph === 2; }); ok('폭주 컷: 기믹을 푸는 동안에는 미뤘다가 끝나면 시작함', g0.join() === '1,true' && b.ph === 2 && !M.s && !(b.down > 0), `${g0} → ${b.ph} ${M.s}`);
+  }
+  if (on('half')) { /* 얼음이나 실에 묶인 채 폭주 컷이 시작돼도, 그사이 굴러도 카메라가 돌아올 때까지(컷 + 0.5초) 체력이 줄지 않는다: 묶인 동안 닳는 체력은 무적을 거치지 않았고 구르기는 긴 무적을 0.38초로 줄였다 */
+    await open(4); Gm.M.tie.set(0, 1); b.poise = 1e9; R.takeHit(b.max * 0.51); run(0.1); const m0 = b.mid > 0; S.hp = 5e5; let low = S.hp, tied = 0;
+    run(9, () => { Gm.M.tie.has(0) ? tied++ : Gm.M.tie.set(0, 1); K.dodge(); K.hurt(50, b.p); low = Math.min(low, S.hp); return R.RAID.t > b.cut + 0.4; });
+    ok('폭주 컷: 묶여 있거나 굴러도 카메라가 돌아올 때까지 체력이 줄지 않음', m0 && tied > 20 && low >= 5e5, `${m0}, 가장 낮은 체력 ${Math.round(low)}, 묶인 프레임 ${tied}`); Gm.M.tie.clear();
   }
   if (on('half')) { /* 벽 쪽에 서 있어도 폭주 컷의 카메라가 상가 차양 밑(벽 앞)에 서지 않는다: 손님 화면이 차양 천으로 덮였었다 */
     await open(4); const near = G.mods.cityMod.near, D = b.tall * 1.25, inBox = (x, z, m = 0) => near(x, z, x, z).some((o) => o.y1 > 3 && x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m);

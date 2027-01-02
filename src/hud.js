@@ -1,7 +1,8 @@
 import { $, CALM, G, S, cam, clamp, sin } from './core.js';
+import { sfx } from './audio.js';
 import { D, MAXLV, STAT, me, need, points, save, spend, total } from './stats.js';
-import { EV, KIND, accept, alarm, atBase, evName, goalText, jackCar, lawHere, offers, played } from './events.js';
-import { canRetry } from './mission.js';
+import { EV, KIND, accept, alarm, atBase, evName, goalText, homeBase, jackCar, lawHere, offers, played } from './events.js';
+import { canRetry, gauge } from './mission.js';
 import { ZONES, zoneAt } from './city.js';
 import { SK } from './combat.js';
 import { alive, foes } from './foes.js';
@@ -10,7 +11,6 @@ import { keyName as key } from './input.js';
 import { SNARE_CD, TAG, seat, snareAt, tagger, watched } from './tag.js';
 import { MAT, MAXUP, cost, gain5, lack, matIcon, skillAt, upgrade } from './craft.js';
 import { B, LIVES, RAID, ask, lobbyText, raidLv } from './raid.js';
-import { sfx } from './audio.js';
 import { M, MT, board, gimText } from './gimmick.js';
 import { BOSS } from './boss.js';
 import { HOOK, icon, skillIcons } from './ui.js';
@@ -119,7 +119,7 @@ function craftPage() {
     .map((i) => {
       const n = h.up[i],
         c = cost(i, n);
-      return `<div class="up${n < MAXUP && !lack(i).length ? ' can' : ''}"><kbd>${key('Digit' + (i + 1))}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ic[i]}</svg><span><b>${i < 4 ? skillAt(i).ko : G.me.ch.skill}</b><i class="pip" style="--n:${n}"></i><small>${n < MAXUP ? gain5(i) : '최고 단계'}</small></span><em>${c.map(([m, k]) => `<s${h.mat[m] < k ? ' class="no"' : ''}>${matIcon(m)}${k}</s>`).join('')}</em></div>`;
+      return `<div class="up${n < MAXUP && !lack(i).length ? ' can' : ''}"><kbd>${key('Digit' + (i + 1))}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ic[i]}</svg><span><b>${i < 4 ? skillAt(i).ko : G.me.ch.skill}</b><i class="pip" style="--n:${n}"></i><small>${n < MAXUP ? gain5(i) : '최고 단계'}</small></span><em>${c.map(([m, k]) => `<s${h.mat[m] < k ? ' class="no"' : ''}>${matIcon(m)}${h.mat[m]}/${k}</s>`).join('')}</em></div>`;
     })
     .join('')}${bag()}<p class="note">${note || '재료는 임무, 사건, 범죄자, 등불, 레이드에서 얻습니다'}</p>`;
 }
@@ -130,7 +130,7 @@ function raidPage() {
     const q = BOSS[pick],
       lv = raidLv(pick),
       n = opened(pick) ? 3 : me().clue[pick],
-      say = n > 2 ? `<p>${q.text}</p><p>공격  ${q.atk.map((a) => a.ko).join(', ')}\n체력이 절반 아래로 내려가면  ${q.last.ko}</p><p>보상  ${matIcon(8)} ${MAT[8][0]}${lv >= 10 ? `  ${matIcon(9)} ${MAT[9][0]}` : ''}  ${q.fav.filter((m) => m < 8).map((m) => `${matIcon(m)} ${MAT[m][0]}`).join('  ')}</p>` : `<p>문서가 모두 맞춰지면 싸울 수 있습니다. 임무 탭에서 단서 임무를 맡으세요.</p>`;
+      say = n > 2 ? `<p>${q.text}</p><p>공격  ${q.atk.map((a) => a.ko).join(', ')}\n체력이 절반 아래로 내려가면  ${q.last.ko}</p><p>보상  ${matIcon(8)} ${MAT[8][0]}${lv >= 10 ? `  ${matIcon(9)} ${MAT[9][0]}` : ''}  ${q.fav.filter((m) => m < 8).map((m) => `${matIcon(m)} ${MAT[m][0]}`).join('  ')}</p>` : `<p>단서 ${pips(n)}   문서가 모두 맞춰지면 싸울 수 있습니다. 임무 탭에서 단서 임무를 맡으세요.</p>`;
     return `<section><div>${docHtml(pick, n)}</div><div><div class="boss" style="${tint(pick)}"><i></i><span><small>${q.sub}</small><b>${q.ko}</b><small>레벨 ${lv}${me().won[pick] ? `   격파 ${me().won[pick]}번` : ''}</small></span></div>${say}</div></section>${n ? `<ul class="facts">${CLUE[pick].q.slice(0, n).map((c) => `<li>${c[2]}</li>`).join('')}${n > 2 ? `<li><b>${CLUE[pick].lead}</b></li>` : ''}</ul>` : ''}${n < 3 ? '' : `<div><kbd>${key('Digit1')}</kbd><b>바로 시작</b><span>혼자 싸웁니다${net.live ? '' : '. 함께 하기 방에서는 최대 5명까지 모아 시작할 수 있습니다'}</span></div>${net.live ? `<div><kbd>${key('Digit2')}</kbd><b>함께할 사람 모으기</b><span>방 사람들이 ${key('KeyJ')} 키로 참가합니다. 최대 5명</span></div>` : ''}`}${note && `<p class="note">${note}</p>`}`;
   }
   const [t, a, b, ask1] = PART[page],
@@ -157,7 +157,7 @@ function drawPanel() {
     if (tab === 1) h += craftPage();
     else if (tab === 2) h += raidPage();
     else
-      h += `<p>치안 ${Math.round(lawHere())}   왼쪽 키로 임무를 고르세요</p>${goalRow()}${offers(base.zone)
+      h += `<p>치안 ${Math.round(lawHere())}   줄 앞의 숫자 키로 임무를 고르세요</p>${goalRow()}${offers(base.zone)
       .map(
         (o, i) =>
           `<div><kbd>${key('Digit' + (i + 1 + goal()))}</kbd><b>${KIND[o.k].ko}</b><span>난이도 ${o.lv}, 제한 ${clock(KIND[o.k].T)}</span><em>경험치 ${o.xp}</em></div>`,
@@ -171,7 +171,7 @@ function drawPanel() {
         `<div><kbd>${key('Digit' + (i + 1))}</kbd><b>${n}</b><span>${d}</span><em>${total(i)}${q.add[i] ? ` (+${q.add[i]})` : ''}</em></div>`,
     ).join(
       '',
-    )}<p>체력 ${Math.ceil(S.hp)} / ${S.hpMax}   평타 피해 ${D.dmg.toFixed(1)}   스킬 배율 ${D.skill.toFixed(2)}\n재사용 대기 ${Math.round(D.cdr * 100)}%   잡기 거리 ${D.grab.toFixed(1)}m   힘겨루기 ${D.tug.toFixed(2)}배</p>${bag()}<p>왼쪽 키로 점수 분배, ${key('Tab')} 또는 Esc로 닫기</p>`;
+    )}<p>체력 ${Math.ceil(S.hp)} / ${S.hpMax}   평타 피해 ${D.dmg.toFixed(1)}   스킬 배율 ${D.skill.toFixed(2)}\n재사용 대기 ${Math.round(D.cdr * 100)}%   잡기 거리 ${D.grab.toFixed(1)}m   힘겨루기 ${D.tug.toFixed(2)}배</p>${bag()}<p>줄 앞의 숫자 키로 점수 분배, ${key('Tab')} 또는 Esc로 닫기</p>`;
   }
   show('panel', true);
   once('panel', h, () => ($('panel').innerHTML = h));
@@ -181,8 +181,49 @@ function drawPanel() {
 const aim = () => {
   const k = next(),
     c = lead();
-  return k > 9 ? '' : `${partOf(k) + 1}장  ${PART[partOf(k)][0]}\n${c ? `단서 ${c.s}/3   ${CLUE[k].q[c.s][1]}\n기지에서 임무를 받으세요` : `${BOSS[k].ko} 레이드가 열렸습니다\n기지에서 시작하세요`}`;
+  if (k > 9) return '';
+  const b = homeBase(); // 노란 빛기둥이 선 기지(events.js). 임무의 거리 글과 같은 자리에 같은 모양으로 적는다
+  return `${partOf(k) + 1}장  ${PART[partOf(k)][0]}\n${c ? `단서 ${c.s}/3   ${CLUE[k].q[c.s][1]}\n기지에서 임무를 받으세요` : `${BOSS[k].ko} 레이드가 열렸습니다\n기지에서 시작하세요`}${b ? `   ${Math.round(Math.hypot(b.x - S.p.x, b.z + 9.2 - S.p.z))}m` : ''}`;
 };
+/* ───── 새 칸의 첫 걸음: 이동, 뛰기, 모드 바꾸기, 벽 오르기, 줄타기(카르돈은 비행)를 하나씩 알려 주고, 실제로 해 보면 다음으로 넘어간다 ─────
+   단계는 칸에 적힌다(stats.js 의 tut). 마지막 단계는 첫 임무를 맡을 때 끝나고, 그때까지 거리의 사건도 미뤄진다(events.js). 줄을 타 본 사람은 벽 오르기부터 본다 */
+const caps = (...c) => c.map((k) => `<kbd>${key(k)}</kbd>`).join(''),
+  air = () => (G.me.ch.fly ? '비행' : '스윙'),
+  STEPS = [
+    () => `${caps('KeyW', 'KeyA', 'KeyS', 'KeyD')} 움직이기   마우스로 둘러보기`,
+    () => `${caps('Space')} 뛰기   땅에서 길게 누르면 힘을 모아 높이 뜁니다`,
+    () => `${caps('KeyT')} 모드 바꾸기   ${air()}, 전투, 일반 순서로 바뀝니다`,
+    () => `${S.fly ? `${caps('KeyC')} 땅에 내려서서   ` : ''}${caps('ShiftLeft')} 누른 채 건물로 달리면 벽을 타고 오릅니다`, // 떠 있는 카르돈은 내려서야 오른다
+    () => (!S.swing ? `${caps('KeyT')} ${air()} 모드로 바꾸세요` : G.me.ch.fly ? `${caps('Space')} 뛰어오르면 추진기가 켜지고 보는 쪽으로 날아갑니다` : '건물 사이로 뛰어내려 왼쪽 버튼을 누르고 있으면 줄을 겁니다'),
+    () => '노란 표시를 따라가면 기지입니다   기지에서 첫 임무를 받으세요',
+  ];
+let step = {}; // 누구의(h) 몇째 단계(k)인가, 그 단계에서 걸은 거리, 줄에 매달려(벽을 올라, 날아) 있은 시간, 들어올 때의 모드, 보인 시간
+function firstSteps(dt) {
+  const h = me(),
+    k = h.tut,
+    m = S.swing ? 0 : S.fight ? 1 : 2,
+    up = S.wall?.up,
+    on = k != null && G.mode === 'city' && S.mode === 'play' && !G.cine && !G.tale && !G.panel && !S.bound && !(S.down > 0) && RAID.st === 'off' && (k > 4 || !EV.some((e) => e.quest)); // 임무를 하는 동안에는 비켜 있다가 끝나면 이어진다
+  if (on) {
+    if (step.k !== k || step.h !== h) step = { h, k, d: 0, hang: 0, m, t: 0 };
+    step.t += dt;
+    step.hang = (k === 3 ? up : G.me.ch.fly ? S.fly : S.rope.on && !up) ? step.hang + dt : k === 3 ? step.hang : 0; // 벽을 오를 때 쥔 사슬은 줄타기로 치지 않는다
+    if (S.ground) step.d += Math.hypot(S.v.x, S.v.z) * dt;
+    const done = k === 0 ? step.d > 3 : k === 1 ? !S.ground && S.v.y > 3 : k === 2 ? m !== step.m : k === 3 ? step.hang > 0.5 && !up : k === 4 ? step.hang > 0.35 : EV.some((e) => e.quest), // 마지막(기지로 가기)은 임무를 맡으면 끝난다. 함께 하기의 참가자는 방장이 맡은 임무로도 끝난다
+      to = k < 3 && step.hang > 0.35 && !G.me.ch.fly ? 3 : k + done; // 줄을 타 본 사람은 앞 단계를 건너뛴다(카르돈은 뛰기만 해도 떠오르니 건너뛰지 않는다)
+    if (to !== k) {
+      to > 5 ? delete h.tut : (h.tut = to);
+      save();
+      sfx('orb', null, 0.45, 1.25);
+    }
+  }
+  const t = on && h.tut != null && !(h.tut === 5 && step.k === 5 && step.t > 14) ? STEPS[h.tut]() : ''; // 기지 안내는 잠깐만 띄운다. 그 뒤로는 빛기둥과 목표 글이 이끈다
+  show('lead', t);
+  once('lead', t, () => {
+    $('lead').innerHTML = t;
+    if (t && !CALM) $('lead').animate?.([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 320);
+  });
+}
 /* ───── 매 프레임 ───── */
 let slow = 0,
   tipT = 0,
@@ -208,6 +249,7 @@ export function updateHud(dt) {
     'view',
     `${S.swing ? (G.me.ch.fly ? '비행' : '스윙') : S.fight ? '전투' : '일반'} 모드${tag ? '' : ` (${key('KeyT')})`}   ${cam.fp ? '1인칭' : '3인칭'} (${key('KeyV')})`,
   );
+  once('mode', S.swing ? 0 : S.fight ? 1 : 2, () => !CALM && $('view').animate?.([{ transform: 'scale(1.3)', color: '#ffcf9a' }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.16,1,.3,1)' })); // 모드가 바뀌면(전투로 저절로 바뀔 때도) 이 표시가 한 번 커졌다 돌아온다
   const it = tagger(); // 술래에게는 고유 스킬 자리에 사슬 잡기를 보인다
   show('sk', !tag || it);
   once('skv', it ? -1 : G.me.ci, (i) => ($('skv').innerHTML = i < 0 ? icon(HOOK) : skillIcons(i)[4]));
@@ -294,6 +336,7 @@ export function updateHud(dt) {
   if (gun) once('mcd', S.mcd > 0, (v) => document.body.classList.toggle('reload', v));
   once('fight', S.fight ? 1 : gun ? 2 : 0, (v) => (tipT = v ? 4 + v : 0)); // 조작 안내는 모드를 바꾼 뒤 잠깐만
   tipT -= dt;
+  firstSteps(dt);
   G.red = Math.max(0, (G.red || 0) - dt * 1.3);
   see('red', Math.max(G.red, hp < 0.3 ? (1 - hp / 0.3) * 0.5 + 0.2 + (CALM ? 0 : sin(G.clock * 5) * 0.08) : 0));
   see('hurt', G.red);
@@ -312,21 +355,30 @@ export function updateHud(dt) {
   show('law', !tag);
   txt('law', `${ZONES[zoneAt(S.p.x, S.p.z)].ko} 치안 ${Math.round(L)}${L < 45 ? '  시민들이 화가 났습니다' : L > 80 ? '  시민들이 응원합니다' : ''}`);
   once('bad', L < 45, (v) => $('law').classList.toggle('bad', v));
+  const near = !tag && !G.panel && atBase(),
+    re = !near && !G.panel && canRetry(), // 방금 실패한 이야기 임무(mission.js)
+    loud = re && re.t > 5, // 처음 20초만 크게 알린다. 남은 5초는 목표 글 끝에 작게 남는다: 다른 사건을 쫓는 동안 안내 줄을 붙들고 있지 않게
+    story = !tag && EV.find((x) => x.k === 'story'),
+    g = story && gauge(story); // 들킬 위험처럼 눈으로 좇아야 하는 수치는 막대로도 보인다
+  show('gauge', g);
+  if (g) {
+    bar('gaugei', clamp(g[0], 0, 1));
+    once('gaugew', g[1] ? g[0] > 0.7 : g[0] < 0.3, (v) => $('gauge').classList.toggle('low', v));
+  }
   txt(
     'track',
     tag
       ? ''
-      : lobbyText(key('KeyJ')) ||
+      : (lobbyText(key('KeyJ')) ||
         EV.map((x) => {
           if (x.k === 'story') return `이야기  ${evName(x)}\n${goalText(x)}`;
           const n = foes.filter((f) => f.ev === x.id && alive(f)).length,
             how = x.pts?.length ? `지점 ${x.n}/${x.pts.length}` : n ? `적 ${n}명` : x.car ? '사슬로 차를 잡으세요' : '';
           return `${x.cl ? '단서' : x.quest ? '임무' : '사건'}  ${evName(x)}\n${Math.round(Math.hypot(x.p.x - S.p.x, x.p.z - S.p.z))}m   ${clock(x.T - x.t)}   ${how}`;
         }).join('\n') ||
-        (RAID.st === 'off' ? aim() : ''),
+        (RAID.st === 'off' ? aim() : '')) + (re && !loud ? `\n${key('KeyF')}  실패한 임무 다시 하기   ${Math.ceil(re.t)}초` : ''),
   );
-  const near = !tag && !G.panel && atBase(),
-    re = !near && !G.panel && canRetry(); // 방금 실패한 이야기 임무(mission.js)
+  once('hintb', !!loud && !G.chat, (v) => $('hint').classList.toggle('big', v));
   if (re?.tell) {
     re.tell = 0;
     alarm(`${evName(re)} 실패  ${key('KeyF')} 키로 이 대목부터 다시 합니다`, 0xff4a3a);
@@ -337,11 +389,11 @@ export function updateHud(dt) {
       ? 'Enter 키로 건너뛰기'
       : near
       ? `${key('KeyF')}  기지 이용: 임무, 기술 강화, 레이드`
-      : re
-      ? `${key('KeyF')}  실패한 임무를 이 대목부터 다시 하기`
+      : loud
+      ? `${key('KeyF')}  실패한 임무를 이 대목부터 다시 하기   ${Math.ceil(re.t)}초`
       : it && !(TAG.cd > 0) && snareAt() !== null
         ? `${key('KeyF')}  사슬로 잡기`
-        : tipT > 0 && !G.panel && !S.hold
+        : tipT > 0 && !G.panel && !S.hold && !S.wall
           ? S.tug
             ? ''
             : gun && S.swing

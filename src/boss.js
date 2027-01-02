@@ -184,11 +184,12 @@ const ACT = {
 const KEYS = Object.keys(STAND.brute),
   smooth = (x) => x * x * (3 - 2 * x);
 
+const SOLID = { value: 0 }; // rig.js 의 scorch 가 보는 uNear 자리에 늘 0 을 준다
 export async function bossRig(k) {
   const q = BOSS[k],
     ci = await loadBoss(k, q.id);
   if (ci == null) return null;
-  const b = modelBody(ci, scorch, '#' + q.c.toString(16).padStart(6, '0')),
+  const b = modelBody(ci, (m, u, c) => scorch(m, u, c, SOLID), '#' + q.c.toString(16).padStart(6, '0')), // 보스는 카메라에 붙어도 비우지 않는다
     { root, J } = b,
     R = { S: { hp: 1, hpMax: 1, gasp: 0, down: 0, flin: 0, fight: true, atk: null, cast: null }, tl: V(), root },
     cur = Object.fromEntries(KEYS.map((n) => [n, [...STAND[q.st][n]]])),

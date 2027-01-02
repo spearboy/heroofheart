@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { $, CALM, DT, G, HH, PI, S, UP, cam, clamp, cos, damp, sin, wrap } from './core.js';
 import { rollAwnings } from './toys.js';
+import { U as SURF } from './surface.js';
 import { net, netTick, updateRemote } from './net.js';
 import { step } from './moves.js';
 import { _t, pose, updateRope, updateScarf, updateWind } from './motion.js';
@@ -16,7 +17,7 @@ import { updateTime } from './time.js';
 import { cullSlots } from './pool.js';
 import { fpEye, fpLook } from './fpHands.js';
 import { orbs } from './orbs.js';
-import { drawBig, drawMini } from './map.js';
+import { drawBig, drawMini, updateWay } from './map.js';
 import { msg, updateHud } from './hud.js';
 import { ambience } from './ambience.js';
 import { menuView } from './ui.js';
@@ -27,7 +28,8 @@ import { carCast } from './cars.js';
 
 const _a = new THREE.Vector3(),
   _c = new THREE.Vector3(),
-  _e = new THREE.Vector3();
+  _e = new THREE.Vector3(),
+  THIN = 0.5; // 카메라가 건너뛰는 기둥의 굵기(rays.js 의 cast)
 
 // 메뉴에서 영웅이 설 자리: 메뉴 오른쪽 끝(x)과 창 끝의 가운데.
 // 카메라를 옮기지 않고 화면만 밀어서 벽에 끼거나 모습이 일그러지지 않는다
@@ -43,6 +45,10 @@ let tick = 0,
   free = 6,
   back = 4, // 카메라 거리
   aside = 0, // 어깨 너머로 비켜선 거리
+  sideFree = 1, // 어깨 쪽으로 비켜설 수 있는 거리(벽까지)
+  perch = 0, // 좁은 곳에서 어깨 위로 올린 높이
+  wallWas = 9, // 지난 프레임에 뒤쪽 벽까지의 거리
+  deep = 0, // 갑자기 끼어든 벽을 지나 당겨지는 동안 벽 속에 남은 깊이
   climb = 0, // 벽을 오르는 동안 1 로 간다: 카메라가 아래로 내려가 위를 올려다본다
   lift = 0, // 턱을 넘을 때 눈높이가 늦는 만큼
   eyY = 0;
@@ -131,15 +137,29 @@ export function frame(dt) {
   _a.y += menu || cam.dist ? 0 : 0.85 - 0.5 * look;
   {
     menuShift(menu && !G.tale ? M.x : 0);
-    const o = (aside = menu || cam.dist ? 0 : damp(aside, H.fly || H.gun > 0 ? -0.85 : H.swing ? 0 : -0.6, 6, dt));
+    let o = (aside = menu || cam.dist ? 0 : damp(aside, H.fly || H.gun > 0 ? -0.85 : H.swing || up ? 0 : -0.6, 6, dt));
+    if (o && !first) {
+      // 어깨 쪽에 벽이 있으면 그 앞 0.7m 까지만 비켜선다(벽을 그만큼 부풀려 본다). 보는 점이 벽 속에 들면 카메라도 벽 속에 놓여 건물 안이 비치고,
+      // 벽에 바짝 붙여 두면 벽을 따라 걸을 때 벽에서 튀어나온 기둥과 문틀이 나를 가린다
+      const room = cast(_a, _e.set(-cos(yaw), 0, sin(yaw)), 0.9, null, THIN, 0.7);
+      sideFree = damp(Math.min(sideFree, 1), room, room < sideFree ? 26 : 6, dt);
+      o = -Math.min(-o, sideFree);
+    }
     _a.x += cos(yaw) * o;
     _a.z -= sin(yaw) * o;
     if (up) wallN.copy(H.wall.n);
     _a.addScaledVector(wallN, 0.5 * look); // 몸은 벽에서 그만큼 나와 있다
   } // 일반 모드는 어깨 너머 시점
   _c.set(-sin(yaw) * cos(pit), sin(pit), -cos(yaw) * cos(pit));
-  const hitD = Math.max(0.6, Math.min(cast(_a, _c, D + 0.4), carCast(_a, _c, D + 0.4)) - 0.4); // 벽과 차
-  free = damp(Math.min(free, D + 0.5), hitD, hitD < free ? 26 : 6, dt); // 벽에 가릴 때는 빠르게, 풀릴 때는 천천히. 모서리를 스칠 때 화면이 튀지 않게 한다
+  // 벽과 차. 벽은 0.2m 부풀려 본다: 벽을 비스듬히 스칠 때도 카메라가 벽에서 그만큼 떨어져, 화면 가장자리로 벽 속이 비치지 않는다.
+  // 벽을 등지면 카메라는 보는 점 0.2m 뒤까지 당겨지고(더 두면 벽 속에 놓인다), 그만큼 붙은 내 몸은 비워진다(surface.js 의 nearFade). 가는 기둥은 당기지 않는다
+  const wall = Math.max(0.2, cast(_a, _c, D + 0.4, null, THIN, 0.2)),
+    hitD = Math.min(wall, Math.max(0.2, carCast(_a, _c, D + 0.4) - 0.4));
+  // 벽에 가릴 때는 빠르게, 풀릴 때는 천천히. 모서리를 스칠 때 화면이 튀지 않게 한다. 차츰 다가오는 벽에는 그 자리에서 밀린다(벽을 등지고 물러서거나 카메라를 돌릴 때 벽 속이 비치지 않게).
+  // 모서리가 갑자기 끼어들었을 때만 deep 만큼 벽을 지나 당겨진다: 줄을 탈 때 한 프레임에 몇 미터를 건너뛰면 화면이 끊겨 보인다
+  deep = wall < wallWas - 0.5 ? Math.max(0, free - wall) : damp(deep, 0, 26, dt);
+  free = Math.min(damp(Math.min(free, D + 0.5), hitD, hitD < free ? 26 : 6, dt), wall + deep);
+  wallWas = wall;
   // 빠르게 날 때는 0.4초 앞까지 갈 자리에서도 가려지는지 미리 보고, 가려질 때가 가까울수록 더 당겨 둔다. 벽이 끼어드는 순간 한 번에 당겨져 화면이 튀지 않게.
   // 줄을 탈 때는 갈 자리를 맞히지 못해 괜히 당겼다 놓게 되므로(평균 떨림이 는다) 나는 영웅에게만 쓴다
   if (sp > 12 && H.fly && !menu && !cam.dist)
@@ -148,8 +168,15 @@ export function frame(dt) {
         to = h + (D - h) * Math.max(0, (i - 2) / 4);
       if (h > 0.6 && to < free) free = damp(free, to, 10, dt); // h 가 바닥값이면 갈 자리가 벽 속이다(곧 부딪힌다): 당기지 않는다
     }
-  camera.position.copy(_a).addScaledVector(_c, Math.min(D, free));
+  const over = !(first || menu || G.cine || G.tale || (cam.dist && cam.dist < 2)), // 뒤에서 따라가며 보는 중(가까이 찍으려고 거리를 2m 안으로 고정한 촬영은 뺀다)
+    boom = Math.min(D, free),
+    // 땅에 서서 벽에 몰리면 카메라를 어깨 위로 올린다: 1.5m 에서 오르기 시작해 0.6m 에서 0.3m. 내 몸이 화면 아래로 내려가며 비워진다(머리 위가 막혀 있으면 그 밑까지만)
+    raise = over && !cam.dist && H.ground && !H.ride && boom < 1.5 ? Math.min(0.3 * clamp((1.5 - boom) / 0.9, 0, 1), Math.max(0, cast(_a, UP, 0.6, null, THIN) - 0.3)) : 0;
+  perch = damp(perch, raise, 8, dt);
+  _a.y += perch;
+  camera.position.copy(_a).addScaledVector(_c, boom);
   camera.position.y = Math.max(camera.position.y, 0.35);
+  SURF.uNear.value = over ? (S.fight ? 1.5 : 1) : 0; // 카메라에 바짝 붙은 몸은 비운다(surface.js 의 nearFade)
   if (first && !menu && !cam.dist) {
     if (spy) spy.J.head.localToWorld(camera.position.set(0, 0.09, 0)).add(_e.set(sin(yaw) * 0.16, 0, cos(yaw) * 0.16));
     else fpEye(camera.position);
@@ -205,6 +232,7 @@ export function frame(dt) {
   $('rush').style.opacity = CALM ? 0 : damp(+$('rush').style.opacity || 0, S.boost ? 1 : clamp((sp - 32) / 40, 0, 0.4), 8, dt);
   if (S.mode === 'play') {
     if (!G.tale) watchZone(dt);
+    updateWay();
     drawMini();
     if (!$('map').hidden) drawBig();
     updateHud(dt);
@@ -225,6 +253,7 @@ function away() {
   let dt = Math.min((n - last) / 1000, 0.5);
   last = n;
   net.now = n / 1000;
+  net.real = true;
   hide = true;
   for (; dt > 0.001; dt -= 0.05) frame(Math.min(dt, 0.05));
   hide = false;
@@ -242,6 +271,7 @@ export function loop(n) {
   const dt = Math.min((n - last) / 1000, 0.05);
   last = n;
   net.now = n / 1000;
+  net.real = true; // 화면이 실제 시계로 돈다: 묶음이 닿은 때를 실제 시계로 잰다(net.js 의 heard)
   if (!G.paused)
     try {
       frame(Math.max(dt, 0));

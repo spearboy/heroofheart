@@ -8,7 +8,7 @@ import { canRetry, retry } from './mission.js';
 import { closePanel, openPanel, panelKey, panelPage, panelTab } from './hud.js';
 import { stopTale } from './tale.js';
 import { raidKey } from './raid.js';
-import { showMap } from './map.js';
+import { panMap, pickMap, showMap, zoomMap } from './map.js';
 import { GFX, gfx, lock, renderer, setGfx } from './view.js';
 import { initAudio, volume } from './audio.js';
 import { menuKey } from './ui.js';
@@ -245,6 +245,7 @@ renderer.domElement.addEventListener('mousedown', (e) => {
   if (S.mode !== 'play') return;
   lock();
   if (G.panel || G.tale || G.chat) return;
+  if (!$('map').hidden) return pickMap(e.button); // 지도를 펴면 마우스는 지도를 가리킨다
   off(1); // 오토바이에서 뛰어내리며 바로 줄이나 사슬을 던진다
   if (S.bound) lookNext(e.button === 2 ? -1 : 1);
   else if (S.tug) {
@@ -265,15 +266,17 @@ addEventListener('mouseup', (e) => {
   letGo(e.button);
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('wheel', (e) => S.mode === 'play' && !$('map').hidden && zoomMap(e.deltaY), { passive: true });
 addEventListener('mousemove', (e) => {
   if (S.mode !== 'play') return;
+  if (!$('map').hidden) return panMap(e.movementX, e.movementY);
   cam.yaw -= e.movementX * 0.0026 * sens;
   cam.pitch = clamp(cam.pitch + e.movementY * 0.0022 * sens, -1.1, 1.25);
 });
 document.addEventListener('pointerlockchange', () => {
   const was = G.locked;
   G.locked = document.pointerLockElement === renderer.domElement;
-  if (was && !G.locked) G.panel ? closePanel() : toMenu(); // 잠금 중 Esc 는 열린 창부터 닫는다
+  if (was && !G.locked) !$('map').hidden ? showMap(false) : G.panel ? closePanel() : toMenu(); // 잠금 중 Esc 는 열린 지도와 창부터 닫는다
 });
 // 실패해도 마우스 이동만으로 회전
 $('go').onclick = () => {

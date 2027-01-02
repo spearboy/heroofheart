@@ -12,6 +12,7 @@ key('Space'); run(60); key('Space', false); ok(`스페이스로 상승 ${(S.p.y 
 const y1 = S.p.y; key('KeyW'); run(120); ok(`순항 ${S.v.length().toFixed(1)}m/s, 높이 유지 ${(S.p.y - y1).toFixed(1)}m`, S.v.length() > 20 && S.v.length() < 25 && Math.abs(S.p.y - y1) < 7);
 G.cam.pitch = -0.7; const y2 = S.p.y; run(60); ok(`위를 보면 올라간다 ${(S.p.y - y2).toFixed(1)}m`, S.p.y > y2 + 6); G.cam.pitch = 0.12;
 const e = S.energy; key('ShiftLeft'); run(60); ok(`가속 ${S.v.length().toFixed(1)}m/s, 기력 ${e.toFixed(0)}→${S.energy.toFixed(0)}`, S.boost && S.v.length() > 42 && S.energy < e - 10);
+{ const L = globalThis.__fx.fx.live(6).map((q) => q.p.distanceTo(S.p)), far = Math.max(...L); ok(`가속 중 손발의 빛 궤적은 몸 뒤 ${far.toFixed(1)}m 에서 끝난다(조각 ${L.length}개)`, L.length > 8 && far > 1.5 && far < 6); }
 { let n = 0; while (S.boost && n++ < 1500) run(1); run(60); /* 정해진 400프레임 뒤에 재면 가는 길에 빛 구슬(기력 +30)을 하나 먹었을 때 아직 가속 중(53.2m/s)이었다. 가속이 꺼진 때부터 1초 뒤를 잰다(기력이 15로 다시 차 가속이 켜지기 전) */ ok(`기력이 다하면 순항으로 돌아온다 ${S.v.length().toFixed(1)}m/s (가속 ${n}프레임 더)`, n < 1500 && !S.boost && S.v.length() < 40); } off();
 for (let i = 0; i < 40; i++) { put(200, true); G.cam.pitch = -1; key('KeyW'); key('Space'); run(8); } S.p.y = 232; run(120); ok(`지붕 높이 한계 ${S.p.y.toFixed(0)}m`, S.p.y < 236); off();
 put(9, true); key('KeyC'); run(140); off(); ok('C 로 내려와 선다', S.ground && !S.fly && S.p.y < 1.2);
@@ -39,5 +40,8 @@ for (const fast of [0, 1]) { M.foes.clearFoes(); off(); put(200, true); if (fast
 { put(200, true); S.heat = 0.5; key('KeyZ'); run(90); ok('급정지로 떠 있어도 열이 찬다', S.fly && S.heat > 0.55); S.heat = 0.999; run(30); ok('급정지 중 과열되면 떨어진다', S.hot > 0 && S.v.y < -3 && !(S.brake > 0)); off(); run(5);
   const m = JSON.parse(JSON.stringify({ ...M.netMod.pack(), id: 2 })); M.netMod.gotState(2, m); const q = M.netMod.net.players.get(2); run(60, () => M.netMod.gotState(2, { ...m, hot: 9, ts: ++m.ts })); const seen = m.hot > 8 && q.R.S.hot > 8 && q.R.hot && !q.R.jets.some((o) => o.visible); M.netMod.gotState(2, { ...m, hot: 1e9, ts: ++m.ts }); const cap = q.R.S.hot <= 10; M.netMod.gotState(2, { ...m, hot: 'x', ts: ++m.ts }); ok('다른 화면에도 과열이 보이고 잘못된 값은 거른다', seen && cap && q.R.S.hot === 0); M.netMod.drop?.(2);
   G.start(); const a = S.hot + S.heat; S.heat = S.hot = 5; G.setChar(1); ok('시작과 영웅 변경에서 열이 0', a === 0 && S.hot + S.heat === 0); }
+{ const X = globalThis.__fx.fx, hit = (sp) => { off(); put(24, true); run(30); X.clearFx(); for (let n = 0; n < 240; n++) { S.v.set(sp, 0, 0); run(1); if (S.v.x < sp * 0.5) break; } run(1); return [X.live(3).filter((q) => q.size > 0.095).length, X.live(1).length, S.p.x]; }, lo = hit(10), hi = hit(34);
+  ok(`벽을 느리게 스치면(초속 10m, x ${lo[2].toFixed(1)}) 파편 없이 불꽃 ${lo[1]}개뿐이고, 세게 박으면(초속 34m) 파편 ${hi[0]}개가 튄다`, !lo[0] && lo[1] > 3 && hi[0] > 3); }
+{ const X = globalThis.__fx.fx; off(); put(0.98); run(60); X.clearFx(); key('KeyW'); key('ShiftLeft'); G.jump(0); let top = 0, went = 0; run(60, () => { top = Math.max(top, X.live(-1).length); went ||= S.fly && S.boost; }); off(); ok(`달리다 뛰어 곧바로 가속하며 날면 점화의 고리 하나만 난다: ${top}개`, went && top === 1); }
 ok('값이 모두 정상', [S.p, S.v].every((v) => Number.isFinite(v.x + v.y + v.z)) && Object.values(G.me.J).every((o) => Number.isFinite(o.rotation.x)));
 process.exit(process.exitCode);

@@ -2,8 +2,9 @@
 // 방장이 진행하고 모두에게 알린다. 공격은 각자 화면에서 예고를 보고, 맞았는지는 자기 몸만 스스로 판정한다
 import * as THREE from 'three';
 import { $, CALM, G, HH, PI, S, UP, V, cam, clamp, cos, damp, lerp, sin, wrap } from './core.js';
-import { BASES, N, PITCH, ZONES, canvasTex, near, shore } from './city.js';
+import { BASES, N, PITCH, ZONES, canvasTex, near, shore, snowU } from './city.js';
 import { cast, floorBelow } from './rays.js';
+import { propList } from './props.js';
 import { scene } from './view.js';
 import { LINE } from './story.js';
 import { next, play, stopTale, talk } from './tale.js';
@@ -91,7 +92,7 @@ function begin() {
   enter();
   share();
 }
-const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), f: RAID.falls, ok: +RAID.ok, hp: Math.ceil(B.hp), max: B.max, gm: RAID.st === 'fight' ? snap() : 0 });
+const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), f: RAID.falls, ok: +RAID.ok, sd: +(B.side || 0).toFixed(3), hp: Math.ceil(B.hp), max: B.max, gm: RAID.st === 'fight' ? snap() : 0 });
 const share = () => G.tellAll?.(pack());
 export const raidHi = () => (RAID.st === 'off' ? null : pack());
 const num = (x, m = 1e9) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= m,
@@ -115,7 +116,11 @@ export function gotRaid(m) {
     fight();
   }
   if (m.st === 'fight' && m.gm) gotGim(m.gm);
-  if (m.st === 'end' && was !== 'end' && was !== 'off') finale(!!m.ok);
+  if (m.st === 'end' && was !== 'end' && was !== 'off') {
+    const own = m.ok && num(m.sd, 10); // 쓰러지는 자리(p)와 찍는 쪽(sd)은 방장의 것을 쓴다. sd 를 안 보내는 예전 판의 방장이면 저마다 고른다
+    if (own) B.p.copy(RAID.p);
+    finale(!!m.ok, own ? m.sd : undefined);
+  }
 }
 const invite = () => {
   if (RAID.who.has(net.id)) return;
@@ -339,14 +344,17 @@ function lines() {
     if (s.b) voice(G.me.ci, s.b, s.U);
   }
 }
-// 싸우다 시작하는 컷(폭주, 처치)의 기준 방향: 간부가 선 찻길을 따라 내 영웅에 가까운 쪽(교차로에서는 네 갈래 가운데).
+// 싸우다 시작하는 컷(폭주, 처치)의 기준 방향: 간부가 선 찻길을 따라 내 영웅에 가까운 쪽(교차로에서는 네 갈래 가운데). 처치 컷은 방장이 고른 것을 모두가 쓴다(finale).
 // 영웅 쪽을 그대로 쓰면 길 건너편에 섰을 때 카메라가 벽 앞 인도에 놓여 상가 차양 천이나 가로수가 화면을 덮었다
 function roadSide() {
   const a0 = Math.atan2(S.p.x - B.p.x, S.p.z - B.p.z),
     [x, z] = [B.p.x, B.p.z].map((v) => Math.abs(v - Math.round(v / PITCH) * PITCH)), // 구역 가운데에서 떨어진 거리. 17 밖이 찻길
     q = x > 17 && z > 17 ? PI / 2 : PI,
-    o = q < PI || x > z ? 0 : PI / 2; // 남북 길(x 가 크다)은 0 과 π, 동서 길은 ±π/2
-  return o + Math.round((a0 - o) / q) * q;
+    o = q < PI || x > z ? 0 : PI / 2, // 남북 길(x 가 크다)은 0 과 π, 동서 길은 ±π/2
+    a = o + Math.round((a0 - o) / q) * q,
+    // 가로수는 인도 끝에 서지만 잎이 찻길 위로 나온다: 간부 바로 옆, 카메라가 설 쪽에 있으면 가까운 화면에서 얼굴을 덮었다. 그때는 길의 반대쪽에서 잡는다
+    leafy = (a) => [...propList()].some((o) => o.fixed && o.t.key === 'tree' && (o.home.x - B.p.x) * sin(a) + (o.home.z - B.p.z) * cos(a) > 0.3 && Math.hypot(o.home.x - B.p.x, o.home.z - B.p.z) < 5.5);
+  return leafy(a) && !leafy(a + PI) ? a + PI : a;
 }
 function cine(c, dt) {
   const q = BOSS[RAID.k],
@@ -360,10 +368,12 @@ function cine(c, dt) {
     shot = RAID.st === 'end' ? (t < KO ? 4 : t < KO + last() ? 5 : 6) : B.mid ? 3 : t < SAY ? 0 : t < SAY + s.T + 0.2 ? 1 : 2,
     // 싸우던 자리는 길가일 수 있다: 간부에게서 카메라 자리까지 막힌 것이 있으면 그 앞까지만 물러난다
     open = (a, d, y, o = P) => Math.min(d, Math.max(d * 0.45, cast(_a.set(o.x, y, o.z), _b.set(sin(a), 0, cos(a)), d + 0.6) - 0.6)),
+    // 찻길로 당길 때는 길의 옆으로만(간부가 보는 쪽과 직각) 민다: 가까운 축으로 밀면 모퉁이에서 컷 도중에 미는 쪽이 바뀌어 카메라가 튀었다(마지막 말 컷이 9.9m 에서 5.9m 로)
+    lat = Math.abs(sin(B.side || 0)) > 0.5 ? 'z' : 'x',
     // 가까운 화면: o 에서 비낀 각 a, 거리 d, 눈높이 y 인 자리에서 머리를 잡는다. 뒤에서 윤곽 빛이 몸을 떼어 낸다
     tight = (a, d, y, fv, sk, rl, o = P, hold = 0.6, drop = 0.3) => {
       c.position.set(o.x + sin(a) * d, y, o.z + cos(a) * d);
-      if (shot > 2) road(c.position, 19); // 싸우다 시작한 컷: 비껴 선 카메라가 인도(차양 밑, 가로수와 가로등 뒤)에 놓이면 찻길 가운데 띠로 당긴다
+      if (shot > 2) road(c.position, 19, lat); // 싸우다 시작한 컷: 비껴 선 카메라가 인도(차양 밑, 가로수와 가로등 뒤)에 놓이면 찻길 가운데 띠로 당긴다
       if (rig) rig.J.head.getWorldPosition(_l);
       else _l.set(P.x, q.tall * 0.88, P.z);
       _l.y -= Math.tan((fv * PI) / 360) * d * drop; // 목을 화면 가운데보다 조금 위에 둔다: 얼굴과 가슴이 함께 든다
@@ -378,10 +388,15 @@ function cine(c, dt) {
       RIM[1].copy(EYE);
       G.rimAt = RIM;
     },
-    // 넓은 화면: 몸 전체를 올려다본다. 찻길 안에, 차 지붕과 사람 머리보다 높이 서서 가로등, 가로수, 서 있는 차가 앞을 가리지 않게 한다
-    wide = (a, d, fv, y = 2.6) => {
+    // 넓은 화면: 몸 전체를 올려다본다. 찻길 안에, 차 지붕과 사람 머리보다 높이 서서 가로등, 가로수, 서 있는 차가 앞을 가리지 않게 한다. a 에서 k 만큼 비껴 선다
+    wide = (a, k, d, fv, y = 2.6) => {
+      // 간부가 길가에 섰으면 한쪽 대각선은 건물에 막혀 카메라가 바짝 붙는다(같은 장면이 화면마다 가깝고 멀었다). 컷이 바뀔 때 트인 쪽을 고른다
+      // 둘 다 트였으면(네거리 모퉁이) 찻길 안쪽에 서는 쪽을 고른다: 모퉁이 인도를 가로질러 보면 신호등, 가로등이 간부 앞에 끼었다
+      const fit = (s, e = open(a + s * k, d, y)) => e + 0.1 * Math.max(...[P.x + sin(a + s * k) * e, P.z + cos(a + s * k) * e].map((v) => Math.abs(v - Math.round(v / PITCH) * PITCH)));
+      if (B.shot !== shot) B.lean = fit(-1) > fit(1) ? -1 : 1;
+      a += k * B.lean;
       d = open(a, d, y);
-      road(c.position.set(P.x + sin(a) * d, y, P.z + cos(a) * d));
+      road(c.position.set(P.x + sin(a) * d, y, P.z + cos(a) * d), 19, lat); // 찻길 가운데 띠에 선다: 인도 끝에 서면 가로등, 신호등의 기둥이 렌즈 바로 앞을 가렸다
       flash(_a.set(P.x + sin(a - 0.5) * d * 0.55, q.tall * 0.95, P.z + cos(a - 0.5) * d * 0.55), 0xfff0e0, 2.2); // 밤에도 몸이 보이게 앞에서 비춘다
       c.lookAt(P.x, q.tall * 0.48, P.z);
       c.fov = fv;
@@ -432,7 +447,7 @@ function cine(c, dt) {
     tight(B.side + sk, open(B.side + sk, q.tall * far * (0.95 - 0.15 * u), y), y, fov + 2, sk, -roll, P, 0.2); // 포효로 젖혀지는 머리를 놓치지 않게 바짝 따라간다
   } else if (shot === 4) {
     // 마지막 일격: 조작 화면에서 곧바로 간부 앞으로 빨려 들어가 젖혀지는 몸을 올려다본다
-    wide(B.side + 0.35, q.tall * 1.5, 44 - 4 * ease(t / KO));
+    wide(B.side, 0.35, q.tall * 1.5, 44 - 4 * ease(t / KO));
     const w = 1 - ease(t / 0.3);
     c.position.lerp(_p, w);
     c.quaternion.slerp(_r, w);
@@ -447,7 +462,7 @@ function cine(c, dt) {
   } else {
     // 최후: 반대쪽으로 물러나 무너지는 몸 전체를 본다
     const u = clamp((t - KO - last()) / (DROP + HOLD), 0, 1);
-    wide(B.side + 0.5, q.tall * (1.55 + 0.3 * u), 42);
+    wide(B.side, 0.5, q.tall * (1.55 + 0.3 * u), 42);
   }
   B.shot = shot;
   if (out > 0) {
@@ -517,18 +532,21 @@ export function initRaid() {
         polygonOffset: true,
         polygonOffsetFactor: -6,
         polygonOffsetUnits: -6,
-        uniforms: { k: { value: 0 }, u: { value: 0 }, c: { value: new THREE.Color() }, arc: { value: 1 }, t: { value: 0 }, w: { value: 1 }, g: { value: 0 } },
+        uniforms: { k: { value: 0 }, u: { value: 0 }, c: { value: new THREE.Color() }, arc: { value: 1 }, t: { value: 0 }, w: { value: 1 }, g: { value: 0 }, sn: snowU },
         vertexShader: 'varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        // k 0 원, 1 직선(위에서 아래로 차오름), 2 부채꼴
-        fragmentShader: `varying vec2 q;uniform float k,u,arc,t,w,g;uniform vec3 c;
-void main(){float a,e,f,l,px=min(.12,.055/w);
-if(k<.5||k>1.5){float r=length(q);if(r>1.)discard;
-if(k>1.5&&abs(atan(q.x,-q.y))>arc)discard;
-e=smoothstep(1.-px*2.5,1.-px,r)+(k>1.5?1.-smoothstep(px,px*2.5,(arc-abs(atan(q.x,-q.y)))*r):0.);f=step(r,u)*smoothstep(u-.3,u,r);l=1.-smoothstep(px*.5,px*1.6,abs(r-u));a=.05+.2*r*r*r;
-// 테두리 안쪽을 도는 눈금과 가운데로 모이는 가는 살
-float A=atan(q.x,-q.y)*3.8197;a+=.34*step(.5,fract(A+t*.5))*smoothstep(px*.7,px*.35,abs(r-1.+px*4.))+.09*smoothstep(.1,.02,abs(fract(A*.5)-.5))*smoothstep(.25,.9,r);}
-else{e=smoothstep(1.-px*2.5,1.-px,abs(q.x));float y=q.y*-.5+.5;f=step(y,u)*smoothstep(u-.22,u,y);l=1.-smoothstep(.002,.008,abs(y-u));float A=abs(fract(y*7.-t*1.4+abs(q.x)*.35)-.5);a=.05+.16*q.x*q.x+.12*smoothstep(.1,.02,A)*(1.-abs(q.x));}
-if(u>1.){a=0.;f=0.;l=0.;}e=clamp(e,0.,1.);a+=e*.9+f*.3+l*.6;vec3 o=mix(mix(vec3(1.,.07,.02),mix(vec3(1.,.3,.12),c,.35),max(e,l)),c,g);gl_FragColor=vec4(o*(.8+min(u,1.)*.7+l*.6),min(a,.92));}`,
+        /* k 0 원, 1 직선(위에서 아래로 차오름), 2 부채꼴. 꽉 찬 붉은 판이 아니라 또렷한 테두리 선과 옅은 안쪽으로 그린다:
+           남은 시간은 가운데(직선은 시작점)에서 번져 나가는 물결의 앞선으로 보이고, 앞선이 테두리에 닿으면 터진다. 끝이 가까우면 테두리가 떨린다.
+           물결은 앞선 바로 뒤만 짙고 지나간 자리는 바닥이 비친다. 안쪽은 어두운 색이라 여러 장이 겹쳐도 길이 빨갛게 타지 않고, 선만 밝다. 선 굵기는 멀어도 한 화소 밑으로 내려가지 않는다 */
+        fragmentShader: `varying vec2 q;uniform float k,u,arc,t,w,g,sn;uniform vec3 c;
+void main(){float d,s,px=min(.1,.032/w);
+if(k<.5||k>1.5){float r=length(q);d=1.-r;s=r;if(k>1.5)d=min(d,(arc-abs(atan(q.x,-q.y)))*r);}
+else{d=min(1.-abs(q.x),(1.-abs(q.y))*arc);s=q.y*-.5+.5;}
+float fw=fwidth(d),fs=fwidth(s)+1e-4;if(d<0.)discard; // 기울기는 버리기 전에 잰다
+float th=max(px,fw*1.2),e=1.-smoothstep(th,th*2.2+fw,d),rim=1.-smoothstep(0.,.42,d),on=step(u,1.),
+fl=on*(1.-smoothstep(u-fs*1.5,u,s)),l=on*(1.-smoothstep(fs*1.2,fs*3.,abs(s-u)))*step(.02,u),hot=on*smoothstep(.72,1.,u),fr=fl*exp((s-u)*5.);
+float a=max(e*.92,on*(.03+.1*sn+rim*rim*(.1+.18*sn+.1*hot)+fl*.05+fr*(.17+.2*sn)+l*.6)); // 터진 뒤(u>1)에는 테두리만 남는다. 눈 덮인 흰 길(sn)에서는 밝은 선이 묻히므로 선은 짙게, 안쪽은 진하게 한다
+vec3 D=mix(mix(vec3(1.,.2,.07),c,.35),c,g),o=mix(D*(.34+.42*fr+.2*hot),D*(1.25+hot*(.45+.3*sin(t*26.)))*(1.-.5*sn),max(e,l));
+gl_FragColor=vec4(o,min(a,.92));}`,
       }),
     );
     m.visible = false;
@@ -558,6 +576,7 @@ export function tele(kind, x, y, z, yaw, r, len, u, c, safe = 0) {
   if (kind === 1) {
     m.scale.set(r * 2, 1, len);
     m.position.set(x + sin(yaw) * len * 0.5, y, z + cos(yaw) * len * 0.5);
+    q.arc.value = len / (2 * r); // 길이÷폭: 끝 테두리를 옆 테두리와 같은 굵기로 긋는 데 쓴다
   } else {
     m.scale.set(r * 2, 1, r * 2);
     m.position.set(x, y, z);
@@ -793,13 +812,13 @@ export const lane = (x, z, o, w, len, r) => {
 };
 
 /* ───── 판단 (방장) ───── */
-export const road = (p, h = 14.7 + B.rad) => {
-  // 건물 구역을 피해 차도 위로 옮긴다. h 는 구역 가운데에서 비킬 거리(인도 끝이 17)
+export const road = (p, h = 14.7 + B.rad, ax) => {
+  // 건물 구역을 피해 차도 위로 옮긴다. h 는 구역 가운데에서 비킬 거리(인도 끝이 17). ax 를 주면 그 축('x', 'z')으로만 민다
   const x = p.x - Math.round(p.x / PITCH) * PITCH,
     z = p.z - Math.round(p.z / PITCH) * PITCH,
     L = (N - 0.6) * PITCH;
   if (Math.abs(x) < h && Math.abs(z) < h) {
-    if (Math.abs(x) > Math.abs(z)) p.x += Math.sign(x || 1) * (h - Math.abs(x));
+    if (ax ? ax === 'x' : Math.abs(x) > Math.abs(z)) p.x += Math.sign(x || 1) * (h - Math.abs(x));
     else p.z += Math.sign(z || 1) * (h - Math.abs(z));
   }
   p.x = clamp(p.x, -L, L);
@@ -966,12 +985,14 @@ const fellMsg = (n, id) => {
 };
 function win(ok) {
   RAID.ok = ok;
+  if (ok) RAID.p.set(B.p.x, 0, B.p.z); // 끝 메시지의 p 는 쓰러지는 자리다
   law[RAID.z] = clamp(law[RAID.z] + (ok ? 22 : -26), 0, 100);
   finale(ok);
   share();
 }
-// 모두의 화면에서 한 번씩 일어나는 마무리. 보상도 여기서 한 번만 준다
-function finale(ok) {
+// 모두의 화면에서 한 번씩 일어나는 마무리. 보상도 여기서 한 번만 준다.
+// side: 처치 컷을 찍는 쪽. 방장이 고른 것을 끝 메시지로 받아 모두가 한 장면을 본다. 저마다 고르면 간부의 양쪽에 선 두 사람이 서로 반대편에서 찍힌 장면을 봤다
+function finale(ok, side) {
   Object.assign(RAID, { st: 'end', t: 0, ok });
   B.st = 'off';
   G.boss = null;
@@ -981,8 +1002,9 @@ function finale(ok) {
   const q = BOSS[RAID.k];
   if (ok) {
     // 처치 연출: 젖혀졌다가 무릎을 꿇고(ending), 마지막 말을 남긴 뒤 무너진다. 알림과 재료는 화면이 돌아올 때 보여 준다
-    Object.assign(B, { down: 0, act: 'reel', at: 0, w: 0.5, air: null, mid: 0, cut: 0, fall: 0, lastW: 0, won: `${q.ko} 격파!`, side: roadSide() });
+    Object.assign(B, { down: 0, act: 'reel', at: 0, w: 0.5, air: null, mid: 0, cut: 0, fall: 0, lastW: 0, won: `${q.ko} 격파!`, side: side ?? roadSide() });
     B.p.y = 0;
+    shock(B.p.clone(), UP, 1.5, false); // 마지막 일격의 충격: 간부 곁(6미터 안)의 가로등, 신호등이 뽑혀 나간다. 서 있으면 컷의 카메라와 간부 사이에 기둥이 끼었다
     if (mine()) {
       if (RAID.k === next()) B.tale = 'c' + RAID.k; // 이야기 순서대로 처음 쓰러뜨렸다. 마무리가 끝나면 장면을 튼다
       const h = me(),
@@ -1378,7 +1400,7 @@ export function updateRaid(dt) {
     rig.root.visible = RAID.st === 'intro' ? (q.way === 'portal' ? RAID.t > FALL - 0.1 : q.way === 'rise' ? RAID.t > FALL - 0.35 : RAID.t > 2.2) : !B.death && !hidden();
     if (!rig.root.visible) return;
     const landing = RAID.st === 'intro' && RAID.t < ROAR,
-      yaw = G.cine === cine ? B.yaw + wrap(B.side - B.yaw) * (1 - ease((RAID.t - B.cut) / OUT)) : B.yaw; // 연출 동안에는 화면마다 그 영웅을 보고 말한다
+      yaw = G.cine === cine ? B.yaw + wrap(B.side - B.yaw) * (1 - ease((RAID.t - B.cut) / OUT)) : B.yaw; // 연출 동안에는 카메라가 있는 쪽을 보고 말한다: 등장과 폭주는 화면마다 그 영웅 쪽, 처치는 모두 같은 쪽
     rig.pose({ p: B.p, yaw, sp: B.air ? 0 : Math.hypot(B.v.x, B.v.z), act: landing ? 'jump' : B.act, at: landing ? (RAID.t < FALL ? 0.3 : 0.62 + Math.max(0, RAID.t - 3.4) * 0.7) : B.at, w: landing ? 0.6 : B.w, down: B.down, up: +(B.lastW && !B.fall), hurt: RAID.st === 'end' ? (RAID.ok ? 0.75 + 0.25 * clamp((RAID.t - fallAt()) / DROP + 1, 0, 1) : 0.75) : B.ph > 1 ? 0.75 : 0.25 * (1 - B.hp / B.max) }, dt);
     if (rig.step && RAID.st === 'fight') {
       _a.copy(B.p);
@@ -1400,6 +1422,7 @@ export function rage() {
   Object.assign(B, { act: 'roar', at: 0, w: 1, long: HALF - 0.8, calm: RAID.t + HALF, surge: 1, air: null, said: 2 });
   acts.length = 0;
   B.p.y = 0;
+  shock(B.p.clone(), UP, 1.5, false); // 폭주의 충격: 곁의 가로등, 신호등이 뽑혀 나간다(가까운 화면에서 얼굴 앞에 기둥이 끼지 않게)
   if (mine() && S.mode === 'play') {
     // 폭주 컷: 내 화면에서만 간부를 가까이 잡는다. 그동안 나는 다치지 않는다
     Object.assign(B, { mid: RAID.t, cut: RAID.t + HALF, side: roadSide() });

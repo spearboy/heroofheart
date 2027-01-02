@@ -22,7 +22,7 @@ import { forEvent, forFoe, loot } from './craft.js';
 import { RAID, raidPin } from './raid.js';
 import { beamMat } from './orbs.js';
 import { CLUE, partOf } from './story.js';
-import { gotClue } from './tale.js';
+import { gotClue, next as chapter } from './tale.js';
 import { enter, from, goalText, mark, next as stepOn, played, showMission, stepMission } from './mission.js';
 export { goalText, played };
 
@@ -214,6 +214,7 @@ export function alarm(t, c = 0xffffff) {
   $('alert').textContent = t;
   $('alert').style.color = '#' + c.toString(16).padStart(6, '0');
   $('alert').style.opacity = 1;
+  $('zone').classList.toggle('on', false); // 구역 이름과 포개지지 않게 알림이 먼저다
   alT = 4.5;
 }
 export function finish(e, ok) {
@@ -311,8 +312,9 @@ export function updateEvents(dt) {
   actors();
   if (net.up || (S.mode !== 'play' && !net.live)) return;
   // 무작위 범죄: 혼자면 드물고, 여럿이면 잦다. 밤과 치안이 낮은 곳에서 늘어난다
-  const solo = party() === 1;
-  if (conf.crime && RAID.st === 'off' && !EV.some((e) => e.k === 'story') && (small -= dt * (1 + night() * 0.3)) <= 0) {
+  const solo = party() === 1,
+    calm = G.tale || (me().tut != null && me().play < 240); // 이야기 장면이 도는 동안과, 새 칸에서 첫 임무를 맡기 전(길어도 4분)에는 사건을 띄우지 않는다: 장면이 끝나자마자 알림이 구역 이름과 겹쳐 떴다
+  if (conf.crime && !calm && RAID.st === 'off' && !EV.some((e) => e.k === 'story') && (small -= dt * (1 + night() * 0.3)) <= 0) {
     // 작은 사건은 큰 사건이 없을 때 가까운 곳에서. 풍선은 맑은 낮에만
     small = 75 + Math.random() * 70;
     if (!EV.some((e) => !e.quest)) {
@@ -320,7 +322,7 @@ export function updateEvents(dt) {
       begin(night() < 0.25 && SKY.rain < 0.2 && Math.random() < 0.5 ? 'lost' : 'mug', p, zoneAt(p.x, p.z), 1 + (((me().lv - 1) / 4) | 0));
     }
   }
-  if (conf.crime && RAID.st === 'off' && !EV.some((e) => e.k === 'story') && (next -= dt * (1 + night() * 0.35 + (lawHere() < 40 ? 0.3 : 0))) <= 0) {
+  if (conf.crime && !calm && RAID.st === 'off' && !EV.some((e) => e.k === 'story') && (next -= dt * (1 + night() * 0.35 + (lawHere() < 40 ? 0.3 : 0))) <= 0) {
     next = (solo ? 170 : 105 - party() * 7) * (0.8 + Math.random() * 0.5);
     if (EV.filter((e) => !e.quest).length < (solo ? 1 : 2)) {
       const h = who()[(Math.random() * party()) | 0],
@@ -478,7 +480,7 @@ export function initEvents() {
   balloon = new THREE.Mesh(join(orb('#e8483f', 0.3, 0, 0, 0, 1, 1.2, 1), cyl('#e8483f', 0.03, 0.05, 0.05, 0, -0.37, 0, 8), cyl('#efe9dc', 0.005, 0.005, 1.3, 0, -1.04, 0, 4)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }));
   balloon.visible = false;
   scene.add(m, h, balloon);
-  beams = Array.from({ length: 4 }, () => {
+  beams = Array.from({ length: 5 }, () => {
     const q = new THREE.Group(),
       ring = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     q.add(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 130, 18, 1, true).translate(0, 65, 0), beamMat(0xffffff, 130)), new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.05, 6, 48).rotateX(PI / 2), ring));
@@ -487,13 +489,17 @@ export function initEvents() {
     return q;
   });
 }
+// 맡은 임무가 없는 동안에는 이야기가 이어지는 곳, 가장 가까운 기지의 단말기 앞에 임무와 같은 빛기둥과 고리를 세운다(다섯째 기둥). 가까이 갈수록 옅어진다
+const homeP = V();
+export const homeBase = () => (G.mode === 'city' && S.mode === 'play' && !G.tale && RAID.st === 'off' && chapter() < 10 && !EV.some((e) => e.quest) ? nearestBase(S.p) : null);
 function marks() {
+  const home = homeBase();
   beams.forEach((b, i) => {
-    const e = EV[i];
+    const e = EV[i] || (i === 4 && home ? { k: 'story', p: homeP.set(home.x, 0.1, home.z + 9.2), home } : null);
     b.visible = !!e;
     if (!e) return;
     b.position.copy(e.p);
-    b.children[0].material.uniforms.c.value.set(KIND[e.k].c);
+    b.children[0].material.uniforms.c.value.set(KIND[e.k].c).multiplyScalar(e.home ? clamp((e.p.distanceTo(S.p) - 16) / 44, 0.3, 1) : 1);
     b.children[1].material.color.set(KIND[e.k].c);
     b.children[0].visible = e.k !== 'story' || e.p.distanceToSquared(S.p) > 260; // 가까이 가면 물건과 사람을 가리지 않는다
     b.children[1].visible = !G.chat;
@@ -517,7 +523,7 @@ export const resetEvents = (keep) => {
   next = 75;
   small = 40;
 };
-export const evState = () => ({ next, id });
+export const evState = () => ({ next, small, id });
 /* 치안이 낮으면 지나가던 시민이 돌을 던진다 */
 let grudge = 3;
 export function updateLaw(dt) {

@@ -13,7 +13,13 @@ Object.assign(grid, { format: THREE.RedFormat, minFilter: THREE.LinearFilter, ma
 // uLamp: 가로등이 켜진 정도, uLit: 시각에 따라 불 켜진 창의 비율에 곱하는 값
 const dark = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 dark.needsUpdate = true;
-export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uShop: { value: 0.3 }, uDay: { value: 1 }, uCob: { value: null }, uCobN: { value: null }, uLay: { value: null }, uLayN: { value: null }, uZone: { value: dark }, uBay: { value: dark }, uLamp: { value: 0 }, uLit: { value: 1 } };
+export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uShop: { value: 0.3 }, uDay: { value: 1 }, uCob: { value: null }, uCobN: { value: null }, uLay: { value: null }, uLayN: { value: null }, uZone: { value: dark }, uBay: { value: dark }, uLamp: { value: 0 }, uLit: { value: 1 }, uNear: { value: 0 } };
+/* 어깨 너머로 볼 때(uNear 1, 전투 모드 1.5: loop.js 가 켠다) 카메라에 바짝 붙은 몸은 체 무늬로 비운다: 벽에 몰려 카메라가 당겨졌을 때 내 등이, 카메라와 나 사이에 선 사람의 등이 화면을 덮지 않게.
+   카메라에서 lo 미터 안쪽은 다 비우고 hi 미터에서 다 찬다. 다른 사람은 거기에 uNear 를 곱한다: 싸울 때는 등 뒤의 적이 2.4m 에서부터 비워져 나와 기술이 비쳐 보인다. 그림자는 그대로 진다(깊이 재질은 건드리지 않는다). 반투명으로 섞지 않으므로 그리는 순서와 깊이 그림이 그대로다 */
+export const nearFade = (f, lo = '.8*uNear', hi = '1.6*uNear') =>
+  f
+    .replace('#include <common>', '#include <common>\nuniform float uNear;')
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif(uNear>0.){float nd=length(vViewPosition);if(nd<${hi}&&smoothstep(${lo},${hi},nd)<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;}`);
 export const NOISE = `
 uniform highp sampler3D uN;
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -156,6 +162,23 @@ float on=vMapUv.x<-.5?.75:smoothstep(.3,.62,dot(tx,vec3(equal(vec3(floor(mod(hs,
 vec3 nc=vColor.rgb;diffuseColor.rgb=mix(vec3(.018,.018,.022),nc*.35,on);roughnessFactor=.4;totalEmissiveRadiance+=(nc*on*4.+nc*.035)*(1.-uDay*.8)*fl;}`;
 /* 종류: wall 외벽, street 길, paint 색칠한 물건, shop 상가와 옥상 설비, car 차 유리와 부속, sign 간판, leaf 잎
    finish() 로 마감한 물건은 꼭짓점 색의 알파에 재질을 담는다: 소수부 거칠기, 1 대 금속, 2 대 나무, 3 이상 차 유리(천장 높이별). 음수면 인스턴스 색을 입히지 않는다 */
+/* 눈: 바람에 쓸려 고르지 않고 가까이서는 반짝인다. 찻길에는 바퀴가 지난 두 줄로 젖은 길이 드러나고 눈이 잿빛으로 뭉개지며, 연석 앞에는 밀린 눈이, 보도에는 밟힌 길이 난다
+   (블록 44m, 찻길 반폭 5m, 차선 가운데는 길 가운데에서 2.2m, 바퀴는 거기서 0.82m) */
+const SNOW = (kind) => `
+if(uSnow>.01){float sn=uSnow*smoothstep(.45,.85,vWN.y+(n3(vW*1.7)-.5)*.35);vec3 sc=vec3(.84,.88,.95);
+#if DETAIL>0
+float sa=fb(vW*.42),sb=n3(vW*5.);sc*=mix(.7,1.06,sa)*(.95+.1*sb);sn*=mix(.35,1.,smoothstep(.27,.4,sa+.1*uSnow));
+${kind === 'street' ? `{vec2 id=floor(vW.xz/44.+.5),q=abs(vW.xz-id*44.),d=22.-q,on=step(d,vec2(5.)),l=vW.zx*.13+id*5.1,e=vec2(.045+vDist*.004),w=d-2.2+(sb-.5)*.1;
+vec2 tr=on*max(1.-smoothstep(.17-e,.17+e,abs(abs(w+.22*sin(l))-.82)),.75-.75*smoothstep(.15-e,.15+e,abs(abs(w+.3*sin(l*1.7+2.)+.3*sin(l*.6))-.86))),ln=(1.-smoothstep(1.,1.9,abs(d-2.2)))*on;
+float tk=max(tr.x,tr.y)*(.6+.4*smoothstep(.3,.55,sa)),md=max(ln.x,ln.y),walk=(1.-max(on.x,on.y))*(1.-smoothstep(.4,1.3,abs(max(q.x,q.y)-15.6))),one=step(on.x+on.y,1.5);
+sc=mix(sc,vec3(.5,.5,.52),min(1.,.5*md+.3*tk)*(.6+.4*sb)+.35*walk);
+sc*=1.+.16*one*max(on.x*smoothstep(3.7,4.7,d.x),on.y*smoothstep(3.7,4.7,d.y));
+if(walk>.02)sn*=1.-.45*walk*smoothstep(.5,.72,n3(vec3(vW.xz*2.4,11.)));
+sn*=(1.-.9*tk)*(1.-.25*md);roughnessFactor*=1.-.45*tk;}` : ''}
+{vec3 gx=dFdx(vW),gy=dFdy(vW),r1=cross(gy,vWN),r2=cross(vWN,gx);float dt=dot(gx,r1);normal=normalize(normal-(viewMatrix*vec4(sign(dt)*(dFdx(sa)*r1+dFdy(sa)*r2)/max(abs(dt),1e-6),0.)).xyz*sn*(1.-smoothstep(30.,70.,vDist)));}
+if(vDist<8.)totalEmissiveRadiance+=vec3(.8,.88,1.)*step(.997,h3(floor(vW*150.)))*sn*uDay*.6*(1.-smoothstep(2.,8.,vDist));
+#endif
+diffuseColor.rgb=mix(diffuseColor.rgb,sc,sn*.92);roughnessFactor=mix(roughnessFactor,.85,sn);}`;
 export function surf(m, kind) {
   const old = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
@@ -163,7 +186,7 @@ export function surf(m, kind) {
     Object.assign(s.uniforms, U, { uHalf: { value: m.userData.half } });
     s.vertexShader =
       (kind === 'car' ? 'varying vec3 vCam;' : /sign|neon/.test(kind) ? 'flat varying vec2 vSeat;' : '') +
-      'varying vec3 vW,vWN,vO;varying float vDist;uniform float uT;\n' +
+      'varying vec3 vW,vWN,vO;uniform float uT;\n' +
       s.vertexShader.replace(
         '#include <color_vertex>',
         `#include <color_vertex>
@@ -177,7 +200,7 @@ vec4 wp4=vec4(transformed,1.);vec3 wn=objectNormal;
 #ifdef USE_INSTANCING
 wp4=instanceMatrix*wp4;wn=mat3(instanceMatrix)*wn;
 #endif
-vW=(modelMatrix*wp4).xyz;vWN=normalize(mat3(modelMatrix)*wn);vO=position;vDist=distance(vW,cameraPosition);
+vW=(modelMatrix*wp4).xyz;vWN=normalize(mat3(modelMatrix)*wn);vO=position;
 #include <project_vertex>`,
       );
     const F = {
@@ -324,20 +347,22 @@ if(bitOf(alleyBits(bi),zs?(l>0.?0.:2.):(l>0.?1.:3.))>.5)totalEmissiveRadiance+=d
 #endif` : ''}`,
       leaf: `if(vMapUv.y>.975&&vMapUv.x<.025)diffuseColor.rgb*=vColor.r>vColor.b*1.6?.4+.75*n3(vO*vec3(24.,2.5,24.)):.85+.3*fb(vO*7.);else diffuseColor.rgb*=1.15+.5*h3(floor(vO*3.));totalEmissiveRadiance+=diffuseColor.rgb*uDay*.2;`,
     }[/shop|car|sign|neon/.test(kind) ? 'paint' : kind];
+    // vDist(카메라까지 거리)는 화소마다 잰다. 꼭짓점에서 재어 이으면 길과 벽처럼 큰 면에서는 바로 앞도 수백 m 로 나와 가까운 결이 통째로 빠졌다
     s.fragmentShader =
-      'varying vec3 vW,vWN,vO;varying float vDist;uniform float uSnow,uWet,uT,uShop,uDay,uHalf;uniform sampler2D uCob,uCobN,uLay,uLayN;\n' +
+      'varying vec3 vW,vWN,vO;\n#define vDist distance(vW,cameraPosition)\nuniform float uSnow,uWet,uT,uShop,uDay,uHalf;uniform sampler2D uCob,uCobN,uLay,uLayN;\n' +
       NOISE +
       GLOW_FN +
       ROOM_FN +
       (kind === 'wall' ? '\n#define GARDEN' + GARDEN_FN : kind === 'car' ? CAB_FN : /sign|neon/.test(kind) ? 'flat varying vec2 vSeat;' : '') +
       '\n' +
-      (/sign|neon/.test(kind) ? s.fragmentShader.replace('#include <map_fragment>', '') : s.fragmentShader).replace(
+      // 나무는 카메라 검사에 들지 않는다: 어깨 너머 카메라가 수관 속을 지날 때 눈앞의 잎과 줄기는 비운다
+      (/sign|neon/.test(kind) ? s.fragmentShader.replace('#include <map_fragment>', '') : kind === 'leaf' ? nearFade(s.fragmentShader, '1.2', '2.4') : s.fragmentShader).replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 float rough0=roughnessFactor;
 ${F}
 ${kind === 'wall' ? ROOM : kind === 'shop' ? SHOP : kind === 'sign' ? SIGN : kind === 'neon' ? NEON : ''}
-if(uSnow>.01){float sn=uSnow*smoothstep(.45,.85,vWN.y+(n3(vW*1.7)-.5)*.35);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.88,.95),sn*.92);roughnessFactor=mix(roughnessFactor,.85,sn);}
+${SNOW(kind)}
 {vec3 dx=dFdx(normal),dy=dFdy(normal);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(.3,.6*(dot(dx,dx)+dot(dy,dy)))));}`,
       );
     if (/wall|street/.test(kind)) s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#ifdef BAKED\nreflectedLight.indirectDiffuse*=.15+.85*bAO;reflectedLight.indirectSpecular*=bAO;\n#endif');
@@ -481,7 +506,21 @@ export function cbox(c, w, h, d, b = 0.012, x = 0, y = 0, z = 0) {
   return paint(g, c);
 }
 // 점을 부드럽게 잇는 관
-export const tube = (c, pts, r, seg = 8, n = 5) => paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, n), c);
+// k(u): 처음(0)에서 끝(1)으로 가며 굵기에 곱할 값
+export const tube = (c, pts, r, seg = 8, n = 5, k) => {
+  const cv = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))),
+    g = new THREE.TubeGeometry(cv, seg, r, n),
+    P = g.attributes.position,
+    o = new THREE.Vector3(),
+    q = new THREE.Vector3();
+  for (let i = 0; k && i < P.count; i++) {
+    const u = ((i / (n + 1)) | 0) / seg;
+    cv.getPointAt(u, o);
+    q.fromBufferAttribute(P, i).sub(o).multiplyScalar(k(u)).add(o);
+    P.setXYZ(i, q.x, q.y, q.z);
+  }
+  return paint(g, c);
+};
 // 재질표 { 색: [거칠기, 종류] } 를 꼭짓점 알파에 적고 구석을 어둡게 한다. size 3 이면 색만 남긴다(잎 재질). 구석은 거친 격자에 물건을 채워 넣고 빛줄기를 몇 가닥 쏘아 찾는다
 const DIRS = Array.from({ length: 14 }, (_, i) => {
   const y = (i + 0.5) / 14,

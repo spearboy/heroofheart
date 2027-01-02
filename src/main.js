@@ -3,7 +3,7 @@ import './input.js';
 import { buildCity, dressed } from './city.js';
 import { planCity } from './cityDetail.js';
 import { initLook } from './view.js';
-import { drawBase } from './map.js';
+import { initWay } from './map.js';
 import { boot, firstHero, reset } from './game.js';
 import { initPhysics, streamStatics } from './physics.js';
 import { initWorld } from './world.js';
@@ -22,7 +22,7 @@ G.ready = (async () => {
   buildCity();
   await load('거리를 꾸미는 중', 0.3);
   planCity();
-  drawBase();
+  initWay();
   await load('하늘과 빛을 준비하는 중', 0.5);
   initLook();
   await load('영웅을 부르는 중', 0.65);
