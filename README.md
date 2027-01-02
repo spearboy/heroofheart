@@ -77,6 +77,7 @@
 
 - `tools/.venv/Scripts/python.exe -X utf8 -I tools/mat/bake.py brick`: 재질 하나를 굽습니다. 이름은 brick, stone, conc, glass, pave, cobble, road, lay 입니다.
 - `tools/.venv/Scripts/python.exe -X utf8 -I tools/mat/bake.py pack`: 구운 것을 `assets/mat` 으로 냅니다.
+- `tools/.venv/Scripts/python.exe -X utf8 -I tools/shop/rooms.py <이름>`: 유리창 너머로 보이는 가게 안(열여섯 가지)을 그립니다. `pack` 을 쓰면 `assets/mat/shop_c.webp` 한 장으로 모읍니다.
 
 효과음은 모두 CC0(저작권 표시 없이 자유롭게 쓸 수 있는) 녹음이고 합성음은 쓰지 않습니다. 출처와 쓴 파일 목록은 `tools/sound/README.md` 에 있습니다.
 

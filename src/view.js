@@ -9,12 +9,13 @@ export const GFX = ['매우 낮음', '낮음', '중간', '높음', '매우 높�
 // night: 밤거리 빛 가운데 표면 셰이더가 그릴 부분(surface.js 의 NIGHT). 1 길 바닥의 가로등 빛, 2 길가 상가빛, 4 골목, 8 외벽, 16 옥상과 높은 곳.
 //   지금은 모든 등급이 전부(31) 그린다. 잰 값: 낮음(1)에서 골목과 옥상 빛을 빼면(11) 그래픽카드 0.3~0.44ms(4~5%)가 줄지만 골목이 매우 낮음보다 밋밋해져 빼지 않았다.
 //   외벽과 상가빛은 빼도 0.1ms 가 안 되고, 매우 낮음(0)에서는 무엇을 빼도 잡음에 묻힌다. 더 느린 기기가 나오면 낮은 등급의 값을 11 로 내린다
+// far: view 밖으로 이 거리(m)까지는 벽과 지붕만 남긴 가벼운 먼 도시를 세운다(city.js). 하늘 지붕(반지름 800)이 그 밖을 덮는다. 0 이면 세우지 않는다
 const LV = [
-  { ratio: 0.8, mp: 0.95, shadow: 1024, area: 40, near: 0, msaa: 0, post: 1, tex: 1, detail: 0, rooms: 1, view: 250, aniso: 4, night: 31 },
-  { ratio: 1, mp: 1.4, shadow: 1024, area: 50, near: 0, msaa: 0, post: 1, tex: 1, detail: 1, rooms: 1, view: 340, aniso: 4, night: 31 },
-  { ratio: 1, mp: 2.3, shadow: 2048, area: 60, near: 0, msaa: 0, post: 2, tex: 1, detail: 1, rooms: 1, view: 460, aniso: 4, night: 31 },
-  { ratio: 1.25, mp: 3.7, shadow: 2048, area: 90, near: 24, msaa: 2, post: 2, tex: 2, detail: 1, rooms: 1, view: 460, aniso: 16, night: 31 },
-  { ratio: 2, mp: 8.3, shadow: 2048, area: 110, near: 19, msaa: 4, post: 3, tex: 2, detail: 1, rooms: 1, view: 560, aniso: 16, night: 31 },
+  { ratio: 0.8, mp: 0.95, shadow: 1024, area: 40, near: 0, msaa: 0, post: 1, tex: 1, detail: 0, rooms: 1, view: 250, far: 0, aniso: 4, night: 31 },
+  { ratio: 1, mp: 1.4, shadow: 1024, area: 50, near: 0, msaa: 0, post: 1, tex: 1, detail: 1, rooms: 1, view: 340, far: 0, aniso: 4, night: 31 },
+  { ratio: 1, mp: 2.3, shadow: 2048, area: 60, near: 0, msaa: 0, post: 2, tex: 1, detail: 1, rooms: 1, view: 460, far: 800, aniso: 4, night: 31 },
+  { ratio: 1.25, mp: 3.7, shadow: 2048, area: 90, near: 24, msaa: 2, post: 2, tex: 2, detail: 1, rooms: 1, view: 460, far: 800, aniso: 16, night: 31 },
+  { ratio: 2, mp: 8.3, shadow: 2048, area: 110, near: 19, msaa: 4, post: 3, tex: 2, detail: 1, rooms: 1, view: 560, far: 800, aniso: 16, night: 31 },
 ];
 let level = 3,
   chosen = false;
@@ -120,6 +121,9 @@ export function aimSun(p) {
 }
 export const rim = new THREE.DirectionalLight(0xbfd0ff, 1.1);
 scene.add(sun, sun.target, sunFar, sunFar.target, rim, rim.target);
+/* 지평선 쪽 하늘빛. 하늘과, 안개에 잠기는 먼 건물과 길(surface.js 의 FOG)이 함께 쓴다: 다 잠긴 것은 그 뒤의 하늘과 한 빛깔이라 도시가 끝나는 곳이 드러나지 않는다
+   n 보는 방향, s 해, c 그 높이의 하늘빛, f 안개색, b 맑은 낮에 해 쪽 지평선에 서는 밝은 띠(빛깔 × 세기) */
+export const HAZE = `vec3 hazeC(vec3 n,vec3 s,vec3 c,vec3 f,vec3 b){float h=max(n.y,0.),z=max(dot(normalize(n.xz+1e-4),normalize(s.xz)),0.);return mix(c,f,exp(-h*6.)*.88)+b*z*z*z*exp(-h*3.5);}`;
 export const sky = new THREE.Mesh(
   new THREE.SphereGeometry(800, 24, 16),
   new THREE.ShaderMaterial({
@@ -134,21 +138,23 @@ export const sky = new THREE.Mesh(
       c0: { value: new THREE.Color() },
       g: { value: new THREE.Color() },
       f: { value: scene.fog.color },
+      bd: { value: new THREE.Color(0) },
       st: { value: 0 },
       cl: { value: 0.2 },
       tt: { value: 0 },
     },
     vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 s,a,b,c0,g,f;uniform float st,cl,tt;
+    fragmentShader: `varying vec3 d;uniform vec3 s,a,b,c0,g,f,bd;uniform float st,cl,tt;
+  ${HAZE}
   float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.,1.)),f.x),f.y);}
   float fbm(vec2 p){float v=0.,k=.5;for(int i=0;i<4;i++){v+=k*noise2(p);p=p*2.03+17.;k*=.5;}return v;}
   void main(){vec3 n=normalize(d);float h=max(n.y,0.);
   vec3 c=mix(a,b,smoothstep(0.,.3,h));c=mix(c,c0,smoothstep(.25,.85,h));
   float k=max(dot(n,s),0.);c+=g*(pow(k,14.)*.35+smoothstep(.9965,.998,k));
-  vec3 q3=floor(n*170.);float r3=hash2(q3.xy+q3.z*17.3);c+=st*step(.9975,r3)*fract(r3*7919.)*smoothstep(.02,.25,n.y)*vec3(.9,.95,1.);
+  vec3 p3=n*250.,q3=floor(p3),e3=p3-q3-.5;float r3=hash2(q3.xy+q3.z*17.3);c+=st*step(.991,r3)*(.25+fract(r3*7919.))*smoothstep(.36,.04,dot(e3,e3)*4.)*smoothstep(.02,.3,n.y)*mix(vec3(1.,.84,.66),vec3(.72,.86,1.),fract(r3*313.));
   if(n.y>.02){vec2 q=n.xz/(n.y+.12)*1.7+tt*.006;float w=fbm(q)+.35*fbm(q*2.7+7.);float m=smoothstep(.72-cl*.5,1.12-cl*.55,w)*smoothstep(.02,.16,n.y)*(1.-smoothstep(.5,.95,n.y)*.6);c=mix(c,mix(b*.75,g*.75+a*.45,pow(k,3.)*.7+.25),m*(.45+cl*.45));}
-  gl_FragColor=vec4(mix(pow(max(c,0.),vec3(2.2))*.95,f,exp(-h*6.)*.88),1.); // 지평선은 안개에 잠긴다. 먼 건물이 하늘보다 밝게 떠 보이지 않는다
+  gl_FragColor=vec4(hazeC(n,s,pow(max(c,0.),vec3(2.2))*.95,f,bd),1.); // 지평선은 안개에 잠긴다
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   }`,

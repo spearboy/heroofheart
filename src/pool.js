@@ -97,7 +97,7 @@ export function cullSlots(hero) {
         k = Math.max(Math.abs(s[o]) + Math.abs(s[o + 2]), Math.abs(s[o + 5]), Math.abs(s[o + 8]) + Math.abs(s[o + 10])),
         r = (t.c + t.r) * k,
         d = Math.sqrt((x - C.x) ** 2 + (y - C.y) ** 2 + (z - C.z) ** 2); // Math.hypot 은 느리다: 자리마다 도는 곳이라 직접 센다
-      if (!k || d > (t.far || far * Math.min(1.4, 0.45 + r * 0.45))) continue; // 작은 물건일수록 가까이에서만
+      if (!k || d > (t.far || far * Math.min(1.4, 0.45 + r * 0.45)) || (t.roof && y - C.y > d * 0.4)) continue; // 작은 물건일수록 가까이에서만. 올려다보는 지붕 위의 낮은 물건(roof)은 난간에 가린다
       ball.center.set(x, y, z);
       ball.radius = r;
       if ((x - hero.x) ** 2 + (z - hero.z) ** 2 > keep * keep && !fr.intersectsSphere(ball)) continue;

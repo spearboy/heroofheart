@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { CALM, G } from './core.js';
+import { CALM, G, clamp } from './core.js';
 import { SUN, sun } from './view.js';
 import { NOISE, PUD, U as SURF } from './surface.js';
 import { SEA } from './land.js';
@@ -28,7 +28,7 @@ const LOOK = (shaft, ssr) => `${COMMON}
 ${NOISE}${PUD}
 uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom,tHeat;uniform float t0,ex,uT;uniform vec2 apx,sp,fxk;uniform vec3 sc,sv,dof;uniform float sk,haze,sat;uniform vec4 wv;
 float coc(float m){return clamp((abs(m-dof.x)-dof.z)/max(dof.x*.55,.8),0.,1.)*dof.y;}
-void main(){vec2 v0=vUv;float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
+uniform vec2 gr;void main(){vec2 v0=vUv;float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
 // 열 아지랑이: 뜨거운 알갱이를 따로 그린 작은 그림만큼 뒤의 풍경을 밀어 읽는다. 밀어 간 자리가 훨씬 앞의 물체면 그 물체가 번지므로 밀지 않는다
 if(fxk.x>0.){vec2 h=texture2D(tHeat,vUv).rg;float l=length(h);if(l>.004){vec2 v1=v0+h/max(1.,l)*fxk.x*vec2(px.x/px.y,1.);if(vz(v1)<z+1.+z*-.06)v0=v1;}}
 vec4 c=texture2D(tScene,v0);
@@ -38,7 +38,7 @@ if(dof.y>0.){float c0=coc(-z);if(c0>.6){vec3 acc=c.rgb;float ws=1.;
 for(int i=1;i<=20;i++){float fi=float(i),an=fi*2.39996,rr=sqrt(fi/20.)*c0;vec2 u=v0+vec2(cos(an),sin(an))*rr*px;float zs=-vz(u),wg=zs>.25-z?1.:clamp(coc(zs)/max(rr,.5),0.,1.);
 acc+=min(texture2D(tScene,u).rgb,vec3(24.))*wg;ws+=wg;}c.rgb=acc/ws;}}
 float s=0.,w=0.;for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec2 q=vUv+(vec2(x,y)-.5)*apx;float k=exp(-abs(vz(q)-z)*(3./max(1.,-z*.12)));s+=textureLod(tAO,q,0.).r*k;w+=k;}
-float ao=w>.001?s/w:1.;vec3 col=c.rgb*mix(vec3(1.),mix(vec3(.16,.13,.22),vec3(1.),ao),d<1.?1.:0.);
+float ao=pow(w>.001?s/w:1.,1.+.6*gr.y);vec3 col=c.rgb*mix(vec3(1.),mix(vec3(.16,.13,.22),vec3(1.),ao),d<1.?1.:0.);
 ${
   ssr
     ? `if(d<1.&&z>-260.){vec3 p=vp(vUv),W=(cw*vec4(p,1.)).xyz,up=(vec4(0.,1.,0.,0.)*cw).xyz;
@@ -51,8 +51,9 @@ t+=st;st*=1.22;}
 col=mix(col,hit,ok*(sea?.9:wet)*mix(dry,1.,pud)*(.1+.8*f));}}`
     : ''
 }
-vec4 r=ip*vec4(vUv*2.-1.,.5,1.);float m=max(0.,dot(normalize(r.xyz),sv));
-if(d<1.)col+=sc*(pow(m,9.)*.16+pow(m,3.)*.035)*haze*smoothstep(15.,260.,-z);
+vec3 rd=normalize((ip*vec4(vUv*2.-1.,.5,1.)).xyz);float m=max(0.,dot(rd,sv)),ds=z/rd.z;
+// 안개 끝(haze)에 가까워지면 걷는다: 다 잠긴 건물이 뒤의 하늘보다 환하게 떠 보이지 않는다
+if(d<1.)col+=sc*(pow(m,9.)*.16+pow(m,3.)*.035)*smoothstep(15.,260.,-z)*(1.-smoothstep(haze*.5,haze,ds));
 ${
   shaft
     ? `if(sk>.001){vec2 dl=(sp-vUv)/${shaft}.;float j=ign(gl_FragCoord.xy),g=0.;vec2 q=vUv+dl*j;
@@ -66,6 +67,8 @@ col=clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1
 col=mix(1.055*pow(col,vec3(.41666))-.055,col*12.92,step(col,vec3(.0031308)));
 float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,sat);
 col=mix(col,col*col*(3.-2.*col),.22);col+=vec3(-.002,0.,.006)*(1.-l)*(1.-l)+vec3(.012,.005,-.01)*l*l;
+// 시간과 날씨의 색(gr: 밤인 정도, 구름). 밤은 그림자를 차고 깊게, 밝은 곳은 나트륨등처럼 따뜻하게. 흐린 낮은 대비를 조금 더 준다. 둘 다 0 이면 위의 색 그대로다
+col=mix(vec3(l),col,1.+.07*gr.x);col=mix(col,col*col*(3.-2.*col),.1*gr.y*(1.-gr.x));col+=gr.x*(vec3(-.006,.003,.016)*(1.-l)*(1.-l)+vec3(.014,.005,-.012)*l*l);
 vec2 q2=vUv-.5;col*=1.-dot(q2,q2)*.42;
 col=clamp(col+(fract(sin(dot(gl_FragCoord.xy+t0,vec2(12.9898,78.233)))*43758.5453)-.5)/160.,0.,1.);
 gl_FragColor=vec4(col,dot(col,vec3(.299,.587,.114)));}`;
@@ -117,6 +120,7 @@ export function makePost(renderer, scene, camera, Q) {
       t0: { value: 0 },
       uT: SURF.uT,
       ex: { value: 1 },
+      gr: { value: new THREE.Vector2() }, // 밤인 정도, 구름(time.js 의 G.look)
     },
     aoU = { ...base, px: { value: new THREE.Vector2() } },
     aoQ = new FullScreenQuad(sh(AO([6, 6, 10, 16][Q.post]), aoU)),
@@ -193,8 +197,15 @@ export function makePost(renderer, scene, camera, Q) {
       _p.copy(camera.position).addScaledVector(SUN, 500).project(camera);
       const front = U.sv.value.z < 0 ? Math.min(1, -U.sv.value.z * 1.6) : 0;
       U.sp.value.set(_p.x * 0.5 + 0.5, _p.y * 0.5 + 0.5);
-      U.sc.value.copy(sun.color).multiplyScalar(Math.min(1.4, sun.intensity * 0.42));
+      const lk = G.look || [0, 0]; // 밤인 정도와 구름(time.js)
+      // 공기에 번지는 햇빛. 해가 높이 뜬 낮에는 옅어야 파란 하늘과 건물이 누렇게 뜨지 않는다
+      U.sc.value.copy(sun.color).multiplyScalar(Math.min(1.1, sun.intensity * (0.385 - 0.05 * lk[0])) * (1 - 0.65 * (1 - lk[0]) * clamp((SUN.y - 0.3) * 2.5, 0, 1)));
       U.sk.value = front;
+      U.haze.value = scene.fog.far;
+      U.gr.value.set(lk[0], lk[1]);
+      const nb = G.tale ? 0 : lk[0]; // 밤에는 창과 네온과 등불이 더 쉽게 번진다. 이야기 장면은 무대 빛이 세므로 그대로 둔다
+      bloom.threshold = 1.5 - 0.3 * nb;
+      bloom.strength = 0.34 + 0.04 * nb;
       const w = G.warp; // 큰 기술의 충격파가 지나는 자리만 아주 조금 굴절시킨다
       U.wv.value.w = 0;
       if (w?.a) {

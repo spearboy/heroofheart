@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { HH, PI, S, UP, V, clamp } from './core.js';
 import { LAMPC, N, SIDE, alleys, blocks, cells, h01, kindAt, land, parks, styleOf, wet } from './city.js';
-import { scene } from './view.js';
+import { gfx, onGfx, scene } from './view.js';
 import { U, cbox, crown, finish, leafMaterial, surf } from './surface.js';
 import { line } from './letters.js';
 import { BlockPool, Slots } from './pool.js';
 import { dress } from './models.js';
 import { box, rbox, cyl, orb, ringG, turn, join, paint } from './geo.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const IR = '#33353f',
   GL = '#27324a',
@@ -17,11 +17,13 @@ const IR = '#33353f',
   STONE = '#746d65',
   CREAM = '#7d746a',
   BRASS = '#96793c',
+  TAR = '#23242a',
   LAMP = '#ffd9a0', // 밤에 켜지는 전구와 등 유리
   // 색마다 [거칠기, 종류(1 금속, 3 밤에 빛남), 구석 그늘]. 진열창은 셰이더가 색으로 알아보므로 그늘을 넣지 않는다
   MATS = {
+    [TAR]: [0.8], '#9a9a9c': [0.42, 1], '#b0aeac': [0.38, 1], '#7d7f86': [0.45, 1], '#4c5a55': [0.5], '#566660': [0.48], '#5a4638': [0.85, 2], '#6b523c': [0.85, 2], '#7a5f45': [0.82, 2], '#6b4a3c': [0.6, 1], '#8a8478': [0.95], '#ff8a3a': [0.9, 3, 0],
     [GL]: [0.07, 0, 0], [IR]: [0.42], [CONC]: [0.88], [ST]: [0.36, 1], [STONE]: [0.8], [CREAM]: [0.7], [BRASS]: [0.25, 1], '#2c2a33': [0.4], '#3b3844': [0.38], '#8b8f98': [0.55], '#5d606a': [0.45, 1], '#e8dcc2': [0.8], '#f1e9d8': [0.85],
-    '#d6d4d0': [0.45], '#3a3c44': [0.6], '#7a7680': [0.4, 1], '#55525c': [0.45, 1], '#8a6349': [0.8, 2], '#7a5540': [0.8, 2], '#b9b7b5': [0.5], '#1d2c55': [0.12], '#4a668c': [0.1], '#7d5c34': [0.35, 1], '#b98a3e': [0.28, 1], '#8a5a44': [0.75], [LAMP]: [0.3, 3, 0], '#9aa7a2': [0.5], '#74807b': [0.55], '#23232b': [0.5], '#0b0b0e': [0.8, 0, 0], '#1b1c20': [0.33], '#22242a': [0.36],
+    '#d6d4d0': [0.45], '#3a3c44': [0.6], '#4c4a4e': [0.5], '#3a2c1c': [0.3, 3], '#7a7680': [0.4, 1], '#55525c': [0.45, 1], '#8a6349': [0.8, 2], '#7a5540': [0.8, 2], '#b9b7b5': [0.5], '#1d2c55': [0.12], '#4a668c': [0.1], '#7d5c34': [0.35, 1], '#b98a3e': [0.28, 1], '#8a5a44': [0.75], [LAMP]: [0.3, 3, 0], '#9aa7a2': [0.5], '#74807b': [0.55], '#23232b': [0.5], '#0b0b0e': [0.8, 0, 0], '#1b1c20': [0.33], '#22242a': [0.36],
   };
 // [z, y] 길을 x 방향으로 넓힌 접힌 판. 앞(+z)을 본다
 const fold = (c, pts, x0, x1) => {
@@ -40,6 +42,12 @@ const fold = (c, pts, x0, x1) => {
   hoop = (c, r, h, y, n = 8, z = 0) => paint(new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(0, y, z), c);
 // 간판 이름 열여덟 개를 그림 한 장에: 여섯 줄, 줄마다 빨강 초록 파랑 채널에 하나씩
 const NAMES = '까마귀주점 별빛서점 흑마전당포 장물시계 새벽약국 부두횟집 외상상회 한밤식당 막차국수 은하사진관 그믐여관 폐점책방 잿빛세탁소 붉은이발소 식은빵집 밤샘분식 유리눈안경 쇠사슬철물'.split(' ');
+// 그 자리의 가게 이름 번호. 셰이더(surface.js 의 nameAt)와 같은 셈이다: 가로 간판, 세로 간판, 가게 안이 모두 이것으로 정해진다
+export const nameAt = (x, z) => {
+  let h = Math.imul(Math.round(x * 12), 374761393) ^ Math.imul(Math.round(z * 12), 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) % 18;
+};
 // 큰 옥상 간판에 쓰는 이름
 const BIGS = '그믐호텔 한밤은행 까마귀증권 하르트전력 부두해운 은하백화점 새벽일보 흑마보험 잿빛방송 별빛극장 막차운수 유리눈제약 쇠사슬중공업 외상금고 밤샘택배 붉은관 안개맥주 장물금융'.split(' ');
 // up: 세로 간판용. 글자를 바로 세워 위에서 아래로 쌓는다. 가로 여섯 칸, 칸마다 세 이름. up 이 2 면 큰 옥상 간판용으로 칸을 따라 눕혀 쓴다
@@ -464,12 +472,236 @@ const T = {
         flat(LAMP, 0.3, 0.2, 0, 0, 0.078).rotateX(0.75).translate(0, 2.3, 0.36),
       ),
   },
+  // 옥상 계단실: 벽은 city.js 의 building 이 세운 상자(3 x 2.4 x 2.5m)다. 처마와 방수 밑단, 철문과 벽등, 통풍창, 옆 사다리를 덧댄다
+  stairhead: {
+    n: 2.4,
+    far: 85,
+    geo: () =>
+      join(
+        cbox(CONC, 3.5, 0.16, 2.95, 0.03, 0, 2.57, 0.04),
+        box(IR, 3.54, 0.035, 2.99, 0, 2.5, 0.04),
+        box(TAR, 3.06, 0.22, 2.46, 0, 0.11, 0),
+        box('#4c5a55', 0.94, 2.02, 0.05, 0.6, 1.12, 1.215),
+        [0.52, 1.14, 1.76].map((y) => cbox('#566660', 0.72, 0.48, 0.03, 0.012, 0.6, y, 1.245)),
+        [0.08, 1.12].map((x) => box(IR, 0.1, 2.14, 0.12, x, 1.13, 1.23)),
+        box(IR, 1.14, 0.1, 0.12, 0.6, 2.19, 1.23),
+        rod(ST, 0.014, 0.3, 0.24, 1.14, 1.3, 5),
+        cbox(CONC, 1.4, 0.13, 0.55, 0.02, 0.6, 0.065, 1.44),
+        // 문 위의 벽등과 갓
+        cyl(LAMP, 0.05, 0.065, 0.12, 0.6, 2.33, 1.33, 8),
+        cyl(IR, 0.15, 0.03, 0.07, 0.6, 2.42, 1.33, 10),
+        // 통풍창
+        box('#1c1d22', 0.86, 0.56, 0.03, -0.75, 1.78, 1.205),
+        Array.from({ length: 5 }, (_, i) => box('#5d606a', 0.84, 0.012, 0.11, 0, 0, 0).rotateX(0.6).translate(-0.75, 1.56 + i * 0.11, 1.235)),
+        [-1.19, -0.31].map((x) => box(IR, 0.05, 0.62, 0.09, x, 1.78, 1.225)),
+        // 배전함과 전선관
+        cbox('#7a7680', 0.34, 0.46, 0.13, 0.015, -0.95, 0.86, 1.26),
+        rod('#55525c', 0.018, 0.64, -0.95, 0.3, 1.24, 4),
+        // 지붕으로 오르는 사다리
+        [-0.22, 0.22].map((z) => rod('#55525c', 0.022, 3.2, -1.68, 1.6, z, 5)),
+        Array.from({ length: 10 }, (_, i) => rod('#55525c', 0.014, 0.44, 0, 0, 0, 4).rotateX(PI / 2).translate(-1.68, 0.3 + i * 0.3, 0)),
+      ),
+  },
+  // 승강기 기계실: building 이 세운 상자(2.2 x 2.2 x 3.4m)에 네 면의 통풍창과 처마, 지붕 위 환풍통을 덧댄다
+  liftroom: {
+    n: 1.4,
+    far: 85,
+    geo: () =>
+      join(
+        cbox(CONC, 2.62, 0.16, 2.62, 0.03, 0, 3.47, 0),
+        box(TAR, 2.26, 0.22, 2.26, 0, 0.11, 0),
+        [0, 1, 2, 3].flatMap((i) =>
+          [
+            box('#1c1d22', 1.3, 0.96, 0.02, 0, 2.5, 1.105),
+            Array.from({ length: 7 }, (_, k) => box('#5d606a', 1.28, 0.012, 0.13, 0, 0, 0).rotateX(0.6).translate(0, 2.1 + k * 0.135, 1.135)),
+            [-0.68, 0.68].map((x) => box(IR, 0.07, 1.04, 0.1, x, 2.5, 1.13)),
+            [1.99, 3.01].map((y) => box(IR, 1.43, 0.07, 0.1, 0, y, 1.13)),
+          ]
+            .flat()
+            .map((g) => g.rotateY((i * PI) / 2)),
+        ),
+        box('#4c5a55', 0.8, 1.5, 0.05, 0.3, 0.95, 1.12),
+        [-0.14, 0.74].map((x) => box(IR, 0.07, 1.58, 0.1, x, 0.96, 1.13)),
+        box(IR, 0.95, 0.07, 0.1, 0.3, 1.73, 1.13),
+        [-0.55, 0.5].map((x) => [cyl(ST, 0.17, 0.17, 0.55, x, 3.8, -0.4, 10), turn(ST, [[0.5, 0.2], [0.6, 0.3], [0.74, 0.27], [0.84, 0]], 1, 1, 12).translate(x, 3.55, -0.4)]),
+      ),
+  },
+  // 옥상 배관 한 토막(5m): 받침목 위를 지나는 굵고 가는 관, 이음 고리, 손잡이 달린 밸브, 끝의 통기관
+  pipes: {
+    n: 3.4,
+    far: 60,
+    geo: () => {
+      const run = (c, r, l, x, y, z, n = 8) => paint(new THREE.CylinderGeometry(r, r, l, n, 1, true).rotateZ(PI / 2).translate(x, y, z), c);
+      return join(
+        run('#7a7680', 0.08, 5, 0, 0.23, -0.14),
+        run('#6b4a3c', 0.05, 4.6, -0.2, 0.2, 0.12, 6),
+        [-2, -0.7, 0.7, 2].map((x) => [cbox('#5a4638', 0.16, 0.13, 0.56, 0.015, x, 0.065, 0), box('#55525c', 0.05, 0.02, 0.5, x, 0.31, 0)]),
+        [-1.35, 1.35].map((x) => run('#55525c', 0.108, 0.07, x, 0.23, -0.14)),
+        // 아래로 꺾여 지붕으로 드는 끝과 방수 깃
+        cyl('#7a7680', 0.08, 0.08, 0.3, -2.5, 0.15, -0.14, 8),
+        cyl(TAR, 0.2, 0.12, 0.08, -2.5, 0.04, -0.14, 10),
+        // 위로 오르는 통기관
+        cyl('#7a7680', 0.08, 0.08, 0.95, 2.5, 0.62, -0.14, 8),
+        cyl('#55525c', 0.15, 0.15, 0.05, 2.5, 1.14, -0.14, 10),
+        cyl('#55525c', 0.03, 0.03, 0.1, 2.5, 1.08, -0.14, 5),
+        cyl('#6b4a3c', 0.05, 0.05, 0.22, 2.1, 0.1, 0.12, 6),
+        // 밸브
+        cbox('#55525c', 0.16, 0.18, 0.18, 0.02, 0.1, 0.24, -0.14),
+        rod('#55525c', 0.016, 0.16, 0.1, 0.4, -0.14, 5),
+        ringG('#6e2a20', 0.09, 0.013, 0, 0, 0).rotateX(PI / 2).translate(0.1, 0.48, -0.14),
+        box('#6e2a20', 0.17, 0.012, 0.016, 0.1, 0.48, -0.14),
+      );
+    },
+  },
+  // 바람길: 다리 위에 얹힌 네모난 함석 관. 끝이 꺾여 지붕으로 든다
+  duct: {
+    n: 2.4,
+    solid: [2.3, 0.86, 0.4],
+    geo: () =>
+      join(
+        cbox('#9a9a9c', 4.1, 0.44, 0.64, 0.015, -0.2, 0.6, 0),
+        cbox('#9a9a9c', 0.62, 0.82, 0.64, 0.015, 1.95, 0.41, 0),
+        [-2.24, -1.2, -0.16, 0.88].map((x) => box('#7d7f86', 0.045, 0.52, 0.72, x, 0.6, 0)),
+        box('#7d7f86', 0.045, 0.52, 0.72, 1.62, 0.6, 0),
+        box('#7d7f86', 0.7, 0.045, 0.72, 1.95, 0.3, 0),
+        box(TAR, 0.86, 0.1, 0.88, 1.95, 0.05, 0),
+        [-1.72, 0.36].flatMap((x) => [-0.28, 0.28].map((z) => box(IR, 0.05, 0.4, 0.05, x, 0.2, z))),
+        [-1.72, 0.36].map((x) => box(IR, 0.05, 0.05, 0.66, x, 0.37, 0)),
+        box('#1c1d22', 0.03, 0.36, 0.54, -2.26, 0.6, 0),
+        Array.from({ length: 4 }, (_, i) => box('#7d7f86', 0.05, 0.012, 0.54, 0, 0, 0).rotateZ(0.5).translate(-2.28, 0.48 + i * 0.085, 0)),
+        // 덧댄 자국
+        box('#b0aeac', 0.5, 0.012, 0.36, -0.72, 0.823, 0.05),
+      ),
+  },
+  // 텔레비전 안테나: 가는 기둥과 물고기 뼈 모양 살, 당김줄
+  aerial: {
+    n: 3.2,
+    far: 75,
+    geo: () =>
+      join(
+        rod('#7a7680', 0.02, 2.9, 0, 1.45, 0, 5),
+        cyl('#55525c', 0.1, 0.06, 0.08, 0, 0.04, 0, 8),
+        box('#8b8f98', 1.5, 0.022, 0.022, 0.15, 2.72, 0),
+        Array.from({ length: 9 }, (_, i) => box('#8b8f98', 0.01, 0.01, 0.92 - i * 0.065, -0.56 + i * 0.175, 2.72, 0)),
+        box('#8b8f98', 0.022, 0.022, 0.8, 0, 2.2, 0.16),
+        Array.from({ length: 5 }, (_, i) => box('#8b8f98', 0.5 - i * 0.05, 0.01, 0.01, 0, 2.2, -0.2 + i * 0.18)),
+        [0, 1, 2].map((i) => rod('#2c2a33', 0.005, 2.3, 0, 0, 0, 3).rotateZ(0.46).translate(0.5, 1.03, 0).rotateY(i * 2.09 + 0.3)),
+      ),
+  },
+  // 공사하다 만 자재: 받침 판 위의 방수포 두루마리와 포대, 양동이, 각목
+  junk: {
+    n: 2.4,
+    solid: [0.85, 0.42, 0.55],
+    geo: () =>
+      join(
+        [-0.45, 0, 0.45].map((x) => box('#6b523c', 0.09, 0.09, 0.95, x, 0.045, 0)),
+        [-0.4, -0.2, 0, 0.2, 0.4].map((z) => box('#7a5f45', 1.15, 0.022, 0.15, 0, 0.1, z)),
+        [[-0.3, 0.22, TAR], [-0.07, 0.22, '#33353f'], [-0.185, 0.41, '#2b2d33']].map(([z, y, c]) => [cyl(c, 0.105, 0.105, 0.98, 0, 0, 0, 12).rotateZ(PI / 2).translate(-0.02, y, z), cyl('#8a7458', 0.035, 0.035, 1.0, 0, 0, 0, 8).rotateZ(PI / 2).translate(-0.02, y, z)]),
+        orb('#8d8578', 0.3, -0.12, 0.2, 0.28, 1.25, 0.36, 0.7, 10, 7),
+        orb('#857d70', 0.3, 0.1, 0.34, 0.27, 1.2, 0.34, 0.68, 10, 7),
+        turn('#8b8f98', [[0, 0.11], [0.26, 0.15], [0.27, 0.165], [0.27, 0.14], [0.05, 0.1], [0.05, 0]], 1, 1, 14).translate(0.78, 0, 0.3),
+        [0, 1, 2].map((i) => box(i & 1 ? '#8a6349' : '#7a5540', 1.9, 0.05, 0.1, 0.1, 0.03 + i * 0.05, -0.62 + (i & 1) * 0.06).rotateY(0.04 * i)),
+      ),
+  },
+  // 빨랫줄: 기둥 둘 사이 두 줄에 널린 이불과 옷. 천은 앞뒤로 보이게 두 겹이다
+  laundry: {
+    n: 0.8,
+    far: 75,
+    geo: () => {
+      const cloth = (c, w, h, x, z, k) => {
+        const g = new THREE.PlaneGeometry(w, h, 6, 4).translate(x, 1.78 - h / 2, 0),
+          p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setZ(i, z + Math.sin(p.getX(i) * 9 + k) * 0.035 * (1.9 - p.getY(i)) + 0.02 * Math.sin(p.getY(i) * 7 + k));
+        g.computeVertexNormals();
+        return [paint(g.clone(), c), paint(g.index ? g.clone().setIndex([...g.index.array].reverse()) : g, c)].map((q, i) => (i && q.computeVertexNormals(), q));
+      };
+      return join(
+        [-2.4, 2.4].flatMap((x) => [rod('#55525c', 0.032, 1.95, x, 0.97, 0, 6), box('#55525c', 0.05, 0.05, 0.9, x, 1.84, 0), cbox(CONC, 0.4, 0.14, 0.4, 0.02, x, 0.07, 0)]),
+        [-0.38, 0.38].map((z) => box('#8d8578', 4.8, 0.008, 0.008, 0, 1.79, z)),
+        cloth('#8a8478', 1.35, 1.25, -1.4, 0.38, 0),
+        cloth('#5a6270', 0.62, 0.7, -0.2, 0.38, 2),
+        cloth('#7a4a40', 0.55, 0.78, 0.55, 0.38, 4),
+        cloth('#9a9488', 0.9, 0.55, 1.55, 0.38, 1),
+        cloth('#4f5a4c', 1.2, 1.1, 1.3, -0.38, 3),
+        cloth('#8d8578', 0.6, 0.72, -0.1, -0.38, 5),
+        cloth('#6a5a6a', 0.58, 0.9, -1.1, -0.38, 6),
+      );
+    },
+  },
+  // 비둘기 집: 널빤지 벽과 함석 지붕, 철망 친 앞면, 둥지 칸
+  coop: {
+    n: 0.6,
+    solid: [1.25, 1.95, 0.75],
+    geo: () =>
+      join(
+        [-1.05, 1.05].flatMap((x) => [-0.52, 0.52].map((z) => box('#5a4638', 0.09, 1.9 - (z > 0 ? 0 : 0.22), 0.09, x, 0.95 - (z > 0 ? 0 : 0.11), z))),
+        Array.from({ length: 11 }, (_, i) => box(i % 3 ? '#7a5540' : '#8a6349', 0.19, 1.34, 0.03, -1 + i * 0.2, 1.02, -0.56)),
+        [-1.08, 1.08].flatMap((x) => Array.from({ length: 5 }, (_, i) => box(i % 2 ? '#7a5540' : '#8a6349', 0.03, 1.36, 0.2, x, 1.03, -0.44 + i * 0.22))),
+        box('#5a4638', 2.2, 0.06, 1.1, 0, 0.36, 0),
+        box('#26221f', 2.1, 1.3, 0.02, 0, 1.02, -0.5),
+        [0.8, 1.22].map((y) => box('#6b523c', 2.1, 0.03, 0.34, 0, y, -0.34)),
+        [-0.66, -0.22, 0.22, 0.66].map((x) => box('#6b523c', 0.03, 1.28, 0.34, x, 1.02, -0.34)),
+        [[-0.44, 0.86], [0.44, 1.28], [0.86, 0.42]].map(([x, y]) => [orb('#8b8f98', 0.085, x, y + 0.06, -0.24, 1, 0.85, 1.5, 7, 5), orb('#5d606a', 0.045, x, y + 0.16, -0.12, 1, 1, 1, 6, 4)]),
+        Array.from({ length: 14 }, (_, i) => rod('#55525c', 0.006, 1.4, -1 + i * 0.154, 1.1, 0.56, 3)),
+        [0.6, 0.9, 1.2, 1.5].map((y) => box('#55525c', 2.1, 0.01, 0.01, 0, y, 0.56)),
+        [0.4, 1.8].map((y) => box('#5a4638', 2.2, 0.08, 0.07, 0, y, 0.55)),
+        cbox('#5d4a42', 2.6, 0.04, 1.5, 0.01, 0, 0, 0).rotateX(0.17).translate(0, 1.88, 0.02),
+        Array.from({ length: 11 }, (_, i) => box('#6d574d', 0.05, 0.05, 1.5, -1.25 + i * 0.25, 0, 0).rotateX(0.17).translate(0, 1.905, 0.02)),
+      ),
+  },
+  // 시작 옥상의 아지트: 낡은 소파, 궤짝 상과 등, 접의자, 불 피운 드럼통
+  den: {
+    n: 0.04,
+    geo: () =>
+      join(
+        cbox('#4d3a34', 2.0, 0.26, 0.86, 0.04, 0, 0.27, -1.15),
+        [-0.48, 0.48].map((x) => cbox('#5b453d', 0.92, 0.16, 0.74, 0.05, x, 0.47, -1.08)),
+        [-0.48, 0.48].map((x) => cbox('#5b453d', 0.92, 0.5, 0.2, 0.06, x, 0.72, -1.46)),
+        [-1.04, 1.04].map((x) => cbox('#4d3a34', 0.2, 0.52, 0.9, 0.06, x, 0.42, -1.15)),
+        [-0.9, 0.9].flatMap((x) => [-1.5, -0.8].map((z) => cyl(IR, 0.03, 0.03, 0.15, x, 0.075, z, 6))),
+        cbox('#5a6270', 0.5, 0.36, 0.1, 0.05, 0, 0, 0).rotateX(-0.35).translate(-0.62, 0.72, -1.3),
+        // 궤짝 상
+        [-0.3, 0.3].flatMap((x) => [-0.2, 0.2].map((z) => box('#6b523c', 0.06, 0.4, 0.06, x, 0.2, z))),
+        [0.08, 0.21, 0.34].flatMap((y) => [-0.24, 0.24].map((z) => box(y > 0.2 ? '#7a5540' : '#8a6349', 0.72, 0.1, 0.022, 0, y, z))),
+        [0.08, 0.21, 0.34].flatMap((y) => [-0.35, 0.35].map((x) => box(y > 0.2 ? '#8a6349' : '#7a5540', 0.022, 0.1, 0.48, x, y, 0))),
+        box('#7a5540', 0.8, 0.025, 0.56, 0, 0.415, 0),
+        // 등과 컵, 접어 둔 지도
+        cyl('#55525c', 0.08, 0.08, 0.05, 0.2, 0.45, -0.08, 10),
+        cyl(LAMP, 0.05, 0.065, 0.14, 0.2, 0.545, -0.08, 10),
+        cyl('#55525c', 0.085, 0.03, 0.07, 0.2, 0.65, -0.08, 10),
+        [[-0.2, 0.1], [0.02, 0.17]].map(([x, z]) => cyl('#8d8578', 0.032, 0.04, 0.09, x, 0.473, z, 8)),
+        box('#e8dcc2', 0.34, 0.006, 0.24, -0.14, 0.431, -0.1).rotateY(0.1),
+        // 드럼통 불
+        cyl('#6a4436', 0.3, 0.3, 0.86, 2.0, 0.43, 0.5, 16),
+        [0.03, 0.3, 0.57, 0.84].map((y) => paint(new THREE.TorusGeometry(0.303, 0.016, 5, 16).rotateX(PI / 2).translate(2.0, y, 0.5), '#5a382c')),
+        cyl('#1c1d22', 0.28, 0.28, 0.02, 2.0, 0.85, 0.5, 14),
+        orb('#ff8a3a', 0.2, 2.0, 0.84, 0.5, 1, 0.28, 1, 9, 5),
+        [0, 1, 2, 3, 4].map((i) => box('#1c1d22', 0.05, 0.4, 0.05, 0, 0.1, 0).rotateZ(0.5).rotateY(i * 1.257).translate(2.0 - 0.12 * Math.cos(i * 1.257), 0.84, 0.5 + 0.12 * Math.sin(i * 1.257))),
+        Array.from({ length: 6 }, (_, i) => box('#ff8a3a', 0.05, 0.05, 0.012, 0, 0.3, 0.301).rotateY(i * 1.047).translate(2.0, 0, 0.5)),
+        // 접의자 둘
+        [[-1.3, 0.75, 2.3], [0.5, 1.25, 3.3]].map(([x, z, r]) =>
+          [
+            box('#4c5a55', 0.42, 0.025, 0.4, 0, 0.44, 0),
+            box('#4c5a55', 0.42, 0.22, 0.02, 0, 0.8, -0.24),
+            [-0.21, 0.21].flatMap((a) => [box('#55525c', 0.025, 1.0, 0.025, 0, 0, 0).rotateX(-0.28).translate(a, 0.46, -0.1), box('#55525c', 0.025, 0.6, 0.025, 0, 0, 0).rotateX(0.55).translate(a, 0.23, 0.02)]),
+          ]
+            .flat(3)
+            .map((g) => g.rotateY(r).translate(x, 0, z)),
+        ),
+      ),
+  },
   // 골목 뒷문: 철문과 문틀, 문턱, 위에 철망을 씌운 벽등과 전선관
   backdoor: {
     n: 8,
     geo: () =>
       join(
-        box('#3a3c44', 0.98, 2.08, 0.05, 0, 1.12, 0.03),
+        // 널 문: 눌린 판 위에 테두리와 가로대를 덧대고, 위 칸에는 철망 두른 작은 창
+        box('#3a3c44', 0.98, 2.08, 0.05, 0, 1.12, 0.02),
+        [-0.42, 0.42].map((x) => box('#4c4a4e', 0.14, 2.08, 0.05, x, 1.12, 0.034)),
+        [[0.2, 0.24], [1.06, 0.16], [2.09, 0.14]].map(([y, h]) => box('#4c4a4e', 0.72, h, 0.05, 0, y, 0.034)),
+        box('#4c4a4e', 0.07, 0.74, 0.05, 0, 0.66, 0.034),
+        box('#3a2c1c', 0.5, 0.44, 0.02, 0, 1.68, 0.042),
+        [-0.13, 0, 0.13].map((x) => box(IR, 0.018, 0.46, 0.03, x, 1.68, 0.05)),
         [-0.53, 0.53].map((x) => box(IR, 0.09, 2.16, 0.1, x, 1.12, 0.05)),
         box(IR, 1.15, 0.09, 0.1, 0, 2.2, 0.05),
         box(ST, 0.86, 0.24, 0.01, 0, 0.24, 0.058),
@@ -546,7 +778,7 @@ function initGlints() {
       uniforms: { uT: U.uT, uLamp: U.uLamp, vh: { value: 720 }, fog: { value: new THREE.Vector2(90, 430) } },
       // 화면에서 두 픽셀보다 작아지면 크기는 지키고 그만큼 어둡게 한다. 안개 속에서는 표면보다 조금 더 멀리까지 보인다
       vertexShader: `attribute vec3 color,glow;uniform float uT,uLamp,vh;uniform vec2 fog;varying vec4 c;
-void main(){vec4 mv=modelViewMatrix*vec4(position,1.);float d=-mv.z,px=glow.x*projectionMatrix[1][1]*vh*.5/max(d,1.),s=clamp(px,2.,abs(glow.y-1.)<.5?9.:40.),f=smoothstep(fog.x,fog.y,d),k=uLamp*min(1.,px*px/(s*s))*(1.-f*f);
+void main(){vec4 mv=modelViewMatrix*vec4(position,1.);float d=length(mv.xyz),px=glow.x*projectionMatrix[1][1]*vh*.5/max(d,1.),s=clamp(px,2.,abs(glow.y-1.)<.5?9.:40.),f=smoothstep(fog.x,fog.y,d),k=uLamp*min(1.,px*px/(s*s))*(1.-f*f);
 if(glow.y>1.5)k*=smoothstep(70.,115.,d);else if(glow.y>.5)k*=.3+.7*smoothstep(-.2,.6,sin(uT*2.1+glow.z));
 c=vec4(color*k,min(1.,s/6.));gl_PointSize=s;gl_Position=projectionMatrix*mv;}`,
       fragmentShader: `varying vec4 c;void main(){vec2 q=gl_PointCoord*2.-1.;gl_FragColor=vec4(c.rgb*max(exp(-dot(q,q)*3.6*c.w)-.027*c.w,0.),1.);}`,
@@ -611,6 +843,68 @@ function lightMaps() {
     u.value.needsUpdate = true;
   }
 }
+/* 옥상 살림: 계단실과 기계실 상자(city.js 의 building)에 문과 처마를 입히고, 빈 자리에 바람길, 자재, 비둘기 집, 배관, 빨랫줄을 놓고 계단실 지붕에 안테나를 세운다.
+   난수는 지붕 자리로만 정한다(planCity 의 R 차례를 건드리지 않는다). 막는 것은 가장자리에서 2.6m 안쪽에만 두어 뛰어드는 길과 전선(toys.js 의 layWires)과 임무 자리(mission.js 의 roofs)를 비운다 */
+const WIDE = { tank: 1.35, hvac: 1.05, skylight: 1.35, solar: 1, vent: 0.4, mast: 0.6 },
+  // 시작 옥상은 손으로 놓는다: [종류, x, z, 방향]. 영웅이 서는 x 4..14, z -14..0 과 아래를 내려다보는 x -3..3, z -14..-10 은 비운다(test/cityart.mjs 가 본다)
+  START = [['tank', -9.6, -8.6, 0], ['hvac', -10, -2.2, 0], ['duct', -6.28, -2.2, 0], ['skylight', 8.6, 4.6, 0], ['junk', -1.9, 5.6, 0], ['coop', -11.2, 5.6, PI / 2], ['den', -0.6, 0.6, PI / 2], ['laundry', 5.6, 12.2, 0], ['pipes', -12.7, -1.5, PI / 2], ['pipes', -5.2, 12.8, 0], ['pipes', -8.6, -12.8, PI], ['pipes', 12.8, 8.4, PI / 2], ['aerial', -12.4, 11.6, 0.5], ['aerial', 12.2, 12.4, 2]],
+  DEN = [[-1.75, 0.6, 0.5, 1.16, 0.95], [-0.6, 0.6, 0.28, 0.4, 0.43], [-0.1, -1.4, 0.3, 0.3, 0.88]]; // 소파, 궤짝, 드럼통이 막는 자리: x, z, 반 폭, 반 깊이, 높이
+function dressRoof(id, L, x, z, w, d, top, D, lamps, start) {
+  const on = (X, Z) => Math.abs(X - x) < w / 2 && Math.abs(Z - z) < d / 2,
+    recs = blocks[id].filter((q) => q[4] === top && !q[7] && q[5] > 0.3 && on(q[0], q[1]));
+  if (recs.some((q) => q[8] != null && q[2] > 5)) return; // 톱니 지붕을 인 공장
+  let k = 760;
+  const H = () => h01(Math.round(x * 3), Math.round(z * 3), k++),
+    busy = [...recs.map((q) => [q[0], q[1], q[2] / 2, q[3] / 2]), ...L.filter((p) => WIDE[p[0]] && p[2] === top && on(p[1], p[3])).map((p) => [p[1], p[3], WIDE[p[0]], WIDE[p[0]]]), ...lamps.map(([X, Z]) => [X, Z, 0.4, 0.4])],
+    block = (X, Z, hw, hd, h) => cells[id].push({ x0: X - hw, x1: X + hw, z0: Z - hd, z1: Z + hd, y0: top, y1: top + h, hook: false }),
+    free = (X, Z, hw, hd, m) => Math.abs(X - x) + hw < w / 2 - m && Math.abs(Z - z) + hd < d / 2 - m && !busy.some((r) => Math.abs(r[0] - X) < r[2] + hw + 0.3 && Math.abs(r[1] - Z) < r[3] + hd + 0.3),
+    // 놓을 수 있으면 놓는다. a 는 길이 방향, b 는 그 옆으로 잰 반 크기, m 은 가장자리에서 떨어질 거리
+    lay = (t, X, Z, yaw, a, b, m, sx = 1) => {
+      const q = T[t].solid,
+        turn = Math.abs(Math.sin(yaw)) > 0.7,
+        hw = turn ? b : a,
+        hd = turn ? a : b;
+      if (!free(X, Z, hw, hd, m)) return false;
+      busy.push([X, Z, hw, hd]);
+      L.push([t, X, top, Z, yaw, sx, 1, 1]);
+      if (q) block(X, Z, turn ? q[2] : q[0], turn ? q[0] : q[2], q[1]);
+      return true;
+    },
+    some = (t, a, b, m) => {
+      for (let n = 0; n < 7; n++) if (lay(t, x + (H() - 0.5) * (w - 2 * m), z + (H() - 0.5) * (d - 2 * m), ((H() * 4) | 0) * (PI / 2), a, b, m)) return;
+    };
+  for (const q of recs) {
+    const yaw = q[1] > z ? PI : 0; // 문은 지붕이 넓게 남은 쪽으로
+    if (q[2] === 3 && q[3] === 2.4) {
+      const e = yaw ? -1 : 1;
+      L.push(['stairhead', q[0], top, q[1], yaw, 1, 1, 1]);
+      busy.push([q[0] + e * 0.6, q[1] + e * 2.1, 0.8, 0.9]);
+      if (H() < 0.75) L.push(['aerial', q[0] + (H() - 0.5) * 2, top + 2.65, q[1] + (H() - 0.5) * 1.4, H() * 6.28, 1, 1, 1]);
+      if (!start && H() < 0.6) lay('junk', q[0] + (q[0] > x ? -2.8 : 2.8), q[1], yaw, 0.95, 0.75, 2.6);
+    } else if (q[2] === 2.2 && q[3] === 2.2) L.push(['liftroom', q[0], top, q[1], yaw, 1, 1, 1]);
+  }
+  if (start) {
+    for (const [t, X, Z, yaw] of START) {
+      const q = T[t].solid,
+        turn = yaw === PI / 2;
+      L.push([t, X, top, Z, yaw, 1, 1, 1]);
+      if (q) block(X, Z, turn ? q[2] : q[0], turn ? q[0] : (q[2] ?? q[0]), q[1]);
+    }
+    for (const q of DEN) block(...q);
+    return;
+  }
+  for (const p of L.filter((p) => p[0] === 'hvac' && p[2] === top && on(p[1], p[3]))) if (H() < 0.8) lay('duct', p[1] + 3.72, p[3], 0, 2.35, 0.45, 2.4) || lay('duct', p[1] - 3.72, p[3], PI, 2.35, 0.45, 2.4);
+  if ((D === 1 || D === 2) && H() < 0.3) some('coop', 1.35, 0.85, 2.6);
+  FACE.forEach(([fx, fz, yaw]) => {
+    const l = fx ? d : w,
+      sx = 0.85 + H() * 0.4,
+      t = (H() - 0.5) * (l - 5.4 * sx - 2);
+    if (H() < 0.5) lay('pipes', x + (fx ? fx * (w / 2 - 1.15) : t), z + (fz ? fz * (d / 2 - 1.15) : t), fx ? PI / 2 : yaw, 2.65 * sx, 0.3, 0.45, sx);
+  });
+  if (D !== 3 && H() < (D ? 0.5 : 0.15)) some('laundry', 2.6, 0.6, 1);
+  if (H() < 0.6) some('aerial', 0.3, 0.3, 0.9);
+}
+const lampAt = (X0, Z0, q) => [X0 + (q & 1 ? 12.3 : -2.7), Z0 + (q & 2 ? 7.8 : -7.2)]; // 블록을 넷으로 나눈 자리마다 옥상 작업등 하나
 // 블록마다 붙일 물건을 정한다. 난수는 자리로 결정돼 모든 참가자가 같은 도시를 본다. 큰 옥상 설비는 충돌도 등록
 export function planCity() {
   bay = new Float32Array(BW * BH * 4);
@@ -747,11 +1041,11 @@ export function planCity() {
         if (big > 20 && R() < 0.6) roof('hvac', -0.6, 0.1);
         for (let v = 0; v < 2; v++) if (R() < 0.7) roof('vent', 0.2 + v * 0.5, 0.72);
         if (R() < 0.3) for (let v = 0; v < 3; v++) roof('solar', -0.75 + v * 0.3, 0.8);
+        dressRoof(id, L, x, z, w, d, top, D, [0, 1, 2, 3].map((q) => lampAt(X0, Z0, q)), !i && !j);
       }
       // 옥상 작업등: 블록을 넷으로 나눈 자리마다, 그 자리에서 가장 높은 평지붕 위에 세운다 (surface.js 의 roofLamp 와 같은 자리)
       for (let q = 0; q < 4; q++) {
-        const X = X0 + (q & 1 ? 12.3 : -2.7),
-          Z = Z0 + (q & 2 ? 7.8 : -7.2);
+        const [X, Z] = lampAt(X0, Z0, q);
         let r = null;
         for (const b of blocks[id]) if (Math.abs(X - b[0]) < b[2] / 2 && Math.abs(Z - b[1]) < b[3] / 2 && (!r || b[4] + b[5] > r[4] + r[5])) r = b;
         const top = r ? r[4] + r[5] : 0;
@@ -784,13 +1078,17 @@ export function initDetail() {
     };
   for (const k in T) {
     const t = T[k],
-      m = new THREE.InstancedMesh(build(k), t.mat?.() ?? mat, Math.round(t.n * 25)); // 0.28 * 25 는 7 이 아니다: 자리 번호가 정수가 아니면 그려지지 않는다
+      m = new THREE.InstancedMesh(mergeVertices(build(k)), t.mat?.() ?? mat, Math.round(t.n * 25)); // 0.28 * 25 는 7 이 아니다: 자리 번호가 정수가 아니면 그려지지 않는다
     m.receiveShadow = true;
-    m.castShadow = /awning|balcony|tank|hvac|garden|hedge|gargoyle|escape/.test(k);
+    m.castShadow = /awning|balcony|tank|hvac|garden|hedge|gargoyle|escape|duct|coop|laundry/.test(k);
     if (t.tint) m.setColorAt(0, _c.set('#fff'));
     scene.add(m);
-    t.slots = new Slots(m);
+    t.slots = new Slots(m, false, t.far);
+    t.slots.roof = /^(hvac|vent|solar|skylight|stairhead|liftroom|pipes|duct|junk|laundry|coop|den)$/.test(k);
   }
+  const few = () => Object.values(T).forEach((t) => t.far && (t.slots.mesh.visible = gfx() > 1)); // far(보이는 거리 m)를 정한 것은 스스로 막지 않는 덧댐과 잔살림이라 낮은 단계에서는 그리지 않는다
+  few();
+  onGfx(few);
   dress(Object.keys(T).map((k) => [T[k].slots.mesh, T[k].model ?? k, 0, T[k].model && build(k, true)]));
   initGlints();
   if (bigs.length) {

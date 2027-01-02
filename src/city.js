@@ -78,7 +78,7 @@ function roof(x, z, w, d, y0, h, color, tx, tz) {
   spire(x, z, w, d, y0, h, color, tx, tz);
   for (let k = 0; k < 3; k++) solid(x, z, w * lerp(1, tx, (k + 0.5) / 3), d * lerp(1, tz, (k + 0.5) / 3), y0 + (h * k) / 3, h / 3);
 }
-export function boxGeo([x, z, w, d, y0, h, color, win, tx, tz]) {
+export function boxGeo([x, z, w, d, y0, h, color, win, tx, tz, cap]) {
   const g = new THREE.BoxGeometry(w, h, d),
     uv = g.attributes.uv,
     c = new THREE.Color(color),
@@ -89,6 +89,13 @@ export function boxGeo([x, z, w, d, y0, h, color, win, tx, tz]) {
     const p = g.attributes.position;
     for (let i = 0; i < 24; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * tx, p.getY(i), p.getZ(i) * tz);
     g.computeVertexNormals();
+  }
+  if (cap != null) {
+    // 난간의 윗면은 안쪽으로 조금 기운다: 빗물이 지붕으로 흐르고, 벽 셰이더가 지붕 마감 대신 돌 이음매를 그린다
+    const p = g.attributes.position;
+    for (let i = 0; i < 24; i++) if (p.getY(i) > 0 && p.getComponent(i, cap & 2) * (cap & 1 ? 1 : -1) > 0) p.setY(i, h / 2 - 0.07);
+    g.computeVertexNormals();
+    g.setIndex([...g.index.array].filter((_, i) => (i < 18 || i > 23) && !(cap & 2 && i < 12))); // 보이지 않는 밑면과, 옆 난간에 맞닿은 두 끝은 뺀다
   }
   for (let i = 0; i < 24; i++) {
     const f = i >> 2,
@@ -102,6 +109,16 @@ export function boxGeo([x, z, w, d, y0, h, color, win, tx, tz]) {
 }
 const TRIM = '#6b645c',
   SLATE = '#24272c';
+// 지붕 둘레의 낮은 돌난간. 0.3m 보다 낮아 뛰다 걸리지 않고 저절로 딛고 넘는다(moves.js 의 collide). 마지막 칸은 윗면이 기우는 안쪽(0 -x, 1 +x, 2 -z, 3 +z)
+function rim(x, z, w, d, y) {
+  for (const s of [0, 1]) {
+    const e = s ? -1 : 1;
+    box(x + (e * (w - 0.35)) / 2, z, 0.35, d, y, 0.28, TRIM);
+    recs.at(-1)[10] = s;
+    box(x, z + (e * (d - 0.35)) / 2, w - 0.7, 0.35, y, 0.28, TRIM);
+    recs.at(-1)[10] = s + 2;
+  }
+}
 // crown: 뾰족한 첨탑을 올릴 확률
 export function building(x, z, w, d, h, crown = 0) {
   const c = TINT[(rnd() * TINT.length) | 0],
@@ -109,14 +126,23 @@ export function building(x, z, w, d, h, crown = 0) {
   h = Math.round(h / 4) * 4;
   box(x, z, w, d, 0, h, c, true, true);
   box(x, z, w + 0.5, d + 0.5, h - 0.8, 0.78, TRIM, false);
-  box(x + (rnd() - 0.5) * w * 0.5, z + (rnd() - 0.5) * d * 0.5, 3, 2.4, h, 1.8, '#4d4e50');
-  if (rnd() < 0.5) box(x - w * 0.3, z + d * 0.28, 2.2, 2.2, h, 3.4, '#403c3a');
+  rim(x, z, w, d, h);
+  // 계단실과 기계실. 문과 처마는 cityDetail.js 의 dressRoof 가 입힌다. 위에 탑이나 한 단 물러선 층이 서는 지붕에서는 그 속에 묻히거나 벽으로 삐져나오므로 난수만 쓰고 세우지 않는다
+  const step = h > 48 && q > 0.45,
+    X = x + (rnd() - 0.5) * w * 0.5,
+    Z = z + (rnd() - 0.5) * d * 0.5,
+    lift = rnd() < 0.5;
+  if (q >= crown && !step) {
+    box(X, Z, 3, 2.4, h, 2.5, '#5d5953');
+    if (lift) box(x - w * 0.3, z + d * 0.28, 2.2, 2.2, h, 3.4, '#55514c');
+  }
   if (q < crown) crownTop(x, z, w, d, h, c);
-  else if (h > 48 && q > 0.45) {
+  else if (step) {
     // 한 단 물러선 옥상층과 안테나
     const k = 8 + ((q * 97) % 3 | 0) * 4;
     box(x, z, w * 0.66, d * 0.66, h, k, c, true, true);
     box(x, z, w * 0.66 + 0.5, d * 0.66 + 0.5, h + k - 0.8, 0.78, TRIM, false);
+    rim(x, z, w * 0.66, d * 0.66, h + k);
     if (q > 0.75) box(x, z, 0.5, 0.5, h + k, 16, '#3a3d42');
   }
 }
@@ -145,6 +171,7 @@ export function tower(x, z) {
     const h = [52, 40, 32, 24][k] + ((rnd() * 4) | 0) * 4;
     box(x, z, w, w, y, h, c, true, true);
     box(x, z, w + 0.5, w + 0.5, y + h - 0.8, 0.78, TRIM, false);
+    rim(x, z, w, w, y + h);
     for (const e of [-1, 1]) for (const f of [-1, 1]) spire(x + e * (w / 2 - 0.8), z + f * (w / 2 - 0.8), 1.7, 1.7, y + h, 6.5, SLATE);
     y += h;
     w -= 6;
@@ -370,51 +397,62 @@ const wallMaps = (m, f) => {
 export const cityMats = [0.27, 0.235, 0.41, 0.48].map((half) => surf(new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 0.95, vertexColors: true, roughness: 1, metalness: 1, map: canvasTex(1, 1, () => {}), emissiveMap: canvasTex(1, 1, () => {}), userData: { half } }), 'wall'));
 const preM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 export const CH = 5,
-  chunks = new Map(); // 구역 = 5x5 블록. 가까운 구역만 메시로 만든다
-// 구역 = 5x5 블록. 가까운 구역만 메시로 만든다
+  chunks = new Map(), // 구역 = 5x5 블록. 가까운 구역만 메시로 만든다
+  distant = new Map(); // 그 밖은 벽과 큰 지붕만 남긴 가벼운 메시(상자 수가 1/4). 가까운 메시가 서면 감춘다
+// far: 먼 도시용
+function chunkMesh(a, b, far) {
+  const by = [[], [], [], [], []], // 벽 네 가지와, 가까이에서만 그리는 지붕 난간
+    mesh = new THREE.Group();
+  for (let i = a * CH; i < Math.min(SIDE, a * CH + CH); i++)
+    for (let j = b * CH; j < Math.min(SIDE, b * CH + CH); j++) {
+      for (const q of blocks[i * SIDE + j]) if (!far || (q[10] == null && (q[7] || (Math.min(q[2], q[3]) > 3 && q[5] > 3)))) by[q[10] != null ? 4 : q[7] ? styleOf(q[0], q[1]) : 2].push(boxGeo(q));
+      for (const g of extras.get(i * SIDE + j) || []) by[2].push(g.clone());
+    }
+  by.forEach((G, i) => {
+    if (!G.length) return;
+    const o = new THREE.Mesh(mergeGeometries(G), cityMats[i] ?? cityMats[2]);
+    G.forEach((g) => g.dispose());
+    o.castShadow = o.receiveShadow = !far;
+    mesh.add(o);
+    if (i > 3) mesh.userData.rim = o;
+    if (far || i > 3) return;
+    // 벽 무늬 계산이 비싸 깊이만 먼저 그려 두고 보이는 벽만 칠한다
+    const pre = new THREE.Mesh(o.geometry, preM);
+    pre.renderOrder = -2;
+    mesh.add(pre);
+  });
+  return mesh;
+}
 export function streamCity(x, z, all) {
-  const n = Math.ceil(SIDE / CH),
-    want = [];
+  const n = Math.ceil(SIDE / CH);
   const dist = (a, b) => {
     const x0 = (a * CH - N - 0.5) * PITCH,
       z0 = (b * CH - N - 0.5) * PITCH,
       w = CH * PITCH;
     return Math.hypot(Math.max(x0 - x, 0, x - x0 - w), Math.max(z0 - z, 0, z - z0 - w));
   };
-  for (const [k, m] of chunks)
-    if (dist(m.a, m.b) > GQ.view + 120) {
-      scene.remove(m.mesh);
-      m.mesh.children.forEach((o) => o.geometry.dispose());
-      chunks.delete(k);
+  for (const [map, R] of [[chunks, GQ.view], [distant, GQ.far || -200]]) {
+    const want = [];
+    for (const [k, m] of map)
+      if (dist(m.a, m.b) > R + 120) {
+        scene.remove(m.mesh);
+        m.mesh.children.forEach((o) => o.geometry.dispose());
+        map.delete(k);
+      }
+    for (let a = 0; a < n; a++)
+      for (let b = 0; b < n; b++) {
+        const q = dist(a, b);
+        if (q < R && !map.has(a * n + b)) want.push([q, a, b]);
+      }
+    want.sort((p, q) => p[0] - q[0]);
+    for (const [, a, b] of all ? want : want.slice(0, 1)) {
+      const mesh = chunkMesh(a, b, map === distant);
+      scene.add(mesh);
+      map.set(a * n + b, { a, b, mesh });
     }
-  for (let a = 0; a < n; a++)
-    for (let b = 0; b < n; b++) {
-      const q = dist(a, b);
-      if (q < GQ.view && !chunks.has(a * n + b)) want.push([q, a, b]);
-    }
-  want.sort((p, q) => p[0] - q[0]);
-  for (const [, a, b] of all ? want : want.slice(0, 1)) {
-    const by = [[], [], [], []];
-    for (let i = a * CH; i < Math.min(SIDE, a * CH + CH); i++)
-      for (let j = b * CH; j < Math.min(SIDE, b * CH + CH); j++)
-        {
-          for (const q of blocks[i * SIDE + j]) by[q[7] ? styleOf(q[0], q[1]) : 2].push(boxGeo(q));
-          for (const g of extras.get(i * SIDE + j) || []) by[2].push(g.clone());
-        }
-    const mesh = new THREE.Group();
-    by.forEach((G, i) => {
-      if (!G.length) return;
-      const o = new THREE.Mesh(mergeGeometries(G), cityMats[i]);
-      G.forEach((g) => g.dispose());
-      o.castShadow = o.receiveShadow = true;
-      // 벽 무늬 계산이 비싸 깊이만 먼저 그려 두고 보이는 벽만 칠한다
-      const pre = new THREE.Mesh(o.geometry, preM);
-      pre.renderOrder = -2;
-      mesh.add(o, pre);
-    });
-    scene.add(mesh);
-    chunks.set(a * n + b, { a, b, mesh });
   }
+  for (const m of chunks.values()) if (m.mesh.userData.rim) m.mesh.userData.rim.visible = dist(m.a, m.b) <= Math.max(0, (GQ.view - 300) * 0.8); // 난간은 한 뼘 높이라 멀리서는 보이지 않는다
+  for (const [k, m] of distant) m.mesh.visible = !chunks.has(k) && dist(m.a, m.b) < scene.fog.far;
 }
 export let treeAt = '';
 let leafPal = ['#5f8f7a'];
@@ -549,11 +587,12 @@ export function buildCity() {
     blocks[i] = [];
     cells[i] = [];
   }
-  for (const c of chunks.values()) {
+  for (const c of [...chunks.values(), ...distant.values()]) {
     scene.remove(c.mesh);
     c.mesh.children.forEach((o) => o.geometry.dispose());
   }
   chunks.clear();
+  distant.clear();
   parks.clear();
   extras.clear();
   layZones(m.seed);
@@ -668,7 +707,7 @@ async function dress() {
   let L;
   if (renderer.isWebGLRenderer)
     try {
-      L = await Promise.all([...['brick', 'stone', 'conc', 'glass', 'road', 'pave'].map((n) => baked(n)), baked('cobble', 'cn'), baked('lay', 'cn')]);
+      L = await Promise.all([...['brick', 'stone', 'conc', 'glass', 'road', 'pave'].map((n) => baked(n)), baked('cobble', 'cn'), baked('lay', 'cn'), baked('shop', 'c')]);
     } catch (e) {
       console.warn('구운 재질을 읽지 못해 예전 그림으로 그립니다', e.message);
     }
@@ -679,8 +718,9 @@ async function dress() {
   flat(G[1], T?.[5] ?? paving(), 8.4);
   if (T) {
     for (const f of T.slice(0, 4)) for (const t of [f.map, f.normalMap, f.rm]) t.repeat.set(4, 4); // 타일 하나가 창 2×2 칸
-    [T[6].map, T[6].normalMap, T[7].map, T[7].normalMap].forEach((t, i) => {
-      const u = U[['uCob', 'uCobN', 'uLay', 'uLayN'][i]];
+    T[8].map.anisotropy = 4; // 가게 안은 유리 너머로 작게 보인다
+    [T[6].map, T[6].normalMap, T[7].map, T[7].normalMap, T[8].map].forEach((t, i) => {
+      const u = U[['uCob', 'uCobN', 'uLay', 'uLayN', 'uRoom'][i]];
       u.value?.dispose();
       u.value = t;
     });
@@ -710,7 +750,7 @@ export let trunkM, leafM;
 // 가로수와 자동차
 {
   const n = CAP;
-  trunkM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x6b4a52 }), n);
+  trunkM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.21, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x40362e }), n);
   leafM = new THREE.InstancedMesh(crown(26, 1.7), leafMaterial(), n);
   trunkM.frustumCulled = leafM.frustumCulled = false;
   leafM.castShadow = true;

@@ -10,7 +10,7 @@ const faces = [];
 for (const b of new Set(G.near(-330, -330, 330, 330))) if (b.hook && b.y0 < 0.5 && b.y1 > 8) for (const [ax, n] of [['x', 1], ['x', -1], ['z', 1], ['z', -1]]) {
   const o = ax === 'x' ? 'z' : 'x', f = n > 0 ? b[ax + 1] : b[ax + 0], u = b[o + 0] + (b[o + 1] - b[o + 0]) * (0.3 + 0.4 * ((faces.length * 0.618) % 1)), p = { [ax]: f + n * 2.6, [o]: u };
   const lane = { x0: Math.min(p.x, ax === 'x' ? f + n * 0.05 : p.x) - 0.5, x1: Math.max(p.x, ax === 'x' ? f + n * 0.05 : p.x) + 0.5, z0: Math.min(p.z, ax === 'z' ? f + n * 0.05 : p.z) - 0.5, z1: Math.max(p.z, ax === 'z' ? f + n * 0.05 : p.z) + 0.5 };
-  if (b[o + 1] - b[o + 0] < 4 || G.near(lane.x0, lane.z0, lane.x1, lane.z1).some((q) => q !== b && q.x0 < lane.x1 && q.x1 > lane.x0 && q.z0 < lane.z1 && q.z1 > lane.z0 && q.y1 > 0.5)) continue;
+  if (b[o + 1] - b[o + 0] < 4 || G.near(lane.x0, lane.z0, lane.x1, lane.z1).some((q) => q !== b && q.x0 < lane.x1 && q.x1 > lane.x0 && q.z0 < lane.z1 && q.z1 > lane.z0 && q.y1 > 0.5 && q.y1 - q.y0 > 0.3)) continue; // 0.3m 보다 낮은 턱(옥상 난간)은 저절로 딛고 넘으므로 막지 않는다
   faces.push({ b, ax, n, p });
 }
 const put = (q) => { off(); G.releaseAll(); S.wall = S.trick = null; S.wallCd = S.dash = S.zip = S.kick = S.roll = S.land = 0; S.p.set(q.p.x, 1.15, q.p.z); S.prev.copy(S.p); S.v.set(0, 0, 0); S.ground = true; S.air = 0; S.energy = 60; G.cam.yaw = S.yaw = q.ax === 'x' ? (-q.n * Math.PI) / 2 : q.n > 0 ? Math.PI : 0; G.cam.pitch = 0.18; };

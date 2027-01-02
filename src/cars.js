@@ -125,8 +125,8 @@ export function initCars() {
   glowM = lit(
     new THREE.PlaneGeometry(1, 1),
     512,
-    'u=position.xy*2.; vec4 p=viewMatrix*vec4(instanceMatrix[3].xyz,1.); p.xy+=position.xy*max(instanceMatrix[0].x,-p.z*.006); p.z+=.3; gl_Position=projectionMatrix*p;',
-    'float d=dot(u,u); gl_FragColor=vec4(c*(exp(-d*7.)+.3*exp(-d*2.))*(1.-smoothstep(.7,1.,d)),1.);',
+    'u=position.xy*2.; vec4 p=viewMatrix*vec4(instanceMatrix[3].xyz,1.); p.xy+=position.xy*max(instanceMatrix[0].x,-p.z*.0075); p.z+=.3; gl_Position=projectionMatrix*p;',
+    'float d=dot(u,u), e=max(0.,1.-d); gl_FragColor=vec4(c*(exp(-d*13.)*e+.2*e*e*e*e),1.);', // 가장자리로 갈수록 천천히 사라진다: 뚝 끊기면 등이 원판으로 보인다,
   );
   poolM = lit(
     new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2).translate(0, 0, 0.5),
@@ -653,8 +653,8 @@ function lights(c, k, n) {
   if (n > 0.15) {
     const I = 2.1 * n * front;
     if (I > 0.02) for (const g of far > 70 ? [0] : [1, -1]) glow(c, hx * g, hy, hz + 0.06, far > 70 ? 1.3 : 0.9, I, I * 0.88, I * 0.64);
-    const q = 0.5 * n * on * (1 - ss(60, 85, far));
-    if (q > 0.01) pool(c, hz - 0.3, yaw, 7.5, 17, q, q * 0.86, q * 0.62);
+    const q = 0.36 * n * on * (1 - ss(60, 85, far));
+    if (q > 0.01) pool(c, hz - 0.3, yaw, 7.5, 17, q, q * 0.83, q * 0.56);
   }
   const R = (0.25 * n + 0.75 * c.brake) * rear * 1.6;
   if (R > 0.03) for (const g of [1, -1]) glow(c, tx * g, ty, tz - 0.06, 0.32 + 0.16 * c.brake, R, R * 0.06, R * 0.03);
