@@ -233,8 +233,71 @@ const ZIP = [
   [-1.5, 1.5, 0.75, 0.6, 1.1, 0.15, -1.5, 0.3, 0.2, 0.75],
   [0.4, 0.05, -0.5, 1.75, 0.5, 1.25, -0.15, -0.22, -0.22, 0.9],
 ];
+/* 넘기(moves.js 의 hurdle). 애셔와 카르돈은 한 손으로 윗면을 짚고 옆으로 누워 두 다리를 넘긴다. 제피라와 카젠은 두 손을 짚고 무릎을 가슴 밑으로 당겨 빼낸다.
+   셀레인은 손을 대지 않고 앞다리를 뻗어 떠서 넘는다. dip 골반을 낮추는 만큼, fw 앞으로 숙임, side 옆으로 눕기, n 짚은 쪽 다리와 f 바깥 다리 [엉덩이, 벌림, 무릎],
+   arm 남는 팔 [어깨, 벌림, 팔꿈치], b 몸통 [허리, 가슴, 고개]. 짚은 손은 stateIK 가 윗면에 붙인다 */
+const VAULT = [
+  { dip: 0.58, fw: 0.3, side: 0.95, n: [-2.0, 0, 1.9], f: [-1.2, 0.6, 0.35], arm: [0.5, 1.05, -0.6], b: [0.25, 0.1, -0.3] },
+  { dip: 0.5, fw: 0.2, side: 0.8, n: [-1.85, 0, 1.8], f: [-1.25, 0.55, 0.6], arm: [0.2, 1.25, -0.9], b: [0.3, 0.1, -0.35] },
+  { dip: 0.6, fw: 1.2, side: 0, n: [-2.25, 0.16, 2.0], f: [-2.25, 0.16, 2.0], b: [0.35, 0.15, -0.75] },
+  { dip: 0.6, fw: 1.25, side: 0, n: [-2.2, 0.3, 2.2], f: [-2.2, 0.3, 2.2], b: [0.45, 0.2, -0.95] },
+  { dip: 0.2, fw: 0.34, side: 0, n: [-1.75, 0.02, 0.25], f: [0.55, 0.5, 1.5], arm: [0.9, 0.55, -0.35], b: [0.12, 0.05, -0.2] },
+];
+function vault(R, t, K) {
+  const q = VAULT[R.ci],
+    u = t.t / t.dur,
+    [a, b] = t.over,
+    w = ease(u / a) * (1 - ease((u - b) / (1 - b) / 0.65)), // 다 넘으면 곧 다리를 내려 디딜 채비를 한다
+    N = t.hand > 0 ? 'L' : 'R',
+    out = ease((u - a) / (b - a)); // 두 손으로 짚은 몸은 다리를 빼내며 일어선다
+  R.dip = q.dip * w * R.ch.scale;
+  K.leg = 24;
+  K.arm = 20;
+  K.body = 18;
+  K.pitch = lerp(K.pitch, q.arm ? q.fw : q.fw * (1 - 1.25 * out), w);
+  K.roll = lerp(K.roll, -t.hand * q.side, w);
+  for (const X of LR) {
+    const [x, z, k] = X === N ? q.n : q.f;
+    mixP('hip', X, w, x, 0, z);
+    mix('kn' + X, w, k);
+    mix('an' + X, w, 0.5);
+    if (X === N || !q.arm) mixP('sh', X, w, -1.1, 0, 0.3), mix('el' + X, w, -0.3), mix('wr' + X, w, -1.1), (R.grip[X] = lerp(R.grip[X], 0.05, w));
+    else mixP('sh', X, w, q.arm[0], 0, q.arm[1]), mix('el' + X, w, q.arm[2]);
+  }
+  mix('spine', w, q.b[0]);
+  mix('chest', w, q.b[1]);
+  mix('head', w, q.b[2], 0, t.hand * q.side * 0.5); // 눈은 나아갈 쪽을 본다
+}
+// 짚은 손. 윗면의 한 점을 짚고, 빠르게 지나가는 만큼 그 위를 조금 끌려간다
+function plant(R, t) {
+  const q = VAULT[R.ci],
+    { S } = R,
+    u = t.t / t.dur,
+    a = t.over[0],
+    sc = R.ch.scale,
+    fx = sin(S.yaw),
+    fz = cos(S.yaw);
+  if (R.vt !== t) (R.vt = t), (R.vp = null), (R.vr = 0);
+  if (q.arm && !q.side) return;
+  if (u < a * 0.5) return;
+  if (!R.vp) {
+    const h = t.hop;
+    R.vp = h ? V(h.p.x, h.p.y - HH + h.h - 0.07, h.p.z).addScaledVector(h.d, h.D + RAD + 0.2) : V(S.p.x + fx * 0.45, S.p.y - HH - 0.05, S.p.z + fz * 0.45); // 남의 몸은 발 높이가 곧 윗면이다
+  }
+  const gone = (S.p.x - R.vp.x) * fx + (S.p.z - R.vp.z) * fz; // 어깨가 손을 지나간 만큼
+  R.vr = clamp(R.vr + (gone > 0.35 * sc ? 0.2 : 0), 0, 1);
+  const w = ease((u / a - 0.5) * 2) * (1 - ease(R.vr));
+  if (w < 0.02) return;
+  for (const X of LR) {
+    if (q.arm && X !== (t.hand > 0 ? 'L' : 'R')) continue;
+    const l = sg(X) * (q.arm ? 0.5 : 0.2) * sc, // 옆으로 누운 어깨는 몸 가운데에서 이만큼 비켜 있다
+      s = Math.max(0, gone) * 0.45;
+    armIK(R, X, _a.set(R.vp.x + fz * l + fx * s, R.vp.y + 0.09 * sc, R.vp.z - fx * l + fz * s), w, true);
+  }
+}
 function leap(R, K) {
   const { S } = R;
+  if (S.trick?.over) return vault(R, S.trick, K);
   if (S.zip > 0) {
     const q = ZIP[R.ci],
       H = S.hook?.hand === 'L' ? 'L' : 'R',
@@ -286,6 +349,7 @@ export function movePose(R, dt, K) {
   // 골반 높이: 걸을 때는 디딤 한가운데서, 달릴 때는 떠 있을 때 가장 높다
   R.hh = S.ground && !(S.land > 0) ? R.ch.scale * (lerp(-0.04, -0.09, run) + cos(S.phase * 2) * lerp(0.014, -0.03 - RUN[R.ci].bounce * 0.12, clamp(run * 1.6, 0, 1))) : null;
   body(R, dt, K, hs);
+  R.dip = 0;
   charge(R, dt, K, hs);
   skid(R, dt, K);
   if (S.wall && !S.ground) S.wall.up ? ascend(R, dt, K) : wall(R, dt, K, hs);
@@ -846,6 +910,7 @@ const PERCH = [
 export function stateIK(R) {
   const I = R.in,
     S = R.S;
+  if (S.trick?.over && !S.ground) plant(R, S.trick);
   if (!I) return;
   if (I.cb > 0.02) reach(R, REST[R.ci] || [], I.cb);
   const loose = 1 - (I.hab || 0), // 버릇이 나오는 동안은 손을 풀어 준다
@@ -952,7 +1017,7 @@ export function rootShift(R) {
     R.root.position.z += cos(s.yaw) * f - sin(s.yaw) * l;
   }
   const w = R.fon ? ease(R.fw || 0) : R.fw || 0; // 골반은 다리가 받아 주는 만큼만 낮춘다. 발을 떼는 동작(회피, 구르기)으로 넘어갈 때 그대로 두면 발이 땅에 묻힌다
-  return (I.hop.x < 0 ? I.hop.x * w : I.hop.x) - (R.sag || 0) * w;
+  return (I.hop.x < 0 ? I.hop.x * w : I.hop.x) - (R.sag || 0) * w - (R.dip || 0);
 }
 // 발을 땅에 붙일지와 그 세기. 골반 높이를 정하기 전에 알아야 해서 먼저 따로 부른다(motion.js)
 export function footOn(R, dt) {

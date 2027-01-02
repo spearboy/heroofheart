@@ -35,10 +35,12 @@ const own = S.p; // 내 몸의 자리. 이야기 장면이나 관전 중에는 l
 export function updateWorld(dt) {
   const heroes = (walkers.heroes = [S, ...[...net.players.values()].map((q) => q.R.S)]);
   streamStatics();
-  const at = S.p;
+  const calm = !(G.stop > 0),
+    at = S.p;
   S.p = own; // 내 몸의 일(쓰러짐, 물에 빠짐, 기지로 옮기기)은 내 자리로 한다: 이야기 무대나 보던 사람의 자리가 대신 옮겨졌다
   updateCombat(dt);
   S.p = at;
+  if (calm && G.stop > 0) dt *= 0.05; // 이번 프레임에 타격이 들어갔다: 맞은 상대는 다음 프레임이 아니라 지금부터 멈칫한다. 한 프레임 먼저 밀려나면 닿아 있던 손발과 그만큼 떨어진다
   if (G.mode === 'tag') updateTag(dt);
   else {
     updateEvents(dt);

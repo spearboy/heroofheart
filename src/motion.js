@@ -582,8 +582,9 @@ export function pose(R, dt) {
   }
   const wt = wallTilt(R, q, dt);
   R.tilt.slerp(q, 1 - Math.exp(-(S.ground || wt ? 14 : 6) * dt));
-  R.pitchNow = damp(R.pitchNow, pitch, 6 + 9 * (R.bkG || 0), dt);
-  R.rollNow = damp(R.rollNow, roll, 8, dt);
+  const snap = S.trick?.over ? 16 : 0; // 짚고 넘는 몸은 짧은 새에 눕고 일어선다
+  R.pitchNow = damp(R.pitchNow, pitch, 6 + 9 * (R.bkG || 0) + snap, dt);
+  R.rollNow = damp(R.rollNow, roll, 8 + snap, dt);
   trickTurn(S);
   // 돌던 중에 줄을 걸거나 벽에 닿으면 남은 회전을 이어서 푼다. 그대로 끊으면 몸이 한순간에 바로 선다
   const left = (R.left ??= V());
@@ -697,7 +698,7 @@ export function pose(R, dt) {
     kp.e = el.rotation.x;
   }
   fightIK(R, dt);
-  if (S.ride) rideSeat(R, dt);
+  if (S.ride || R.seat) rideSeat(R, dt);
   // 공중 급정지의 짧은 줄도 두 손으로 쥔다
   const k = S.hook,
     X = k?.hand === 'L' ? 'R' : 'L',

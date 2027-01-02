@@ -113,5 +113,24 @@ ok('비정상 값 없음(급정지)', !nan);
   for (const t of thin) { hold((t.x0 + t.x1) / 2 + 0.6, t.y0 + 1.1, t.z1 + 1.2, 40); clear += Math.hypot(C.x - S.p.x + 0.6, C.z - S.p.z) > 3.5; } // 보는 점과 카메라 사이에 기둥이 선다
   ok(`가는 기둥 ${thin.length}개를 1.2m 뒤에 두고 설 때 카메라가 당겨지지 않은 곳 ${clear}`, thin.length > 0 && clear > thin.length / 2);
 }
+// 짚고 넘기: 길에 세워 둔 차를 달려가 넘는다. 느려지지 않고, 짚은 손이 지붕에 닿는다. 걷거나, 뒤가 벽이나 강이면 넘지 않는다
+{
+  const C = G.mods.carsMod, N = G.mods.netMod, q = C.cars.find((q) => !q.off && !q.evc && q.kind === 0), v3 = new THREE.Vector3(), ROOF = 1.47, L = G.mods.cityMod;
+  for (const o of C.cars) if (o !== q && !o.off) { o.off = true; o.b.setEnabled(false); o.b.setTranslation({ x: 0, y: -60, z: 0 }, false); }
+  const at = { x: 22, z: -36, a: Math.PI / 4 }, zero = { x: 0, y: 0, z: 0 }, hold = () => { q.b.setTranslation({ x: at.x, y: -0.035, z: at.z }, true); q.b.setLinvel(zero, true); q.b.setAngvel(zero, true); q.b.setRotation({ x: 0, y: Math.sin(at.a), z: 0, w: Math.cos(at.a) }, true); q.now = 0; q.hurt = 9; };
+  const go2 = (c, m, x, z, yaw, sec, f) => { G.setChar(c); G.start(); off(); G.mods.game.setMode(m); S.p.set(x, 0.98, z); S.prev.copy(S.p); S.v.set(0, 0, 0); S.ground = true; S.trick = S.wall = null; G.cam.yaw = S.yaw = yaw; G.cam.pitch = 0.1; for (let i = 0; i < 20; i++) { hold(); G.frame(F); } key('KeyW'); let n = 0; for (let i = 0; i < sec * 60; i++) { hold(); G.frame(F); n += !!S.trick?.over; if (f?.(i)) break; } key('KeyW', false); G.frame(F); return n; };
+  for (let c = 0; c < 5; c++) {
+    let slow = 99, hand = 9, top = 0, on = 0; const n = go2(c, 0, 22.4, -62, 0, 6, () => { const t = S.trick; if (t?.over) { on = 1; const w = G.me.J['wr' + (t.hand > 0 ? 'L' : 'R')].getWorldPosition(v3); if (Math.abs(w.z - at.z) < 0.95) hand = Math.min(hand, Math.abs(w.y - ROOF - 0.09)); } if (on) slow = Math.min(slow, Math.hypot(S.v.x, S.v.z)), top = Math.max(top, S.p.y - 0.98); return S.p.z > at.z + 8; });
+    ok(`짚고 넘기 ${c}: ${n}장면, 높이 ${top.toFixed(2)}m, 가장 느릴 때 ${slow.toFixed(1)}m/s, 손과 지붕 ${hand.toFixed(2)}m`, n > 15 && S.p.z > at.z + 7 && top > 1.47 && top < 1.7 && slow > G.me.ch.run * 0.85 && (c === 4 || hand < 0.12) && fin());
+  }
+  at.a = 0; let up = 0; const n1 = go2(0, 0, 22, -62, 0, 6, () => { up = Math.max(up, S.p.y - 0.98); return S.p.z > at.z + 9; }); ok(`차의 길이 쪽으로 달리면 짐칸, 지붕, 보닛을 차례로 디디고 넘는다: 높이 ${up.toFixed(2)}m, 끝 ${(S.p.z - at.z).toFixed(1)}m`, n1 > 10 && up > 1.4 && S.p.z > at.z + 7); at.a = Math.PI / 4;
+  ok('걸을 때는 넘지 않는다', !go2(0, 2, 22.4, -41, 0, 3));
+  let jy = 0; go2(0, 0, 22.4, -62, 0, 6, () => { if (S.trick?.hop && !jy) { G.jump(0); jy = S.v.y; } return jy; }); ok(`넘기 시작할 때 뛰면 그대로 뛰어오른다 ${jy.toFixed(1)}`, jy > 8 && !S.trick?.over);
+  // 강가: 차 너머가 물이면 넘지 않는다
+  let shore = null; for (let x = -1200; x < 1200 && !shore; x += P) for (let z = -1200; z < 1200; z += 4) if (L.land(x + P / 2, z) && L.land(x + P / 2, z - 22) && !L.land(x + P / 2, z + 5) && !L.land(x + P / 2, z + 9) && !G.near(x + P / 2, z - 20, x + P / 2, z + 2).some((b) => Math.abs((b.x0 + b.x1) / 2 - x - P / 2) < 3 && b.y1 > 0.5)) { shore = [x + P / 2, z]; break; }
+  if (shore) { [at.x, at.z] = shore; ok('강가에 선 차는 넘지 않는다', !go2(0, 0, at.x + 0.4, at.z - 20, 0, 3)); [at.x, at.z] = [22, -36]; }
+  // 남의 화면: 곡예 코드만 오므로 발 높이를 윗면으로 보고 짚는다
+  const m0 = JSON.parse(JSON.stringify(N.pack())); let ts = 9000, hand = 9; for (let i = 0; i < 30; i++) { N.gotState(2, { ...m0, id: 2, n: '손님', ts: (ts += 50), c: 0, p: [26, 0.98 + 1.5, -40 + i * 0.5], v: [0, 0, 10], y: 0, g: 0, k: 'h', kt: +(i * 0.05).toFixed(2) }); for (let k = 0; k < 3; k++) { G.frame(F); const R = N.net.players.get(2)?.R; if (R?.S.trick?.over) hand = Math.min(hand, Math.abs(R.J.wrL.getWorldPosition(v3).y - (R.S.p.y - 0.98) - 0.04)); } } N.drop(2); ok(`다른 사람이 넘는 모습: 손과 윗면 ${hand.toFixed(2)}m`, hand < 0.15);
+}
 if (process.env.IMG) save(sh, 'test/out/A/move.png');
 process.exit();

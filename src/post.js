@@ -26,7 +26,7 @@ uniform sampler2D tAO;void main(){float z=vz(vUv),s=0.,w=0.;for(int y=-1;y<=2;y+
 gl_FragColor=vec4(w>.001?s/w:1.);}`;
 const LOOK = (shaft, ssr) => `${COMMON}
 ${NOISE}
-uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom,tHeat;uniform float t0,ex,uT;uniform vec2 apx,sp,fxk;uniform vec3 sc,sv,dof;uniform float sk,haze;uniform vec4 wv;
+uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom,tHeat;uniform float t0,ex,uT;uniform vec2 apx,sp,fxk;uniform vec3 sc,sv,dof;uniform float sk,haze,sat;uniform vec4 wv;
 float coc(float m){return clamp((abs(m-dof.x)-dof.z)/max(dof.x*.55,.8),0.,1.)*dof.y;}
 void main(){vec2 v0=vUv;float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
 // 열 아지랑이: 뜨거운 알갱이를 따로 그린 작은 그림만큼 뒤의 풍경을 밀어 읽는다. 밀어 간 자리가 훨씬 앞의 물체면 그 물체가 번지므로 밀지 않는다
@@ -64,7 +64,7 @@ col=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*((col+text
 col=(col*(col+.0245786)-.000090537)/(col*(.983729*col+.432951)+.238081);
 col=clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*col,0.,1.);
 col=mix(1.055*pow(col,vec3(.41666))-.055,col*12.92,step(col,vec3(.0031308)));
-float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,1.1);
+float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,sat);
 col=mix(col,col*col*(3.-2.*col),.22);col+=vec3(-.002,0.,.006)*(1.-l)*(1.-l)+vec3(.012,.005,-.01)*l*l;
 vec2 q2=vUv-.5;col*=1.-dot(q2,q2)*.42;
 col=clamp(col+(fract(sin(dot(gl_FragCoord.xy+t0,vec2(12.9898,78.233)))*43758.5453)-.5)/160.,0.,1.);
@@ -103,6 +103,7 @@ export function makePost(renderer, scene, camera, Q) {
       sv: { value: new THREE.Vector3() },
       sk: { value: 0 },
       haze: { value: 1 },
+      sat: { value: 1.1 }, // 채도. 쓰러지면 빠진다(combat.js 의 G.grey)
       wv: { value: new THREE.Vector4() },
       dof: { value: new THREE.Vector3() }, // 초점 거리(m), 가장 큰 흐림(픽셀), 또렷한 폭(m)
       cw: { value: camera.matrixWorld },
@@ -204,6 +205,7 @@ export function makePost(renderer, scene, camera, Q) {
       const f = G.dof; // [초점 거리, 흐림(화면 높이의 비율), 또렷한 폭]
       U.dof.value.set(f ? f[0] : 0, f ? f[1] / U.px.value.y : 0, f ? f[2] : 0);
       U.ex.value = renderer.toneMappingExposure;
+      U.sat.value = 1.1 - 0.85 * (G.grey || 0);
       bloom.render(renderer, null, main);
       for (const [rt, q] of [[raw, aoQ], [ao, soft], [mid, look]]) {
         renderer.setRenderTarget(rt);

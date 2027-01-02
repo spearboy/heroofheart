@@ -21,7 +21,7 @@ if (on('sea')) {
   for (let i = 0; i < 360; i++) { G.frame(1 / 60); dark = Math.max(dark, G.dark()); gasp = Math.max(gasp, S.gasp); }
   ok(`바다: 체력 ${hp} → ${S.hp.toFixed(0)}, 어두움 ${dark.toFixed(2)}, 헐떡임 ${gasp.toFixed(1)}초`, S.hp < hp * 0.85 && dark > 0.9 && gasp > 3 && Math.abs(S.p.x) < C.EDGE && S.p.y < 1.2);
   run(1); const x = S.p.x; ok('육지 위', !G.near(x, S.p.z, x, S.p.z).some((b) => x > b.x0 && x < b.x1 && S.p.z > b.z0 && S.p.z < b.z1 && b.y1 > 1));
-  X.derive(true); S.iv = 0; S.gasp = 0; G.mods.combat.hurt(999, null); run(4); const b = V.nearestBase(S.p); ok('쓰러지면 기지에서 회복 ' + S.hp.toFixed(0), S.hp > 0 && Math.hypot(b.x - S.p.x, b.z - S.p.z) < 14 && S.down === 0);
+  X.derive(true); S.iv = 0; S.gasp = 0; G.mods.combat.hurt(999, null); run(1); const g = G.G, d0 = [!!g.cine, g.grey > 0.8, S.down > 0]; run(2.3); const d1 = g.dark > 0.9; run(3.5); ok('쓰러지는 연출: 카메라가 떠나고 색이 빠졌다가, 검은 화면을 지나 모두 제자리로', d0.join() === 'true,true,true' && d1 && !g.cine && g.grey < 0.1 && !g.dark, `${d0} ${d1} ${g.grey.toFixed(2)}`); const b = V.nearestBase(S.p); ok('쓰러지면 기지에서 회복 ' + S.hp.toFixed(0), S.hp > 0 && Math.hypot(b.x - S.p.x, b.z - S.p.z) < 14 && S.down === 0);
 }
 // 지원병까지 모두 쓰러뜨린다
 const clean = (e, s) => { for (let i = 0; i < s * 60 && V.EV.includes(e); i++) { if (i % 20 === 0) for (const f of F.foes) if (f.ev === e.id && F.alive(f)) F.harm(f, 9999, 1, 3, 1, 1, 0.3); G.frame(1 / 60); } };

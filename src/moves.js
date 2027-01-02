@@ -5,6 +5,7 @@ import { EDGE, SEA, land, near } from './city.js';
 import { drown, full } from './combat.js';
 G.drown = () => drown();
 import { buried, cast, floorBelow, rayBox } from './rays.js';
+import { owners, world } from './physics.js';
 import { msg } from './hud.js';
 import { gain, trickXp } from './stats.js';
 import { levelUp } from './events.js';
@@ -23,6 +24,7 @@ export function jump(c = 0) {
     unbrake();
   }
   if (S.wall) return wallKick();
+  if (S.trick?.hop) S.trick = null; // 넘던 중에 뛰면 그대로 뛰어오른다
   S.onBody = 0;
   if (S.fly) return; // 날고 있으면 누르는 동안 떠오른다 (flyer.js)
   if ((S.rope.on || (S.swing && !S.ground && S.air > 0.15 && !G.me.ch.glide && !G.me.ch.fly && !(G.me.ch.dbl && !S.jumped))) && zipLine()) return;
@@ -236,6 +238,7 @@ export const TRICKS = {
   KeyC: { name: '회오리 비틀기', x: 1, y: 2, z: 0, dur: 1.05, slim: 1, xp: 3 },
   KeyX: { name: '두 바퀴 앞돌기', x: 2, y: 0, z: 0, dur: 1.1, tuck: 1, xp: 3 },
   v: { x: 1, y: 0, z: 0, dur: 0.55, tuck: 1 }, // 벽을 다 오르고 난간을 넘는 공중제비
+  h: { x: 0, y: 0, z: 0, dur: 0.6, over: [0.32, 0.62], hand: 1 }, // 낮은 것을 짚고 넘기. over 는 짚는 때와 다 넘은 때(dur 의 비율), hand 는 짚는 손(1 왼손, -1 오른손). 자세는 poseMove.js 의 vault
 };
 export const newTrick = (c, k = G.me.ch.trick) => ({ ...TRICKS[c], dur: TRICKS[c].dur / k, code: c, t: 0 });
 export function trick(c) {
@@ -458,7 +461,7 @@ export function hit(sp) {
     // 빠른 전진 착지: 멈추지 않고 구르거나(애셔, 카젠, 셀레인) 가볍게 내달린다. 카르돈은 미끄러지며 버틴다
     if (G.me.ci !== 1) S.land = G.me.ci === 2 ? 0.14 : 0;
     if (G.me.ci !== 1 && G.me.ci !== 2) S.roll = 0.42;
-  }
+  } else if (S.trick?.over && S.landPow < 0.3) S.land = Math.min(S.land, 0.14); // 넘고 내려선 걸음은 그대로 달린다
   S.trick = S.queue = null;
 }
 const CATCH = 240; // 줄이 몸을 잡아채는 최대 세기(m/s²)
@@ -715,6 +718,78 @@ function wallRun(dt, W, still) {
   v[a] = -n[a] * 1.5; // 벽에 붙는 힘
   v.y = S.rope.on ? damp(v.y, want > 0.2 ? 1.6 : -0.6, 4, dt) : damp(v.y, -0.6 - w.t * w.t * 5.5, 5, dt);
 }
+/* ───── 넘기 ─────
+   달리다 앞을 막는 낮은 것(차, 화분, 우체통, 난간, 담)은 멈추지 않고 손으로 짚고 넘는다. 몸은 물건의 높이를 따라 솟고, 다 넘으면 떨어진다.
+   뒤쪽 끝이 멀면(차의 앞뒤, 단) 그 위에 올라선다. 상태는 곡예(S.trick 의 h)에 실려 있어 줄을 걸거나 벽에 붙거나 다른 곡예를 하면 저절로 끝나고, 남의 화면에서도 같은 자세로 보인다 */
+const solid = (c) => {
+    // 넘을 만한 것: 건물과 담, 땅에 박힌 물건, 차, 무거운 물건. 상자나 고깔은 걷어차고 쓰러진 사람은 지나간다
+    const q = owners.get(c.handle),
+      b = c.parent();
+    return !b || b.isFixed() || (!!q && !(q.t?.mass < 20));
+  },
+  probe = (x, y, z, d, l) => world.castRay({ origin: { x, y, z }, dir: d }, l, true, undefined, 0xffff0003, undefined, undefined, solid)?.timeOfImpact ?? Infinity,
+  DOWN = V(0, -1, 0),
+  REACH = 2.05, // 이 높이에서 내려다보며 잰다
+  LOW = 0.35,
+  HIGH = 1.7;
+function hurdle(W, dt) {
+  const p = S.p,
+    v = S.v,
+    hs = Math.hypot(v.x, v.z),
+    y = p.y - HH;
+  if (!W.lengthSq() || !(S.swing || S.fight || runKey()) || S.fly || S.jcOn || S.roll > 0 || S.dash > 0 || S.atk || S.cast || S.hold || S.hook.on || S.gun > 0 || S.mode !== 'play') return;
+  const d = hs > 3 ? _a.set(v.x / hs, 0, v.z / hs) : _a.copy(W);
+  if (d.dot(W) < 0.7) return;
+  const sp = Math.max(hs, 5.5),
+    see = (h, l, o = 0) => probe(p.x + d.z * o, y + h, p.z - d.x * o, d, l), // o: 왼쪽으로 비켜선 만큼
+    ahead = R + clamp(sp * 0.2, 0.7, 2.6),
+    far = see(0.42, ahead);
+  // 신호등, 가로등, 나무처럼 가는 기둥과 건물 모서리는 비켜 지나간다. 몸 너비의 절반 넘게 막혔으면 벽이다
+  let n = 0,
+    side = hurdles & 1 ? 0.1 : -0.1;
+  for (let i = -3; i < 4; i++) if (see(1.2, ahead, i * 0.14) < Infinity) n++, (side += i);
+  if (n && n < 4) v.addScaledVector(_b.set(d.z, 0, -d.x), (side > 0 ? -45 : 45) * dt);
+  if (far === Infinity) return;
+  let h = 0,
+    L = 0; // 다 넘는 거리. 0 이면 뒤쪽 끝을 못 찾았다
+  const top = [];
+  for (let i = 0; i < 10 && !L; i++) {
+    const s = far + 0.12 + i * 0.36,
+      t = REACH - probe(p.x + d.x * s, y + REACH, p.z + d.z * s, DOWN, REACH);
+    if (i && t < 0.3) L = s + R;
+    else if (i ? t > HIGH && i < 4 : t > HIGH || t < LOW) return;
+    else if (t > HIGH) break;
+    else top.push(t);
+  }
+  const on = !L;
+  if (on) top.length = 2;
+  h = Math.max(...top);
+  if (h > HIGH) return;
+  L ||= far + 0.6;
+  const room = L + (on ? 0.1 : 0.9);
+  if (see(h + 0.5, room) < Infinity || see(h + 1.55, room) < Infinity) return; // 넘어갈 자리가 없다
+  if (!on && y < 3 && !land(p.x + d.x * (L + 1.6), p.z + d.z * (L + 1.6))) return; // 강가의 난간은 넘지 않는다
+  const D = Math.max(0.25, far - R - 0.05),
+    fall = on ? 0.1 : Math.sqrt(h / 12),
+    dur = clamp(L / sp + fall, 0.36, 0.95),
+    shut = probe(p.x + d.x * far, y + h + 0.3, p.z + d.z * far, _b.set(d.z, 0, -d.x), 1) < 1; // 왼쪽이 막혔으면 오른손으로 짚는다
+  S.trick = { ...newTrick('h'), dur, over: [clamp(D / sp / dur, 0.1, 0.5), clamp(L / sp / dur, 0.4, 0.9)], hand: shut ? -1 : hurdles++ & 1 ? 1 : -1, hop: { p: p.clone(), d: d.clone(), D, L, h: h + 0.07, sp } };
+  S.queue = null;
+  S.ground = false;
+  S.land = 0;
+  sfx('jump', null, 0.7);
+}
+let hurdles = 0;
+function hopStep(q, dt) {
+  const v = S.v,
+    s = (S.p.x - q.p.x) * q.d.x + (S.p.z - q.p.z) * q.d.z,
+    left = q.p.y + q.h * sin((clamp((s + q.sp * dt) / q.D, 0, 1) * PI) / 2) - S.p.y, // 한 걸음 앞의 높이. 지금 높이로 재면 첫 걸음에 땅을 디딘 것이 되어 끊긴다
+    go = s > q.D - 0.08 && left > 0.12 ? 0 : q.sp; // 아직 덜 올랐으면 물건 앞에서 마저 오른다
+  q.t = (q.t || 0) + dt;
+  if (s >= q.L || q.t > q.L / q.sp + 0.4) return (S.trick.hop = null), false;
+  v.set(q.d.x * go, clamp(left / dt, -5, 14), q.d.z * go);
+  return true;
+}
 export function step(dt) {
   S.prev.copy(S.p);
   const v = S.v,
@@ -755,6 +830,8 @@ export function step(dt) {
   S.fly = !!(ch.fly && !(S.hot > 0) && S.swing && !S.ground && S.air > 0.2 && !S.slam && !S.wall && !(S.kick > 0) && S.mode === 'play' && !still);
   if (ch.fly && S.mode === 'play') heatStep(dt);
   S.slide = S.ground && hs > (skid ? 2.5 : top / slow + 2.5) && !(S.roll > 0); // 달리다 점프를 모아 느려지는 것은 미끄러짐이 아니다
+  if (S.ground && !still && !r.on) hurdle(W, dt);
+  let hop = false;
   if (S.slide) {
     S.land = Math.max(S.land, 0.26);
     S.landPow = Math.max(S.landPow, 0.65);
@@ -766,6 +843,7 @@ export function step(dt) {
     S.roll = 0;
     S.slide = false;
   } else if (S.dash > 0 || brake);
+  else if (S.trick?.hop && !r.on && !S.wall && hopStep(S.trick.hop, dt)) hop = true;
   else if (S.ground && !r.on) {
     const sp = skid ? 0 : S.land > 0.25 ? 4 : S.swing ? top : keys.ShiftLeft || keys.ShiftRight ? top * (S.fight ? 0.85 : 0.7) : (S.fight ? 6.4 : 2.6) * (1 - weak * 0.3),
       load = !S.hold ? 1 : S.hold.spin ? 0.4 : S.hold.p.r.type === 2 ? 0.55 : 0.8, // 사람을 끄는 만큼 느려진다
@@ -783,7 +861,7 @@ export function step(dt) {
     else S.turn = 0;
   }
   if (S.wall) wallRun(dt, W, still);
-  else if (!S.fly && !brake) v.y -= (24 - (r.on ? ch.lift : 0)) * dt * (S.zip > 0 ? 0.35 : 1);
+  else if (!S.fly && !brake && !hop) v.y -= (24 - (r.on ? ch.lift : 0)) * dt * (S.zip > 0 ? 0.35 : 1);
   if (S.rope.btn < 0 && !S.wall?.up) (S.rope.on = S.rope2.on = false), (S.rope.btn = S.rope2.btn = 0); // 벽을 떠나면 오르던 사슬을 걷는다
   if (S.glide && v.y < -3.5) {
     const lift = v.y;

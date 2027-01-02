@@ -21,6 +21,7 @@ import { clearCars } from './cars.js';
 import { sfx } from './audio.js';
 import { releaseAll } from './moves.js';
 import { lettering } from './letters.js';
+import { raidResult } from './hud.js';
 import { M, MARK, closeGim, focus, gimPins, gotGim, guard, hidden, openGim, partHit, snap, stain, stepGim, still, tally, tookGim } from './gimmick.js';
 export * as gimmick from './gimmick.js'; // 점검용
 
@@ -132,6 +133,32 @@ const invite = () => {
 let rig = null,
   rigK = -1,
   wait = null;
+// 평타가 겨눌 자리(combat.js 의 lunge): 치는 손발의 높이 h 에서 간부 몸(다리나 옷자락) 가운데 p 에 가장 가까운 점. 거인이라 몸 가운데를 겨누면 주먹이 다리 사이 허공에 멎는다.
+// 처음 맞을 때 땅에서 0.3~1.8m 에 있는 메시 꼭짓점을 골라 두고(셋에 하나), 달려드는 동안 프레임마다 그것들만 지금 자세로 다시 잰다(한 번에 0.1~0.4밀리초)
+let skin = null,
+  slack = 0;
+const _hv = V();
+B.edge = (p, h, out) => {
+  if (!rig || p.y < B.p.y || p.y - B.p.y > 1.7) return null; // 뛰어올라 몸통을 칠 때는 예전처럼 몸 가운데를 본다
+  rig.root.updateMatrixWorld(true);
+  const at = (m, i) => m.getVertexPosition(i, _hv).applyMatrix4(m.matrixWorld).sub(B.p);
+  // 같은 간부라도 레이드를 다시 열면 몸을 새로 만든다
+  if (skin?.rig !== rig) {
+    skin = { rig, m: [], i: [] };
+    rig.root.traverse((m) => {
+      if (!m.isSkinnedMesh || !m.visible) return;
+      for (let i = 0, n = m.geometry.attributes.position.count; i < n; i += 3) if (at(m, i).y > 0.3 && _hv.y < 1.8) skin.m.push(m), skin.i.push(i);
+    });
+  }
+  let best = 1e9;
+  for (let k = 0; k < skin.i.length; k++) {
+    const { x, y, z } = at(skin.m[k], skin.i[k]);
+    if (Math.abs(y - h) > 0.18 || x * x + z * z > B.rad * B.rad * 0.72) continue; // 길게 뻗은 팔이나 무기 끝은 몸이 아니다: 그것을 겨누면 몸에서 멀리 선다
+    const d = (B.p.x + x - p.x) ** 2 + (B.p.z + z - p.z) ** 2;
+    if (d < best) (best = d), out.set(B.p.x + x, B.p.y, B.p.z + z);
+  }
+  return best < 1e9 ? out : null;
+};
 const need = (k) => {
   if (rigK === k) return;
   rig?.dispose();
@@ -975,11 +1002,12 @@ export function raidFall(id) {
   if (net.up || RAID.st !== 'fight' || !RAID.who.has(id) || G.clock - (fellAt.get(id) ?? -9) < 3) return;
   fellAt.set(id, G.clock);
   RAID.falls++;
-  if (RAID.falls >= LIVES) return win(false);
   fellMsg(RAID.falls, id);
   G.tellAll?.({ ...pack(), fi: id });
+  if (RAID.falls >= LIVES) win(false); // 마지막으로 쓰러진 것도 모두의 결과 판에 센 뒤에
 }
 const fellMsg = (n, id) => {
+  if (RAID.who.has(id)) tally(id).f = (tally(id).f || 0) + 1; // 결과 판에 사람마다 쓰러진 횟수를 적는다
   const who = id === net.id ? '' : (net.players.get(id)?.name || '동료') + ' 님이 ';
   alarm(`${who}쓰러졌습니다. 남은 기회 ${LIVES - n}번`, 0xff4a3a);
 };
@@ -1014,6 +1042,7 @@ function finale(ok, side) {
       const xp = 220 + RAID.lv * 45,
         lvUp = gain(xp);
       B.won += `  경험치 +${xp}`;
+      B.xp = xp;
       if (lvUp) setTimeout(levelUp, (fallAt() + HOLD + 1) * 1000);
       save();
       if (S.mode === 'play') {
@@ -1022,7 +1051,7 @@ function finale(ok, side) {
       }
     }
   } else {
-    Object.assign(B, { act: 'roar', at: 0, w: 0.5 });
+    Object.assign(B, { act: 'roar', at: 0, w: 0.5, lose: mine() });
     alarm(`${RAID.falls >= LIVES ? `모두 합쳐 ${LIVES}번 쓰러졌습니다` : '도시를 지키지 못했습니다'}. 레이드 실패`, 0xff4a3a);
     sfx('fail', null, 1.3);
   }
@@ -1101,7 +1130,8 @@ function ending(dt) {
     }
     if (B.won && t >= (mine() ? B.cut : f)) {
       // 화면이 돌아오면 알림과 재료를 보여 준다. 참가하지 않은 사람은 무너지는 때에 알림만 본다
-      alarm(B.won, 0xffd76a);
+      if (B.loot && mine()) raidResult(B.xp, B.loot); // 참가자는 가운데 결과 판으로 본다
+      else alarm(B.won, 0xffd76a);
       B.won = '';
       pay();
     }
@@ -1110,8 +1140,8 @@ function ending(dt) {
     for (let i = 0; i < 12; i++) smokeUp(_a.copy(B.p).setY(i * 0.6), 5, 0x1c1620, 2.2);
     elFx(q.el, _a.copy(B.p).setY(1), 2);
     if (rig) rig.root.visible = false;
-  }
-  if (t > (RAID.ok ? fallAt() + REST : 6)) net.up ? clearRaid() : stopRaid();
+  } else if (t > 4.2 && B.lose) (B.lose = false), raidResult(); // 마지막으로 쓰러진 사람도 기지에서 눈을 뜬 뒤다
+  if (t > (RAID.ok ? fallAt() + REST : 7)) net.up ? clearRaid() : stopRaid();
 }
 // 미뤄 둔 재료를 준다. 연출 도중에 레이드가 치워지거나 놀이를 멈추거나 창을 닫아도 잃지 않는다
 function pay() {
@@ -1379,7 +1409,7 @@ export function updateRaid(dt) {
     const dx = S.p.x - B.p.x,
       dz = S.p.z - B.p.z,
       l = Math.hypot(dx, dz) || 0.01,
-      R0 = B.rad * 0.72 + 0.3;
+      R0 = B.rad * 0.72 + 0.3 - (slack = S.atk?.tgt === B ? 1 : Math.max(0, slack - dt * 2.5)); // 평타로 다리를 치는 동안에는 닿는 데까지 들어서게 두고(combat.js 의 lunge), 끝나면 천천히 도로 밀어낸다
     if (l < R0 && feet() < B.p.y + B.tall * 0.9 && S.p.y > B.p.y) {
       S.p.x = B.p.x + (dx / l) * R0;
       S.p.z = B.p.z + (dz / l) * R0;

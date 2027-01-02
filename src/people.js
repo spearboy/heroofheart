@@ -588,7 +588,7 @@ export function limp(p, v) {
 export function tie(p, on) {
   for (const n in p.B) {
     const c = p.B[n].collider(0);
-    c.setCollisionGroups(on ? GROUP.tied : GROUP.body);
+    c.setCollisionGroups(!on ? GROUP.body : LEAD[n] || n === 'head' ? GROUP.tied : GROUP.limb); // 팔다리는 건물과 땅에만 닿는다: 가로수나 가로등에 팔이 걸린 채 끌리면 몸이 늘어났다가 총알처럼 튀었다
     c.setFriction(on ? 0.3 : 0.85);
     p.B[n].setAngularDamping(on ? 3 : 1.6);
   }
@@ -632,7 +632,7 @@ export function sway(p, to, v, dt) {
 // 가슴을 to 로 이끈다. v 는 그 점이 움직이는 속도
 export function lead(p, to, v) {
   const c = p.B.chest.translation();
-  _v.set(to.x - c.x, to.y - c.y, to.z - c.z).multiplyScalar(12).add(v).clampLength(0, 60);
+  _v.set(to.x - c.x, to.y - c.y, to.z - c.z).multiplyScalar(12).clampLength(0, 16).add(v).clampLength(0, 60); // 가로수나 벽에 걸려 뒤처진 몸을 한꺼번에 끌어오면 풀리는 순간 총알처럼 튄다
   if (Number.isFinite(_v.x + _v.y + _v.z))
     each(p, (q, w) => {
       w = 0.6 + w * 0.4;

@@ -2,7 +2,7 @@ import { shock } from './impact.js';
 import { flyerFx } from './flyer.js';
 import * as THREE from 'three';
 import { clamp, FWD, G, HH, PI, UP, V, cam, cos, sin } from './core.js';
-import { K, after, band, bend, blast, burst, dust, emit, fire, flash, line, mark, ring, rv, slash, smokeUp, spark, star, surface } from './fx.js';
+import { K, after, band, bend, blast, burst, dust, emit, fire, flash, line, mark, rear, ring, rv, slash, smokeUp, spark, star, surface } from './fx.js';
 import { SK } from './combat.js';
 import { sfx } from './audio.js';
 import { T } from './time.js';
@@ -225,13 +225,15 @@ const CASTS = [
       after(0.28, () => [2.4, 4.6].forEach((r) => smokeUp(A(r, 0.4), 1, 0x3a3438, 0.8)));
     },
     ({ p, foot, q, c }) => {
-      star(p, 2.2, c, 0.2);
-      blast(V(foot.x, foot.y + 1, foot.z), 1.9); // 몸에서 터져 나오는 불덩이가 가운데, 나머지는 그 둘레로 퍼진다
-      pillar(foot, 1.5, 4.2, c, 0.45, 0.6);
+      // 몸에서 터지는 빛, 불덩이, 기둥은 보는 쪽에서 몸 뒤에 둔다: 터지는 동안에도 윤곽이 불 앞에 선다
+      const bk = rear(foot, 1).sub(foot);
+      star(p, 2.2, c, 0.2, 1);
+      blast(rear(V(foot.x, foot.y + 1, foot.z), 0.9), 1.9, undefined, 1); // 몸에서 터져 나오는 불덩이가 가운데, 나머지는 그 둘레로 퍼진다
+      pillar(rear(foot), 1.5, 4.2, c, 0.45, 0.6);
       ring(foot, UP, q.r, 0.5, c);
       mark(foot, 3.4, c);
       bend(foot, q.r * 1.3);
-      round(12, (x, z, i) => emit(_f.set(foot.x + x * 0.8, foot.y + 0.3, foot.z + z * 0.8), _e.set(x * (8 + (i % 3) * 3), 1.6, z * (8 + (i % 3) * 3)), { k: K.flame, c, size: 0.55 + (i % 3) * 0.22, life: 0.55, grow: 0.5, drag: 2.6, a: 0.9 }));
+      round(12, (x, z, i) => x * bk.x + z * bk.z > -0.7 && emit(_f.set(foot.x + x * 0.8, foot.y + 0.3, foot.z + z * 0.8), _e.set(x * (8 + (i % 3) * 3), 1.6, z * (8 + (i % 3) * 3)), { k: K.flame, c, size: 0.55 + (i % 3) * 0.22, life: 0.55, grow: 0.5, drag: 2.6, a: 0.9 }));
       dust(foot, 12, 10, 0.5, 0x6a5a52);
       rays(p, 16, 14, c, UP, 1.2, 0.5);
       after(0.25, () => round(5, (x, z) => smokeUp(V(foot.x + x * q.r * 0.5, foot.y + 0.4, foot.z + z * q.r * 0.5), 1, 0x36302f, 1.1)));
@@ -244,7 +246,7 @@ const CASTS = [
     },
     ({ at, p, foot, c }) => {
       surface(K.field, at, { size: 7, c, life: 2, ex: 0.4, a: 0.55 });
-      pillar(foot, 1, 6.5, c, 0.7, 0.7);
+      pillar(rear(foot), 1, 6.5, c, 0.7, 0.7);
       ring(foot, UP, 3.4, 0.5, c);
       rays(p, 14, 12, c, UP, 0.5, 0.5);
     },
@@ -263,7 +265,7 @@ const CASTS = [
       bend(A(2), 5, 0.6);
     },
     ({ foot, q, c, g }) => {
-      star(V(foot.x, foot.y + 0.6, foot.z), 2.6, 0xffc27a, 0.16);
+      star(V(foot.x, foot.y + 0.6, foot.z), 2.6, 0xffc27a, 0.16, 1);
       flash(foot, 0xffb060, 2.6);
       round(5, (x, z, i) => after(i * 0.035, () => blast(V(foot.x + x * 3.1, foot.y + 0.5, foot.z + z * 3.1), 1.25)));
       ring(foot, UP, q.r, 0.55, c);
@@ -292,8 +294,8 @@ const CASTS = [
     ({ at, p, foot, c, g }) => {
       // 신호탄을 쏘아 올리고 과녁을 비춘다
       surface(K.field, at, { size: 7.5, c: 0xff7a2a, life: 2, ex: 0.6, a: 0.5 });
-      line(p, V(p.x, p.y + 22, p.z), 0.5, 0xffb060, 0.4);
-      star(p, 1.8, 0xffc27a, 0.2);
+      line(rear(p), rear(V(p.x, p.y + 22, p.z)), 0.5, 0xffb060, 0.4);
+      star(p, 1.8, 0xffc27a, 0.2, 1);
       rays(p, 14, 14, 0xffb45a, UP, 0.3, 0.5);
       steam(foot, 6, 6, 0.7);
       ring(foot, UP, 3, 0.4, g);
@@ -333,7 +335,7 @@ const CASTS = [
     },
     ({ p, d, foot, q, c }) => {
       [0.32, 0.56, 0.85].forEach((k, j) => slash(V(p.x, foot.y + 0.5 + j * 0.35, p.z), d, { r: q.r * k, w: 1.6 + j * 0.3, arc: j % 2 ? -5.6 : 5.6, c: j === 1 ? 0xfff0cc : c, life: 0.62, wait: j * 0.07, up: 0.9 }));
-      pillar(foot, 3, 9.5, c, 1.2, 0.34, 0.75);
+      pillar(rear(foot), 3, 9.5, c, 1.2, 0.34, 0.75);
       surface(K.field, foot, { size: q.r * 0.6, c, life: 1.3, ex: 1.4, a: 0.42 });
       ring(foot, UP, q.r, 0.6, c, 0.05);
       bend(foot, q.r * 1.2);
@@ -376,15 +378,15 @@ const CASTS = [
     ({ S, p, foot, q, c }) => {
       surface(K.shell, S.p, { size: 1.7, c, life: 0.45, on: S.p });
       surface(K.shell, S.p, { size: 1.35, c, life: q.t, on: S.p, a: 0.26 });
-      pillar(foot, 0.8, 5, c, 0.45, 0.9);
-      star(p, 1.9, c, 0.2);
+      pillar(rear(foot), 0.8, 5, c, 0.45, 0.9);
+      star(p, 1.9, c, 0.2, 1);
       ring(foot, UP, 2.6, 0.4, c);
       round(6, (x, z) => zig(foot, V(foot.x + x * 2.4, foot.y + 0.1, foot.z + z * 2.4), c, 0.2, 0.3, 0.32));
     },
     ({ at, p, foot, c }) => {
       surface(K.field, at, { size: 7.5, c, life: 2, ex: 0.8, a: 0.5 });
-      zig(p, V(p.x, p.y + 20, p.z), c, 0.6, 0.6, 0.3);
-      star(p, 1.8, c, 0.2);
+      zig(rear(p), rear(V(p.x, p.y + 20, p.z)), c, 0.6, 0.6, 0.3); // 몸에서 솟는 벼락 줄기도 몸 뒤에 세운다
+      star(V(p.x, foot.y + 0.75, p.z), 1.4, c, 0.2, 1); // 몸을 낮춰 땅을 짚는 동작이라 그 몸 높이에서 번진다
       ring(foot, UP, 3, 0.4, c);
     },
   ],
@@ -425,8 +427,8 @@ const CASTS = [
     },
     ({ at, p, foot, c }) => {
       surface(K.field, at, { size: 8, c, life: 2.4, ex: 1.1, a: 0.6 });
-      pillar(foot, 0.8, 7, c, 0.7, 0.8);
-      star(p, 1.8, c, 0.22);
+      pillar(rear(foot), 0.8, 7, c, 0.7, 0.8);
+      star(p, 1.8, c, 0.22, 1);
       ring(foot, UP, 3, 0.45, c);
       motes(p, 14, 4);
     },
@@ -615,7 +617,7 @@ export function updateFx(R, dt) {
     if (R.skN !== undefined) skillFx(R);
     R.skN = S.skN;
   }
-  const trail = S.ride ? 0 : S.boost || S.over > 0 || S.slam ? 1 : S.trick ? 0.6 : sp > 27 ? 0.28 : 0; // 손발에서 이어지는 빛 궤적
+  const trail = S.ride ? 0 : S.boost || S.over > 0 || S.slam ? 1 : S.trick && !S.trick.over ? 0.6 : sp > 27 ? 0.28 : 0; // 손발에서 이어지는 빛 궤적
   const L = (R.limb ??= {});
   if (trail)
     for (const n of ['wrL', 'wrR', 'toL', 'toR']) {

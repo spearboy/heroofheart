@@ -51,6 +51,10 @@ was = mid(); key('Space'); run(2); ok('스페이스: 벽을 차고 튀어 나간
 was = mid(); G.grab(0); run(3); ok('줄을 걸면 벽을 차고 나가 스윙으로 잇는다', was && !S.wall?.up && S.rope.on && S.rope.btn === 0 && out() > 5); G.releaseAll();
 was = mid(0, 1); G.mods.combat.attack(); run(4); ok('전투 모드에서 오르다 공격하면 벽을 놓고 친다', was && !S.wall?.up && !S.rope.on);
 was = mid(0, 1); G.mods.combat.throwHook(); run(6); ok('전투 모드에서 오르다 사슬 잡기를 던지면 벽을 놓고 던진다', was && S.hook.on && !S.wall?.up && !S.rope.on); run(60); S.hook.on = false;
+// 오르다 쓰러지기, 오르는 중에는 오토바이에 못 탄다
+was = mid(); y0 = S.p.y; { S.iv = 0; G.mods.combat.hurt(1e6, null); run(20); const off1 = !S.wall && !S.rope.on && !S.rope2.on && S.down > 0, C = G.G.cine?.name; let bad = 0, n = 0; run(110, () => { n++; bad += inBox(G.camera.position); }); ok(`오르다 쓰러지면 벽을 놓고 떨어진다. 쓰러짐 카메라는 건물 속에 들지 않는다(${n}장면 가운데 ${bad})`, was && off1 && C && S.p.y < y0 - 5 && !bad); S.down = S.gasp = S.iv = 0; S.hp = S.hpMax; G.G.dark = 0; run(5); }
+for (const [n, set, clear] of [['기절하면', () => (S.gasp = 3), () => (S.gasp = 0)], ['사슬에 묶이면', () => (S.bound = { by: 9, t: 9 }), () => (S.bound = null)]]) { was = mid(); set(); run(20); ok(`오르다 ${n} 벽을 놓는다`, was && !S.wall && !S.rope.on && !S.rope2.on); clear(); run(3); }
+was = mid(); { const b = G.mods.ride.bikes[0], at = b.p.clone(); b.p.copy(S.p).setY(S.p.y - 0.98); key('KeyF'); key('KeyF', false); run(2); ok('벽을 오르는 동안에는 곁의 오토바이에 타지 않는다', was && !S.ride && S.wall?.up); b.p.copy(at); }
 // 줄을 타고 날아와 벽에 부딪힐 때: 똑바로면 그대로 달려 오르고(줄을 쥔 단추를 떼어도 이어 오른다), 비스듬하면 옆으로 벽을 달린다
 const fly = (deg) => {
   for (const f of faces.filter((f) => f.b.y1 > 30).sort((a, b) => Math.hypot(a.p.x, a.p.z) - Math.hypot(b.p.x, b.p.z)).slice(0, 40)) {

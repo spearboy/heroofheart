@@ -306,6 +306,8 @@ const ease = (x) => ((x = clamp(x, 0, 1)), x * x * (3 - 2 * x)),
 // 힘은 발과 골반에서 시작해 허리, 가슴, 어깨, 손 순으로 전해진다(앞서는 만큼의 시간)
 // 거둘 때는 거꾸로 손이 먼저 돌아오고 발이 마지막에 돌아온다
 const BACK = { e: 0, a: 0.02, h: 0, c: 0.04, s: 0.06, p: 0.09, l: 0.12 };
+const TORSO = { p: 1, s: 1, c: 1, h: 1 },
+  SQUARE = { slam: 1, palm2: 1, spin: 0.84, whipR: 0.5, whipL: 0.5 }; // 맞혀서 멈칫하는 자세에서 몸통이 타격 자세 쪽으로 간 정도(기본 0.6). 두 손으로 미는 동작은 비틀지 않으므로 끝까지 가고, 돌려치기는 앞선 손이 상대 앞에 오는 만큼만 돈다
 const LEAD = { l: 0.09, p: 0.08, s: 0.045, c: 0.015, h: 0.03, a: -0.015, e: -0.045 };
 // 골반도 따라 돌도록 허리 비틀기의 일부를 골반에 나눈다
 const hipTurn = (o) => (o.p || !o.s ? o : { ...o, p: [0.04, o.s[1] * 0.9] });
@@ -328,7 +330,7 @@ const OWN = {
   },
 };
 // 예비 → 가속 → 타격 → 여운 → 회수. at 은 타격 순간(0~1)
-function strike(R, m, u, at, K, kick) {
+function strike(R, m, u, at, K, kick, twist = 1) {
   const [a, b, turn] = m,
     g = STANCE[R.ci],
     t0 = at * 0.62,
@@ -336,7 +338,7 @@ function strike(R, m, u, at, K, kick) {
   mix(g, 1);
   mix(a, (k) => ease((u + LEAD[k] * 0.5) / (at * 0.5)));
   // 채찍처럼 뒤로 갈수록 빨라진다. 손끝은 타격 순간에 도착
-  mix(b, (k) => clamp((u + LEAD[k] - t0) / (at - t0 - 0.045), 0, 1) ** 2.4);
+  mix(b, (k) => clamp((u + LEAD[k] - t0) / (at - t0 - 0.045), 0, 1) ** 2.4 * (TORSO[k] ? twist : 1));
   if (u > at && u < hold) {
     // 여운: 관성으로 조금 더 돌아가고, 굳지 않게 팔꿈치와 무릎이 풀리며 체중이 내려앉는다
     const o = Math.exp(-(u - at) * 12),
@@ -573,7 +575,11 @@ export function fightPose(R, dt, K) {
   const at = S.atk,
     c = S.cast;
   if (at && MOVE[at.mv]) {
-    strike(R, OWN[R.ci]?.[at.mv] || MOVE[at.mv], clamp(at.t / (at.dur || 0.4), 0, 1), 0.42, K, /kick|spinK/.test(at.mv));
+    // 맞혀서 멈칫하는 동안에는 닿는 자세로 제 빠르기로 가서 멎는다(멈칫은 시간을 1/20 로 늦춘다): 팔다리는 다 뻗고 몸통은 상대를 바로 보는 만큼만 돈 자세다.
+    // 몸과 함께 굳으면 빠른 잽은 팔이 반쯤 나간 채 멎고, 타격 자세까지 다 가면 몸통이 끝까지 비틀려 주먹이 상대 옆으로 지나가 있다. combat.js 의 ARM 은 이 자세에서 잰 값이다
+    const stop = at.hit && G.stop > 0 && R === G.me;
+    strike(R, OWN[R.ci]?.[at.mv] || MOVE[at.mv], stop ? 0.42 : clamp(at.t / (at.dur || 0.4), 0, 1), 0.42, K, /kick|spinK/.test(at.mv), stop ? (SQUARE[at.mv] ?? 0.6) : 1);
+    if (stop) K.arm = K.leg = K.body = 3000; // 평소의 40배쯤: 느려진 시간으로도 한두 프레임이면 닿는 자세에 선다
     if (!S.ground) K.pitch *= 0.3;
     grip(/palm/.test(at.mv) ? 0.05 : 1);
     if (/palm/.test(at.mv))
@@ -1025,7 +1031,7 @@ export function fightIK(R, dt) {
     fp = R === G.me && cam.fp && !cam.dist && !S.ride && S.mode === 'play';
   if (R === G.me) look(R, dt);
   // 몸을 숙이거나 쓰러지면 1인칭 눈앞을 가리는 몸통과 다리를 잠시 숨긴다. 팔은 남긴다
-  const bare = fp && !!(S.gasp > 0 || S.down > 0 || S.sink > 0 || S.roll > 0 || S.trick);
+  const bare = fp && !!(S.gasp > 0 || S.down > 0 || S.sink > 0 || S.roll > 0 || S.trick || R.seat); // R.seat: 탈것에서 내리는 중
   if (!!R.bare !== bare) {
     R.bare = bare;
     for (const n of ['pelvis', 'spine', 'chest'])

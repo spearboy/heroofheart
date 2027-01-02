@@ -143,7 +143,7 @@ if (on('flow')) {
 }
 if (on('show')) {
   // 등장 연출: 등장 → 빌런의 첫마디(가까운 화면과 몸짓) → 내 영웅의 대답(어깨 너머)까지 이어지고, 그동안 빌런은 공격하지 않는다. 싸움이 시작된 뒤에는 아무 키나 누르면 곧 조작 화면으로 돌아온다
-  const cm = G.camera, b = R.B, away = () => Math.hypot(cm.position.x - S.p.x, cm.position.z - S.p.z), till = (t) => run(30, () => { S.hp = 1e6; return R.RAID.t >= t; }), open = async (k, c) => { R.stopRaid(); G.setChar(c); G.start(); run(0.2); S.hpMax = S.hp = 1e6; R.request(0, 'now', k); await R.ready(); run(0.1); };
+  const cm = G.camera, b = R.B, $ = (i) => document.getElementById(i), away = () => Math.hypot(cm.position.x - S.p.x, cm.position.z - S.p.z), till = (t) => run(30, () => { S.hp = 1e6; return R.RAID.t >= t; }), open = async (k, c) => { R.stopRaid(); G.setChar(c); G.start(); run(0.2); S.hpMax = S.hp = 1e6; R.request(0, 'now', k); await R.ready(); run(0.1); };
   { /* 이야기 장면을 보던 중에 레이드가 시작돼도 교차로로 옮겨진다: 장면이 도는 프레임에는 S.p 가 무대 자리라 제자리에 남았었다 */ R.stopRaid(); G.setChar(0); G.start(); run(0.2); G.mods.tale.play('c0'); run(0.5); const on0 = !!G.G.tale; R.request(0, 'now', 0); await R.ready(); run(0.3); const d = Math.hypot(S.p.x - R.RAID.p.x, S.p.z - R.RAID.p.z); ok('연출: 이야기 장면 도중에 시작해도 교차로로 옮겨짐', on0 && !G.G.tale && Math.abs(d - 25) < 1.5, `장면 ${on0}, 간부에게서 ${d.toFixed(1)}m`); }
   await open(0, 0); const sh = b.show; till(3); const s0 = [b.bars, b.shot, away() > 6]; till(5.4); const s1 = [b.bars, b.shot, b.said, b.act]; till(sh.end - 0.6); const s2 = [b.bars, b.shot, b.said, R.RAID.st, cm.fov < 40];
   ok('연출: 등장, 첫마디, 대답으로 이어짐', s0.join() === 'true,0,true' && s1.join() === 'true,1,1,point' && s2.join() === 'true,2,2,fight,true' && sh.a.length > 5 && sh.b.length > 5 && b.cut > sh.end, [s0, s1, s2].join(' / ') + ` 끝 ${b.cut.toFixed(1)}초`);
@@ -158,14 +158,14 @@ if (on('show')) {
   R.stopRaid(); G.start();
 }
 if (on('fin') || on('half')) {
-  const cm = G.camera, b = R.B, away = () => Math.hypot(cm.position.x - S.p.x, cm.position.z - S.p.z), till = (t) => run(40, () => { S.hp = 1e6; return R.RAID.t >= t; }), tapX = () => { key('KeyX'); key('KeyX', false); }, all = () => X.me().mat.reduce((a, x) => a + x, 0),
+  const cm = G.camera, b = R.B, $ = (i) => document.getElementById(i), away = () => Math.hypot(cm.position.x - S.p.x, cm.position.z - S.p.z), till = (t) => run(40, () => { S.hp = 1e6; return R.RAID.t >= t; }), tapX = () => { key('KeyX'); key('KeyX', false); }, all = () => X.me().mat.reduce((a, x) => a + x, 0),
     open = async (k, c = 0) => { R.stopRaid(); G.setChar(c); G.start(); run(0.2); S.hpMax = S.hp = 1e6; R.request(0, 'now', k); await R.ready(); run(6.6); tapX(); run(0.8); S.p.set(b.p.x + b.rad + 6, 0.98, b.p.z); S.prev.copy(S.p); S.v.set(0, 0, 0); }, // 등장 연출은 건너뛰고 싸움부터
     kill = () => { for (let i = 0; i < 30 && R.RAID.st === 'fight'; i++) R.takeHit(b.max / 5); G.frame(1 / 30); };
   if (on('fin')) {
     // 처치 연출: 마지막 일격의 느린 화면 → 무릎 꿇은 간부의 마지막 말(띠와 가까운 화면) → 간부마다 다른 최후 → 조작 화면과 보상. 결과와 보상은 그대로다
     await open(0); const won = X.me().won[0], mat = all(); kill(); const f = b.cut - 0.9, a0 = [R.RAID.st, b.act, X.me().won[0] - won, !!b.loot]; // f 무너지는 때
     run(0.5); const slow = R.RAID.t; till(1.4); const a1 = [b.bars, b.shot, b.lastW, b.down > 0, cm.fov < 40]; till(f - 0.3); const a2 = [b.bars, b.shot, b.fall, b.death, b.p.y < -1]; till(f + 0.3); const a3 = [b.death, b.bars];
-    till(b.cut + 0.9); const a4 = [b.bars, cm.fov > 55, away() < 7, !b.loot, all() > mat, R.RAID.st]; const left = run(8, () => R.RAID.st === 'off');
+    till(b.cut + 0.9); const a4 = [b.bars, cm.fov > 55, away() < 7, !b.loot, all() > mat, R.RAID.st], rs = ['rsh', 'rst', 'rsn0', 'rsf0'].map((i) => $(i).textContent); ok('이긴 결과 판: 이름, 걸린 시간, 사람, 얻은 것', /격파$/.test(rs[0]) && /걸린 시간 \d+:\d\d +레벨/.test(rs[1]) && rs[2] === '애셔' && rs[3] === '쓰러짐 0번' && /경험치 <b>\+\d+/.test($('rsg').innerHTML), rs.join(' | ')); const left = run(8, () => R.RAID.st === 'off');
     ok('처치 연출: 느린 화면, 마지막 말, 최후, 조작 화면과 보상으로 이어짐', a0.join() === 'end,reel,1,true' && slow < 0.3 && a1.join() === 'true,5,1,true,true' && a2.join() === 'true,6,1,0,true' && a3.join() === '1,true' && a4.join() === 'false,true,true,true,true,end' && R.RAID.st === 'off' && left > 2 && !G.boss, [a0, a1, a2, a3, a4].join(' / ') + ` 느린 0.5초 동안 ${slow.toFixed(2)}초, 무너짐 ${f.toFixed(1)}초, 결과 ${left.toFixed(1)}초`);
     await open(1); kill(); const c0 = b.cut; run(0.4); tapX(); const early = b.cut === c0; till(2.2); tapX(); const c1 = b.cut - R.RAID.t; run(0.8); const sk = [b.bars, away() < 7, !b.loot, R.RAID.st]; till(c0 - 1.1); const fold = [b.act, b.p.y > 0.5, b.death]; run(8, () => R.RAID.st === 'off');
     ok('처치 연출: 처음 잠깐은 건너뛰지 않고, 그 뒤에는 키를 누르면 곧 돌아오되 최후는 제때 이어짐', early && Math.abs(c1) < 0.05 && sk.join() === 'false,true,true,end' && fold.join() === 'gather,true,0' && R.RAID.st === 'off', `${early} ${c1.toFixed(2)} ${sk} / ${fold}`);
@@ -173,7 +173,7 @@ if (on('fin') || on('half')) {
     ok('처치 연출: 간부마다 최후가 다름(터짐, 가라앉음, 오그라듦)', ways.join() === 'burst,burst,burst,sink,sink,burst,fold,fold', ways.join());
     G.cam.fp = true; await open(0); kill(); till(1.5); const fp = [G.cam.fp, b.bars]; till(b.cut + 0.9); ok('처치 연출: 1인칭은 연출 동안만 3인칭이 되었다가 돌아옴', fp.join() === 'false,true' && G.cam.fp === true && !b.bars, fp.join()); G.cam.fp = false;
     await open(5); b.hp = b.max * 0.4; run(0.6); const m0 = b.mid > 0; kill(); run(2.2); ok('처치 연출: 폭주 컷 도중에 쓰러뜨려도 처치 연출로 넘어감', m0 && !b.mid && b.bars && b.shot === 5 && R.RAID.st === 'end', `${m0} ${b.mid} ${b.shot}`);
-    await open(0); R.RAID.wreck = 99.99; run(1); const lose = [R.RAID.st, R.RAID.ok, b.bars]; run(6.5); ok('실패는 연출 없이 그대로 6초 뒤에 정리됨', lose.join() === 'end,false,false' && R.RAID.st === 'off', lose.join());
+    await open(0); R.RAID.wreck = 99.99; run(1); const lose = [R.RAID.st, R.RAID.ok, b.bars]; run(5); ok('진 결과 판: 남은 체력을 알려 준다', /토벌 실패$/.test($('rsh').textContent) && /남은 체력 \d+%$/.test($('rst').textContent) && !/경험치/.test($('rsg').innerHTML), $('rsh').textContent + ' | ' + $('rst').textContent); run(2.5); ok('실패는 연출 없이 그대로 7초 뒤에 정리됨', lose.join() === 'end,false,false' && R.RAID.st === 'off', lose.join());
   }
   if (on('fin')) { /* 처치 컷의 넓은 화면: 간부가 길가에 섰을 때 영웅이 길의 어느 쪽에 있든 같은 거리, 찻길 가운데 띠에서 잡는다(한쪽 화면만 건물에 막혀 바짝 붙고, 인도 끝에 선 카메라 앞을 가로등 기둥이 가렸다). 가로수가 간부 옆에 있으면 두 쪽 다 나무를 등지게 잡는다 */
     const off = (v) => Math.abs(v - Math.round(v / 44) * 44), at = () => [Math.hypot(cm.position.x - b.p.x, cm.position.z - b.p.z) / b.tall, Math.max(off(cm.position.x), off(cm.position.z))], got = [], PL = Object.values(G.mods).find((m) => m.propList).propList, poles = () => [...PL()].filter((o) => o.fixed && o.t.snap && Math.hypot(o.home.x - b.p.x, o.home.z - b.p.z) < 5).length;
@@ -208,6 +208,11 @@ if (on('fin') || on('half')) {
     S.p.set(b.p.x + Math.sin(a), 0.98, b.p.z + Math.cos(a)); S.prev.copy(S.p); b.poise = 1e9; R.takeHit(b.hp - b.max * 0.49); run(0.1); till(b.mid + 1.2);
     const off = (v) => Math.abs(v - Math.round(v / 44) * 44); ok('폭주 컷: 벽 쪽에 서 있어도 카메라가 인도(차양 밑, 가로수 뒤)가 아니라 찻길 가운데 띠에 섬', a >= 0 && b.shot === 3 && Math.max(off(cm.position.x), off(cm.position.z)) > 18.99 && Math.hypot(cm.position.x - b.p.x, cm.position.z - b.p.z) > b.tall * 0.8, `벽 쪽 각 ${a}, 카메라 ${cm.position.x.toFixed(1)},${cm.position.z.toFixed(1)}`);
   }
+  if (on('half')) { /* 평타가 겨누는 자리(raid.js 의 B.edge)는 지금 그려지는 몸이다. 같은 간부의 레이드를 다시 열면 몸이 새로 만들어지는데, 지워진 옛 몸을 겨눠 주먹이 0.6m 떨어진 허공에 멎었다 */
+    const E = S.p.clone(); let off = 0, n = 0, top = G.me.root; while (top.parent) top = top.parent;
+    for (let again = 0; again < 2; again++) { await open(8); run(0.5 + again); const L = []; top.updateMatrixWorld(true); top.traverse((m) => { if (m.isSkinnedMesh && m.visible && /^boss_/.test(m.parent?.name)) for (let i = 0; i < m.geometry.attributes.position.count; i++) L.push(m.getVertexPosition(i, S.p.clone()).applyMatrix4(m.matrixWorld)); });
+      for (const a of [0, 1.6, 3.1, 4.7]) { S.p.set(b.p.x + Math.sin(a) * 4, b.p.y + 0.98, b.p.z + Math.cos(a) * 4); if (b.edge(S.p, 1.15, E)) n++, off = Math.max(off, L.reduce((d, q) => Math.min(d, Math.hypot(q.x - E.x, q.z - E.z)), 9)); } }
+    ok('평타가 겨누는 자리는 그려지는 간부의 몸 위: 같은 간부의 레이드를 다시 열어도', n === 8 && off < 0.02, `${n}곳, 가장 먼 것 ${off.toFixed(3)}m`); }
   R.stopRaid(); G.start();
 }
 process.exit();

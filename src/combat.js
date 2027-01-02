@@ -8,8 +8,10 @@ import { K, bend, burst, clearFx, dust, emit, fire, flash, line, ring, rv, slash
 import { shock } from './impact.js';
 import { ELEM, sfx } from './audio.js';
 import { msg } from './hud.js';
+import { eye } from './loop.js';
 import { camera, scene } from './view.js';
 import { cast } from './rays.js';
+import { propList } from './props.js';
 import { alive, foes, party, strike, nearestFoe, wound } from './foes.js';
 import { carry, crowd, holder, lead, leash, limp, sway, tie, toss } from './people.js';
 import { walkers } from './cars.js';
@@ -86,6 +88,15 @@ export const COMBO = [
     ['palm2', 0.6, 1.8, 3.6, 1],
   ],
 ];
+// 평타가 맞아 멈칫하는 자세(poseFight.js)에서 치는 손발 끝이 앞으로 나와 있는 거리(m). COMBO 와 같은 순서다. 여기에 상대 몸의 두께를 더한 자리까지 달려든다.
+// 자세를 고치면 test/fight.mjs 의 「손발 끝이 상대에게 닿음」이 틈을 다시 재어 알려 준다. 카르돈의 내려찍기는 땅을 치므로 상대 발 앞에 선다
+export const ARM = [
+  [0.62, 0.62, 0.75, 0.9],
+  [0.78, 0.69, 0.46, 0.85],
+  [1, 1, 1.03, 0.6],
+  [0.73, 0.73, 0.73, 0.96, 1.03],
+  [0.73, 0.74, 1.05, 0.63],
+];
 Object.assign(S, { iv: 0, sk: [0, 0, 0, 0], buff: null, atk: null, cast: null, combo2: 0, comboT: 0, dash: 0, down: 0, gasp: 0, flin: 0, tug: 0, hookT: 0, hold: null, tossT: 0 });
 export const busy = () => S.down > 0 || S.gasp > 0;
 const onRope = () => S.rope.on && !S.wall?.up; // 벽을 오르는 사슬은 공격하면 놓는다(moves.js 의 climb)
@@ -100,6 +111,22 @@ const front = (o = _d) => o.set(sin(cam.yaw), 0, cos(cam.yaw)),
 export { hitFx };
 
 /* ───── 평타 ───── */
+// 달려들기: 맞는 순간에 치는 손발 끝이 상대의 몸에 닿는 자리(a.near)에 서 있도록, 남은 거리를 남은 시간에 나눠 간다.
+// 두 프레임쯤 먼저 닿아 서고, 그사이 상대가 움직이면 따라가며, 이미 더 가까우면 그만큼 물러선다
+const _edge = V(),
+  TIPY = { spinK: 0.6, slam: 0.45, palm2: 1, upper: 1.5, palmR: 1.3, palmL: 1.3, L: 1.28 }; // 치는 손발 끝의 높이(m). 적지 않은 동작은 1.15
+function lunge(a, dt) {
+  const t = a.tgt,
+    e = t.edge?.(S.p, TIPY[a.mv] ?? 1.15, _edge), // 큰 빌런은 몸 가운데가 아니라 그 손발 높이에서 가장 가까운 다리나 옷자락을 친다(raid.js)
+    c = e || t.p,
+    d = _d.set(c.x - S.p.x, 0, c.z - S.p.z),
+    l = d.length() || 1,
+    go = clamp((l - (e ? a.arm : a.near)) / Math.max(a.dur * 0.42 - a.t - 0.03, dt), -8, 36);
+  S.face = Math.atan2(d.x, d.z);
+  S.v.x = (d.x / l) * go;
+  S.v.z = (d.z / l) * go;
+  S.dash = Math.max(S.dash, dt * 2); // 닿을 때까지 제 발로 걷거나 미끄러지지 않는다(moves.js)
+}
 export function attack() {
   if (busy() || S.cast || S.tug || onRope() || full()) return;
   if (S.atk) {
@@ -110,18 +137,19 @@ export function attack() {
     n = S.comboT > 0 ? S.combo2 % L.length : 0,
     [mv, dur, mul, reach, fin] = L[n],
     t = nearestFoe(S.p, front(), 7.5, 0.35);
-  S.atk = { n, mv, t: 0, dur: dur / D.speed / (S.buff?.haste || 1), mul, reach, fin, hit: false };
+  const arm = ARM[G.me.ci][n],
+    near = t && arm + (t.big ? t.rad * 0.72 : 0.13 * (t.r.w || 1)); // 상대와 서는 거리. 큰 빌런은 몸에 부딪혀 밀려나는 테두리(raid.js)까지가 몸이다
+  S.atk = { n, mv, t: 0, dur: dur / D.speed / (S.buff?.haste || 1), mul, reach, fin, hit: false, arm, tgt: t, near };
   S.atkN = (S.atkN || 0) + 1;
   S.combo2 = n + 1;
   S.comboT = 1.1;
-  const d = t ? _d.set(t.p.x - S.p.x, 0, t.p.z - S.p.z) : front(),
-    l = d.length() || 1;
+  const d = front();
   S.face = Math.atan2(d.x, d.z);
-  const go = t ? clamp((l - 1.35 - (t.rad || 0)) / 0.16, 0, 24) : 4;
-  S.v.x = (d.x / l) * go;
-  S.v.z = (d.z / l) * go;
+  S.v.x = d.x * 4;
+  S.v.z = d.z * 4;
   if (!S.ground) S.v.y = Math.max(S.v.y, t && !t.big ? clamp((t.p.y + HH - S.p.y) * 4, -6, 6) : 2);
   S.dash = 0.14;
+  if (t) lunge(S.atk, 1 / 60);
   sfx('swing', null, fin ? 1.2 : 0.8, fin ? 0.8 : 1);
 }
 // 둘레에 서 있는 적의 수. 레이드 빌런과 그 부속은 세지 않는다
@@ -132,6 +160,27 @@ const left = () => foes.reduce((n, f) => n + (alive(f) && f.p.distanceToSquared(
 const FIN = 0.4;
 let finS = 0,
   finB = 0;
+// 가로등, 신호등, 표지판, 가로수처럼 서 있는 가는 것이 a 에서 b 를 보는 길을 가리는가. 건물은 cast 가 본다.
+// 기둥은 카메라(a)에서 멀수록 가늘게 보이므로, b 에 선 몸의 너비(0.3m)를 거리 비율만큼만 더해 본다. 가로수는 잎 뭉치(높이 3.6m, 반지름 1.5m)도 본다
+function slim(a, b) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    dz = b.z - a.z,
+    L = dx * dx + dz * dz || 1;
+  for (const o of propList()) {
+    const [w, h] = o.t.half,
+      p = o.home;
+    if (!o.fixed || h < 0.9 || Math.abs(p.x - a.x) > 14 || Math.abs(p.z - a.z) > 14) continue; // 쓰러진 것과 허리 아래 물건은 몸을 가리지 않는다
+    const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / L, 0, 1),
+      y = a.y + dy * u - p.y;
+    if (u > 0.03 && u < 0.97 && y < h * 2 + 0.3 && Math.hypot(a.x + dx * u - p.x, a.z + dz * u - p.z) < w + 0.12 + 0.3 * u) return true;
+    if (o.t.key !== 'tree') continue;
+    const cy = p.y + 3.6 * o.sc - a.y,
+      k = clamp(((p.x - a.x) * dx + cy * dy + (p.z - a.z) * dz) / (L + dy * dy), 0, 1);
+    if (Math.hypot(a.x + dx * k - p.x, dy * k - cy, a.z + dz * k - p.z) < 1.5 * o.sc) return true;
+  }
+  return false;
+}
 function finCam(camera) {
   if (!(G.fin > 0)) return void (G.cine = null);
   const u = 1 - G.fin / FIN,
@@ -157,8 +206,12 @@ function finish() {
   // 날아가는 적이 영웅의 몸에 가리지 않게 어깨 너머로 비켜서며 다가선다. 벽이 있는 쪽으로는 비켜서지 않는다
   const r = _w.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(),
     s = r.x * sin(S.face) + r.z * cos(S.face) < 0 ? -1 : 1,
-    free = (s) => cast(camera.position, _p.copy(r).multiplyScalar(s), 2.1) >= 2.1;
-  finS = free(s) ? s * 1.4 : free(-s) ? -s * 1.4 : 0;
+    fw = V(0, 0, -1).applyQuaternion(camera.quaternion),
+    c = V(),
+    free = (k) => cast(camera.position, _p.copy(r).multiplyScalar(Math.sign(k)), Math.abs(k) + 1.5) >= Math.abs(k) + 1.5, // 벽에서 1.5m 는 떨어진다: 가게 차양 밑으로 들어가면 차양이 화면 위쪽을 덮는다
+    // 그만큼 비켜서 다가선 자리에서 영웅과, 날아갈 상대가 가는 기둥에 가리지 않는가
+    clear = (k) => !slim(c.copy(camera.position).addScaledVector(r, k).addScaledVector(fw, 0.8).setY(camera.position.y + 0.25), S.p) && !slim(c, _p.set(S.p.x + sin(S.face) * 2.2, S.p.y, S.p.z + cos(S.face) * 2.2));
+  finS = [s * 1.4, -s * 1.4, s * 0.7, -s * 0.7, 0].find((k) => (!k || free(k)) && clear(k)) ?? (free(s * 1.4) ? s * 1.4 : free(-s * 1.4) ? -s * 1.4 : 0); // 가리지 않는 쪽이 없으면 예전대로 벽만 본다
   finB = cast(camera.position, _p.set(0, 0, 1).applyQuaternion(camera.quaternion), 1) >= 1 ? -0.6 : 0;
   G.cine = finCam;
 }
@@ -167,10 +220,11 @@ const thud = (w) => ((G.shake = Math.max(G.shake, 0.16 + 0.36 * w)), (G.stop = M
   heft = (q, big) => (big ? 1 : clamp((q.dmg - 0.75) / 2, 0.25, 0.9)); // 스킬의 무게: 배율이 클수록 무겁고 궁극기가 가장 무겁다
 function land(a) {
   a.hit = true;
+  if (a.tgt) S.v.x = S.v.z = 0; // 달려든 자리에 선다
   const d = _d.set(sin(S.face), 0, cos(S.face)),
     w = a.fin ? 1 : clamp(a.mul - 0.75, 0, 0.8), // 타격의 무게: 잽 0, 강타 0.4~0.75, 마무리 1
     n = strike(S.p, d, a.reach, a.fin ? 2.6 : 1.7, D.dmg * a.mul, { kb: a.fin ? 9 : 2.2 + w * 3.2, up: a.fin ? 4.5 : 0, down: a.fin, stun: 0.35, jab: 1 });
-  const p = V().copy(S.p).addScaledVector(d, 1.25);
+  const p = V().copy(S.p).addScaledVector(d, a.tgt ? a.arm + 0.05 : 1.25);
   p.y += a.mv === 'spinK' ? -0.3 : /kick/.test(a.mv) ? 0.25 : a.mv === 'slam' ? -HH + 0.15 : 0.5; // 닿는 자리에서 터진다: 앞차기의 발은 가슴 높이(1.3m), 돌려차기의 발은 허벅지 높이(0.65m)다
   if (n || a.fin) hitFx(G.me.ci, p, d, a.fin ? 2 : 1);
   if (a.mv === 'slam') shock(p, UP, 0.5);
@@ -648,13 +702,51 @@ export function hurt(d, from, o = {}) {
   if (S.hp <= 0) faint();
   return true;
 }
+/* 쓰러짐 연출: 혼자일 때는 화면이 느려지고(여럿이면 시간은 모두의 것이다) 색이 빠지며(post.js 의 G.grey), 카메라가 어깨 너머를 떠나 쓰러진 몸을 돌며 물러나 내려다본다.
+   검은 화면을 지나 기지에서는 낮게 다가선 화면이 일어서는 몸과 함께 제자리로 돌아온다. 1인칭, 이야기 장면, 다른 연출 카메라가 도는 동안에는 카메라를 건드리지 않는다 */
+const DOWN = 3.2,
+  ss = THREE.MathUtils.smoothstep,
+  _q0 = new THREE.Quaternion(),
+  _q1 = new THREE.Quaternion();
+let downS = 0, // 카메라가 도는 쪽. 트인 쪽으로 돈다
+  down0 = 0, // 카메라가 넘어오기 시작한 때
+  downD = 0, // 벽에 가리지 않는 거리
+  downOn = false, // 스킬 줄과 조작 안내를 숨겼다
+  rise = 0; // 기지에서 일어서는 동안 남은 시간
+function downCam(camera, dt) {
+  if (S.mode !== 'play' || G.tale || cam.fp || !(S.down > 0 || (rise -= dt) > 0)) return void (G.cine = null);
+  if (!(S.down > 0)) {
+    const k = ss(rise, 0, 1.5);
+    camera.position.add(_w.set(downS * 0.6 * k, -0.5 * k, -1.3 * k).applyQuaternion(camera.quaternion));
+    return void (camera.position.y = Math.max(0.35, camera.position.y));
+  }
+  const t = DOWN - S.down,
+    u = ss(t, 0.15, 2.8),
+    P = _p.copy(eye).setY(eye.y - HH + 0.5), // 화면 사이를 이은 자리. S.p 를 쓰면 높은 데서 떨어지는 동안 화면이 떤다
+    dir = (yaw, pit) => _w.set(-sin(yaw) * cos(pit), sin(pit), -cos(yaw) * cos(pit));
+  if (!downS) {
+    downS = cast(P, dir(cam.yaw + 0.6, 0.5), 8) >= cast(P, dir(cam.yaw - 0.6, 0.5), 8) ? 1 : -1;
+    down0 = t;
+    downD = 9;
+  }
+  const w = ss(t - down0, 0, 0.9), // 어깨 너머 화면에서 넘어오는 만큼
+    far = 4.2 + 3.4 * u,
+    hit = Math.max(0.8, Math.min(far, cast(P, dir(cam.yaw + downS * 0.6 * u, lerp(cam.pitch, Math.max(cam.pitch, 0.5), u)), far + 0.4) - 0.4));
+  downD = hit < downD ? hit : lerp(downD, hit, 1 - Math.exp(-5 * dt)); // 벽에 가릴 때는 곧바로, 풀릴 때는 천천히
+  _q0.copy(camera.quaternion);
+  camera.position.lerp(_d.copy(P).addScaledVector(_w, downD), w);
+  camera.lookAt(P);
+  camera.quaternion.slerpQuaternions(_q0, _q1.copy(camera.quaternion), w);
+}
 function faint() {
   S.hp = 0;
+  if (S.wall) S.v.y = Math.min(S.v.y, 1.5); // 벽을 오르다 쓰러지면 오르던 힘이 빠져 그대로 떨어진다
   releaseAll();
-  Object.assign(S, { down: 3.2, atk: null, cast: null, tug: 0, hookT: 0, buff: null, trick: null, slam: false, jcOn: false, jc: 0 });
+  Object.assign(S, { down: DOWN, atk: null, cast: null, tug: 0, hookT: 0, buff: null, trick: null, slam: false, jcOn: false, jc: 0 });
   S.hook.on = false;
   msg('쓰러졌습니다. 가까운 기지로 옮겨집니다');
   sfx('faint');
+  if (party() === 1 && !G.tale && !CALM) G.slow = 0.7;
   G.fell?.();
 }
 // 바다에 빠짐: 물보라 → 어두워짐 → 가까운 육지에서 헐떡이다가 자세를 잡는다
@@ -696,6 +788,10 @@ export function updateCombat(dt) {
   // 화면 가림
   const dark = S.sink > 0 ? clamp((0.9 - S.sink) / 0.45, 0, 1) : S.down > 0 ? clamp((1.1 - S.down) / 0.6, 0, 1) : 0;
   G.dark = Math.max(dark, (G.dark || 0) - dt * 1.3);
+  const fell = !G.tale && (S.down > 0 || (downOn && G.dark > 0.25)); // 밝아질 때까지는 숨긴 채로 둔다
+  G.grey = lerp(G.grey || 0, +(S.down > 0 && !G.tale), 1 - Math.exp(-(S.down > 0 ? 8 : 1.6) * dt));
+  if (fell !== downOn) $('hud').classList.toggle('down', (downOn = fell));
+  if (S.down > 0 && !G.cine && !G.tale && !cam.fp && !CALM && S.mode === 'play') (G.cine = downCam), (downS = 0);
   if (S.sink > 0 && (S.sink -= dt) <= 0) ashore();
   if (S.down > 0 && (S.down -= dt) <= 0) {
     S.down = 0;
@@ -708,6 +804,7 @@ export function updateCombat(dt) {
     S.iv = 2;
     S.gasp = 2.2;
     cam.yaw = S.yaw = PI;
+    rise = G.cine === downCam ? 1.5 : 0;
   }
   if (S.gasp > 0 && Math.random() < dt * 3) {
     G.me.head.getWorldPosition(_p);
@@ -717,6 +814,10 @@ export function updateCombat(dt) {
   if (S.atk) {
     const a = S.atk;
     a.t += dt;
+    if (!a.hit && a.tgt) {
+      if (alive(a.tgt)) lunge(a, dt);
+      else (a.tgt = null), (S.v.x = S.v.z = 0); // 달려드는 사이 상대가 쓰러졌다
+    }
     if (!a.hit && a.t > a.dur * 0.42) land(a);
     if (a.t >= a.dur) {
       S.atk = null;

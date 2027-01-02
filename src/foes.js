@@ -21,7 +21,7 @@ const _v = V(),
   FWD = V(0, 0, 1);
 // 조절 손잡이. hp 레벨 하나에 늘어나는 체력, crew 사람 하나에 늘어나는 체력, hit 피해 배율, rise 레벨 하나에 늘어나는 피해
 export const TUNE = { hp: 0.37, crew: 0.5, hit: 0.43, rise: 0.19 };
-export const FRESH = { st: 'guard', t: 0, stun: 0, mark: 0, scared: 0, hop: 0, hv: 0, todo: null, cross: null, umb: false, from: null, wake: false, aimAt: null, fell: false, dead: false, wince: 0, jolt: 0, ohp: 0, h: null, hT: 0, mv: 0, pick: -1, n: 0, len: 0, jabs: 0, jabT: 0, pz: 0, numb: 0, tough: 0, buf: 0, rage: false, low: false, bare: false, back: 0, stuck: 0, rallyT: 5, spot: null, seeT: 0, see: false, once: null, prey: null, bit: 0.8 };
+export const FRESH = { st: 'guard', t: 0, stun: 0, mark: 0, scared: 0, hop: 0, hv: 0, todo: null, cross: null, umb: false, from: null, wake: false, aimAt: null, fell: false, dead: false, wince: 0, jolt: 0, ohp: 0, h: null, hT: 0, mv: 0, pick: -1, n: 0, step: 0, len: 0, jabs: 0, jabT: 0, pz: 0, numb: 0, tough: 0, buf: 0, rage: false, low: false, bare: false, back: 0, stuck: 0, rallyT: 5, spot: null, seeT: 0, see: false, once: null, prey: null, bit: 0.8 };
 export const party = () => 1 + net.players.size;
 const targets = () => (G.boss ? [...foes, ...G.marks] : foes); // 레이드 빌런과 그 부속은 시민의 몸을 쓰지 않는 큰 과녁이다 (gimmick.js 의 MARK)
 const above = (f, y) => (f.big ? Math.max(0, y - f.p.y - f.tall, f.p.y - y) : Math.abs(f.p.y + 0.9 - y));
@@ -164,7 +164,7 @@ function stagger(f, s) {
   f.cool = Math.max(f.cool, 0.25);
 }
 function begin(f, mv) {
-  Object.assign(f, { st: MOVE[mv].shots ? 'aim' : 'swing', mv, t: 0, n: 0, did: false, pick: -1, jabs: 0 });
+  Object.assign(f, { st: MOVE[mv].shots ? 'aim' : 'swing', mv, t: 0, n: 0, did: false, pick: -1, jabs: 0, step: 0 });
 }
 export function harm(f, dmg, kx, ky, kz, down, stun, jab = 0, g = 0) {
   if (!alive(f)) return;
@@ -357,12 +357,14 @@ function land(f, m, heroes) {
   for (const q of heroes) {
     const dx = q.p.x - f.p.x,
       dz = q.p.z - f.p.z,
-      l = Math.hypot(dx, dz);
-    if (!fit(q) || l > m.r || q.p.y - HH - f.p.y > 1.9 || (l > 0.6 && (dx * sin(f.yaw) + dz * cos(f.yaw)) / l < m.f)) continue;
+      l = Math.hypot(dx, dz),
+      a = dx * sin(f.yaw) + dz * cos(f.yaw);
+    // 달려드는 공격은 몸이 코앞에 올 때 맞힌다(닿는 거리에 들자마자 맞혀서 1.6m 앞에 멈춰 서고도 맞았다)
+    if (!fit(q) || l > m.r - f.step || (m.go > 9 && a > 1.1) || q.p.y - HH - f.p.y > 1.9 || (l > 0.6 && a / l < m.f)) continue;
     f.did = true;
     const d = +power(f, m.d).toFixed(1);
     if (q === S) hurt(d, f.p, { kb: m.kb });
-    else G.tellOne?.(q, { t: 'hurt', d, p: [f.p.x, f.p.y, f.p.z].map((x) => +x.toFixed(2)), k: m.kb, r: m.r });
+    else G.tellOne?.(q, { t: 'hurt', d, p: [f.p.x, f.p.y, f.p.z].map((x) => +x.toFixed(2)), k: m.kb, r: +(m.r - f.step).toFixed(2) });
   }
 }
 function fireShot(f, m, i) {
@@ -539,7 +541,8 @@ function think(f, dt, heroes) {
     case 'swing': {
       const m = MOVE[f.mv],
         H = hits(m),
-        dash = m.go > 9 ? m.w : m.w - 0.15;
+        dash = m.go > 9 ? m.w : m.w - 0.15,
+        own = f.t > dash && f.t < dash + m.gt + (m.go > 9 ? 0.08 : 0) && !(f.did && m.go > 9) ? m.go : 0;
       stop(14);
       if (f.t < m.w * 0.75) {
         face(12);
@@ -548,7 +551,11 @@ function think(f, dt, heroes) {
       if (m.leap) {
         if (f.t > m.w && f.t < H[0]) f.v.set(sin(f.yaw), 0, cos(f.yaw)).multiplyScalar(f.len / (H[0] - m.w));
         else if (was < H[0] && f.t >= H[0]) f.v.set(0, 0, 0);
-      } else if (m.go && f.t > dash && f.t < dash + m.gt && !(f.did && m.go > 9)) f.v.set(sin(f.yaw), 0, cos(f.yaw)).multiplyScalar(m.go);
+      } else if (own) f.v.set(sin(f.yaw), 0, cos(f.yaw)).multiplyScalar(own);
+      // 맞을 거리면 맞히기 전 0.2초 동안 무기 끝이 몸에 닿는 데까지 한 발 들어선다(제자리에서 휘둘러 1~2m 앞 허공을 치고도 맞았다). 들어선 만큼은 판정에서 빼서 피하기는 그대로다
+      const left = H[f.n] - f.t,
+        go = h && left > 0 && left < 0.2 && m.r && !m.leap && !(m.go > 9) && hd - own * left < m.r - f.step;
+      if (go) f.v.set(sin(f.yaw), 0, cos(f.yaw)).multiplyScalar(clamp((hd - (K.near || 1)) / Math.max(left, dt), 0, 12));
       gait(f, m.go > 9 && f.t > m.w && f.t < m.w + m.gt ? m.go : 0, dt);
       posed(f);
       if (m.go > 9) {
@@ -565,6 +572,7 @@ function think(f, dt, heroes) {
           say(f, 'slam');
         }
       }
+      if (go || f.step) f.step += (f.v.length() - own) * dt; // 이번 프레임에 움직일 몫은 다음 판정부터 센다
       if (f.t > m.e) rest();
       break;
     }
@@ -730,13 +738,14 @@ function tick(dt, heroes) {
     if (f.st !== 'swing' && f.hop > 0) f.hop = Math.max(0, f.hop - dt * 9);
     show(f, f.st === st ? was : 0, dt);
     // 빠르게 들이받기
-    const hs = Math.hypot(S.v.x, S.v.z);
+    const hs = Math.hypot(S.v.x, S.v.z),
+      near = Math.min(0.75, S.atk?.near || 0.75); // 평타가 닿는 자리가 더 가까우면(올려치기) 그만큼은 붙게 둔다
     if (hs > 12 && !(S.dash > 0) && dist < 0.8 && Math.abs(S.p.y - HH - f.p.y) < 1.5 && alive(f) && !(f.ram > 0)) {
       f.ram = 0.6;
       wound(f, hs * 0.9, S.v.x * 0.6, 3, S.v.z * 0.6, 1, 0.5);
       spark(f.p, 8, 4, S.v);
-    } else if (dist < 0.75 && dist > 0.01 && Math.abs(S.p.y - HH - f.p.y - f.hop) < 1.5) {
-      const o = (0.75 - dist) / dist;
+    } else if (dist < near && dist > 0.01 && Math.abs(S.p.y - HH - f.p.y - f.hop) < 1.5) {
+      const o = (near - dist) / dist;
       f.p.x += (f.p.x - S.p.x) * o;
       f.p.z += (f.p.z - S.p.z) * o;
     }

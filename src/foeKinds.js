@@ -11,11 +11,11 @@ import { scene } from './view.js';
 import { sfx } from './audio.js';
 
 /* 종류. 번호는 통신과 저장에 쓰므로 뒤에만 더한다.
-   hp 체력, run 뛰는 빠르기, side 둘러싸는 거리, far [가까운, 먼] 쏘는 적이 지키는 거리, heavy 평타에 밀리지 않음, mv 공격 번호, xp 경험치, min 나오기 시작하는 사건 레벨, w 나올 비중 */
+   hp 체력, run 뛰는 빠르기, near 때릴 때 들어서는 거리(없으면 1m), side 둘러싸는 거리, far [가까운, 먼] 쏘는 적이 지키는 거리, heavy 평타에 밀리지 않음, mv 공격 번호, xp 경험치, min 나오기 시작하는 사건 레벨, w 나올 비중 */
 export const FOE = [
   { ko: '돌격수', hp: 90, run: 5.2, side: 3.6, mv: [0, 1, 2, 19], xp: 6, min: 0, w: 3 },
-  { ko: '총잡이', hp: 70, run: 4.3, side: 9, far: [8, 17], mv: [3, 4], xp: 7, min: 0, w: 2 },
-  { ko: '파괴자', hp: 260, run: 3.7, side: 3.8, heavy: 1, mv: [5, 6, 7], xp: 16, min: 2, w: 1 },
+  { ko: '총잡이', hp: 70, run: 4.3, near: 1.3, side: 9, far: [8, 17], mv: [3, 4], xp: 7, min: 0, w: 2 },
+  { ko: '파괴자', hp: 260, run: 3.7, near: 1.1, side: 3.8, heavy: 1, mv: [5, 6, 7], xp: 16, min: 2, w: 1 },
   { ko: '방패병', hp: 110, run: 4.2, side: 2.8, mv: [8, 9], xp: 9, min: 1.4, w: 1.6 },
   { ko: '칼잡이', hp: 76, run: 6.8, side: 4.8, mv: [10, 11, 19], xp: 8, min: 0, w: 1.6 },
   { ko: '투척병', hp: 66, run: 4.4, side: 10, far: [8, 15], mv: [12, 4], xp: 8, min: 1.7, w: 1.1 },

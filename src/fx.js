@@ -119,10 +119,10 @@ varying vec2 q,e;varying vec3 nn;varying float wy,vd;flat varying vec4 c,m;flat 
 void main(){k=aP.w;c=aC;m=aM;q=position.xy;e=q;nn=vec3(0.,1.,0.);vec3 p=aP.xyz,F=cameraPosition-p,R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),T=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
 float s=m.x*.5,d=length(F),u=m.y,ln=length(aQ.xyz),px=1.1*d/(projectionMatrix[1][1]*uH);
 l=uSky+uLc/(pow(distance(p,uL),1.6)+1.5);
-// 눈앞에서 화면을 덮지 않게 가까우면 옅어진다
+// 눈앞에서 화면을 덮지 않게 가까우면 옅어진다. 기둥은 축까지의 거리로 본다: 밑동에서 멀어져도 축 위에 서 있으면 화면 전체를 덮는다
 if(k==2.)c.a*=smoothstep(1.,3.4,d);
 if(k>10.5)c.a*=smoothstep(.3+s*.25,.9+s*.9,d);
-else if(k<8.5)c.a*=k<.5||k>6.5||(k==4.&&s>.5)?smoothstep(.4+s*.4,1.+s*1.6,d):smoothstep(.25,.9,d);
+else if(k<8.5)c.a*=k<.5||k>6.5||(k==4.&&s>.5)?smoothstep(.4+s*.4,1.+s*1.6,k==7.?length(cross(F,aQ.xyz))/max(ln,1e-4):d):smoothstep(.25,.9,d);
 if(c.a<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
 if(k>10.5){int i=int(k-10.5)*2;vec4 S=uS[i],Z=uS[i+1];float N=S.x*S.y,lp=step(k,12.5)*step(11.5,k),
 w=k==11.?1.-pow(1.-u,1.7):u, // 폭발은 순식간에 부풀고 천천히 식는다
@@ -137,8 +137,8 @@ if(k>13.5&&yl<0.)p+=normalize(vec3(F.x,0.,F.z)+1e-4)*-yl/max(.25,F.y/d)+vec3(0.,
 t=vec4(b+(v-b)*z/z0,b+(v-b)*z/z1);o0=vec4(mod(f0,S.x),floor(f0/S.x)+1.,mod(f1,S.x),floor(f1/S.x)+1.);
 o1=vec4(dot(uSd,X1)*mr,dot(uSd,Y1),dot(uSd,F/d),clamp(log2(Z.w*d/max(1.,2.*s*z*projectionMatrix[1][1]*uH))-.35,0.,3.));o2=vec4(uM*clamp((f-f0-.15)/.7,0.,1.),Z.z,1./S.xy);
 wy=k>13.5?1.:(p.y-aQ.w)/(.25+s*.22);vec4 mv=viewMatrix*vec4(p,1.);vd=-mv.z;gl_Position=projectionMatrix*mv;return;}
-// 섬광은 맞은 몸이나 벽에 반쯤 묻히지 않게 보는 쪽으로 당겨 그린다(크기는 보이는 그대로)
-if(k<.5||k==4.||k==8.){if(k==4.){float pl=min(s,d*.4);p+=F/d*pl;s*=(d-pl)/d*mix(.5,1.,min(1.,u*7.))*(1.-u*.3);}float a=k==8.?0.:m.z*6.283+(k<.5?u*(m.z-.5)*1.4:0.);vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*q;e=r;p+=(R*r.x+T*r.y)*s;}
+// 섬광은 맞은 몸이나 벽에 반쯤 묻히지 않게 보는 쪽으로 당겨 그린다(크기는 보이는 그대로). m.w 가 1 인 것(star 의 ex)은 거꾸로 뒤로 민다
+if(k<.5||k==4.||k==8.){if(k==4.){float pl=m.w>.5?-min(1.,d*.3):min(s,d*.4);p+=F/d*pl;s*=(d-pl)/d*mix(.5,1.,min(1.,u*7.))*(1.-u*.3);}float a=k==8.?0.:m.z*6.283+(k<.5?u*(m.z-.5)*1.4:0.);vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*q;e=r;p+=(R*r.x+T*r.y)*s;}
 else if(k==3.){vec3 w=normalize(vec3(fract(m.z*7.1),fract(m.z*13.7),fract(m.z*29.3))-.5);float a=m.z*40.+m.w;vec3 v=vec3(q*s,0.),z=vec3(0.,0.,1.);p+=v*cos(a)+cross(w,v)*sin(a)+w*dot(w,v)*(1.-cos(a));nn=z*cos(a)+cross(w,z)*sin(a)+w*w.z*(1.-cos(a));}
 else if(k>8.5){vec4 r=aQ;vec3 v=vec3(q*s,0.);p+=v+2.*cross(r.xyz,cross(r.xyz,v)+r.w*v);}
 else{vec3 ax=ln>1e-4?aQ.xyz/ln:T,sd=normalize(cross(ax,F)+R*1e-4);
@@ -381,7 +381,15 @@ export function surface(k, p, o) {
   }
   return q;
 }
-export const star = (p, size, c, life = 0.16) => emit(p, _f.set(0, 0, 0), { k: 4, c, size: size * 2, life, drag: 0, a: CALM ? 0.45 : 1, swirl: 0 });
+// ex 1 이면 그 자리보다 뒤쪽에 그린다: 영웅 몸에서 터지는 빛이 몸을 덮지 않고 윤곽 뒤에서 번진다
+export const star = (p, size, c, life = 0.16, ex = 0) => emit(p, _f.set(0, 0, 0), { k: 4, c, size: size * 2, life, drag: 0, a: CALM ? 0.45 : 1, swirl: 0, ex });
+// 보는 쪽에서 볼 때 p 의 m 미터 뒤. 영웅 자리에 서는 기둥과 불덩이는 여기에 세워 몸 앞을 비운다. 눈이 그 자리에 있으면(1인칭) 그대로 둔다
+export function rear(p, m = 0.7) {
+  const x = p.x - camera.position.x,
+    z = p.z - camera.position.z,
+    l = Math.hypot(x, z);
+  return l > 0.8 ? V(p.x + (x / l) * m, p.y, p.z + (z / l) * m) : V(p.x, p.y, p.z);
+}
 export const mark = (p, size, c, n = UP, life = 3.6) => surface(K.mark, _f.copy(p).addScaledVector(n, 0.03), { size, c, x: n, life });
 // 두 점을 잇는 획. w 폭, ex 1 이면 번개처럼 떨린다
 export const line = (a, b, w, c, life = 0.18, ex = 0, al = 1) =>
@@ -406,7 +414,7 @@ export function dust(p, n, sp, size, c = 0xd9c2b4) {
     fine = have[2],
     fl = under(p);
   size *= 1 + (n - m) * 0.012;
-  if (have[3] && n >= 9 && p.y - fl < 1.2) emit(_f.copy(p).setY(Math.max(fl, p.y - 0.2)), _e.set(0, 0, 0), { k: K.wave, c, size: 0.35 + size * 0.7 + sp * 0.16, life: 0.75 + sp * 0.03, a: 0.8, drag: 0, fl: fl - 0.3 });
+  if (have[3] && n >= 9 && p.y - fl < 1.2) emit(rear(_f.copy(p).setY(Math.max(fl, p.y - 0.2)), 0.8), _e.set(0, 0, 0), { k: K.wave, c, size: 0.35 + size * 0.7 + sp * 0.16, life: 0.75 + sp * 0.03, a: 0.8, drag: 0, fl: fl - 0.3 });
   for (let i = 0; i < m; i++) {
     const a = Math.random() * 2 * PI,
       k = sp * (0.4 + Math.random() * 0.6);
@@ -647,7 +655,7 @@ export function spark(p, n, sp, dir, c = 0xffb45a) {
 /* 순간 조명. 약한 빛은 가까이만 비춰 길 전체가 물들지 않게 한다 */
 export function flash(p, c, k) {
   // 1인칭에서 손이 하얗게 타지 않게 눈앞의 빛은 줄인다
-  const I = k * 60 * Math.min(1, 0.3 + k * 0.15) * (camera.position.distanceToSquared(p) < 4 ? 0.25 : 1);
+  const I = k * 60 * Math.min(1, 0.3 + k * 0.15) * (camera.position.distanceToSquared(p) < 4 ? 0.15 : 1);
   spot.hit = true;
   if (I < spot.I) return;
   spot.p.copy(p).y += 0.8;
@@ -656,13 +664,13 @@ export function flash(p, c, k) {
   spot.I = I;
 }
 /* 폭발 한 번. R 불덩이 반지름. 번쩍임 → 불덩이 → 파편과 불티 → 검은 연기 → 바닥 그을음. c 를 바꾸면 그 색의 힘이 터진다 */
-export function blast(p, R, c = 0xff8a2a) {
+export function blast(p, R, c = 0xff8a2a, ex = 0) {
   const fl = under(p),
     big = R > 2.4,
     hot = c === 0xff8a2a ? 0xffe2b0 : c,
     life = Math.min(2.3, 0.5 + R * 0.55); // 손끝에서 터지는 작은 것은 금세 걷혀 싸움을 가리지 않는다
   p = _b.copy(p);
-  star(p, R * 0.8, hot, 0.11);
+  star(p, R * 0.8, hot, 0.11, ex); // ex 1: 번쩍임을 그 자리 뒤에 그린다
   if (!have[0]) {
     // 그림이 없으면 예전처럼 불꽃 여럿과 연기로 때운다
     for (let i = 0; i < 8 + R * 4; i++) emit(p, _e.set(rv(), 0.4 + Math.random(), rv()).multiplyScalar(R * 1.6), { k: 2, c, size: R * 0.45, life: 0.55, grow: 0.45, drag: 1.8, a: 0.85, swirl: 1.6 });

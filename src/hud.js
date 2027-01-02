@@ -41,6 +41,31 @@ const txt = (id, t) => once('t' + id, t, () => ($(id).textContent = t)),
 const big = (n) => (n < 1e4 ? String(Math.round(n)) : (n / 1e4).toFixed(1) + '만');
 let dpsT = 0;
 const clock = (s) => `${(s / 60) | 0}:${String(Math.max(0, s | 0) % 60).padStart(2, '0')}`;
+/* 레이드 결과 판: 쓰러짐 컷이 끝나 조작 화면이 돌아올 때 가운데에 띄웠다가 걷는다(raid.js 의 ending). 숫자는 딜량 미터기의 것 그대로다. 얻은 것 없이 부르면 진 판이다 */
+let resT = 0;
+export function raidResult(xp, got) {
+  const q = BOSS[RAID.k],
+    L = board(),
+    sum = L.reduce((a, r) => a + r.d, 0) || 1;
+  $('res').style.setProperty('--b', '#' + q.c.toString(16).padStart(6, '0'));
+  $('rss').textContent = q.sub;
+  $('rsh').textContent = `${q.ko} ${got ? '격파' : '토벌 실패'}`;
+  $('rst').textContent = `걸린 시간 ${clock(MT.t)}     레벨 ${RAID.lv}${got ? '' : `     남은 체력 ${Math.ceil((B.hp / B.max) * 100)}%`}`;
+  for (let i = 0; i < 5; i++) {
+    const r = L[i],
+      e = $('rs' + i);
+    if ((e.hidden = !r)) continue;
+    e.style.setProperty('--c', '#' + CHARS[r.ci ?? 0].col[4].toString(16).padStart(6, '0'));
+    e.classList.toggle('me', r.id === net.id);
+    $('rsi' + i).style.transform = `scaleX(${(r.d / (L[0].d || 1)).toFixed(3)})`;
+    $('rsn' + i).textContent = r.name || '참가자'; // 이름은 남이 정한 글이라 글자로만 넣는다
+    $('rsd' + i).textContent = `${big(r.d)}   ${Math.round((r.d / sum) * 100)}%`;
+    $('rsf' + i).textContent = `쓰러짐 ${r.f || 0}번`;
+  }
+  $('rsg').innerHTML = got ? `<span>경험치 <b>+${xp}</b></span>` + got.map(([i, k]) => `<span>${matIcon(i)}${MAT[i][0]} <b>+${k}</b></span>`).join('') : '기지에서 기술을 강화하고 다시 도전하세요';
+  $('res').classList.toggle('on', true);
+  resT = 3;
+}
 
 /* ───── 상태창과 임무 창 ───── */
 let base = null,
@@ -296,6 +321,7 @@ export function updateHud(dt) {
       if (g[1] != null) bar('gimi', clamp(g[1], 0, 1));
     }
   }
+  if (resT > 0 && (resT -= dt) <= 0) $('res').classList.toggle('on', false);
   // 딜량 미터기: 끝난 뒤에는 결과로 남는다
   show('dps', rf);
   if (rf && (dpsT -= dt) <= 0) {
@@ -338,7 +364,7 @@ export function updateHud(dt) {
   tipT -= dt;
   firstSteps(dt);
   G.red = Math.max(0, (G.red || 0) - dt * 1.3);
-  see('red', Math.max(G.red, hp < 0.3 ? (1 - hp / 0.3) * 0.5 + 0.2 + (CALM ? 0 : sin(G.clock * 5) * 0.08) : 0));
+  see('red', Math.max(G.red, hp < 0.3 ? (1 - hp / 0.3) * 0.5 + 0.2 + (CALM ? 0 : sin(G.clock * 5) * 0.08) : 0) * (1 - clamp(G.dark || 0, 0, 1))); // 화면이 검어지면 붉은 테두리도 함께 꺼진다
   see('hurt', G.red);
   once('hy', Math.round((-(S.hurtYaw || 0) * 180) / Math.PI), (v) => ($('hurt').style.transform = `rotate(${v}deg)`));
   see('fade', clamp(G.dark || 0, 0, 1));

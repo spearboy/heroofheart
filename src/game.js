@@ -72,7 +72,7 @@ export function reset() {
   S.jc = S.land = 0;
   Object.assign(S, { wall: null, zip: 0, dash: 0, down: 0, gasp: 0, sink: 0, soak: 0, flin: 0, buff: null });
   dropFight();
-  G.dark = G.red = 0;
+  G.dark = G.red = G.grey = 0;
   cam.yaw = 0.4;
   cam.pitch = 0.18;
 }

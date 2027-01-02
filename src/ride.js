@@ -135,7 +135,21 @@ export function initRide() {
   bikes.forEach(place);
 }
 
-/* ───── 타고 내리기 ───── */
+/* ───── 타고 내리기 ─────
+   몸의 동작은 R.seat 의 w 가 정한다: 0(땅)에서 1(안장)로 갔다가, 내릴 때 같은 길을 되돌아온다. s.ride 가 생기고 없어진 것만 보므로 남의 화면에서도 똑같이 보인다.
+   몸은 오토바이 옆을 지나 뛰어오르고 바깥 다리가 꽁무니를 넘어 발판에 놓인다 */
+const shift = V(), // 타고 내리며 S.p 가 한 번에 건너뛴 만큼. 카메라에서 부드럽게 푼다
+  lives = (b) => b.by && !(b.on < 0.8), // 앉아서 시동이 걸렸다
+  ss = THREE.MathUtils.smoothstep,
+  side = (p, b) => (p.x - b.p.x) * cos(b.yaw) - (p.z - b.p.z) * sin(b.yaw); // 오토바이의 왼쪽이면 양수
+function climbOn(R, b) {
+  const p = R.root.position.clone(),
+    l = Math.hypot(p.x - b.p.x, p.z - b.p.z),
+    at = (n) => R.J[n].getWorldPosition(V());
+  b.lean = b.roll; // 받침대에 기댄 채로 시작해 앉으며 바로 선다
+  R.fw = 0; // 땅을 디디던 발은 놓는다(poseMove.js 의 footLock)
+  return (R.seat = { i: b.i, w: l > 3 ? 1 : 0, T: 0.3 + 0.05 * l, side: side(p, b) < 0 ? -1 : 1, out: 0.55 + 0.4 * Math.min(1.5, Math.abs((p.x - b.p.x) * sin(b.yaw) + (p.z - b.p.z) * cos(b.yaw))), p, q: R.root.quaternion.clone(), L: at('anL'), R: at('anR'), at: b.p.clone(), yaw: b.yaw });
+}
 export const canRide = () => S.mode === 'play' && !G.panel && !G.tale && G.mode !== 'tag' && !G.raidP && !busy() && !(S.sink > 0) && !S.bound && !S.tug && !S.hold && !S.cast && !S.rope.on;
 export const nearBike = () => {
   let best = null,
@@ -150,14 +164,15 @@ export const nearBike = () => {
 export function mount(b) {
   releaseAll();
   roofOff(false);
-  _a.copy(S.p);
+  climbOn(G.me, b);
+  shift.copy(S.p);
   S.p.set(b.p.x + sin(b.yaw) * SEAT, b.p.y + HH, b.p.z + cos(b.yaw) * SEAT);
+  shift.sub(S.p);
   S.prev.copy(S.p);
   S.v.set(0, 0, 0);
-  Object.assign(S, { ride: { i: b.i, t: 0, lean: 0, pit: 0, st: 0, sk: 0, hop: -1, off: _a.sub(S.p).clone(), rest: 2, cy: cam.yaw, rise: 0, dead: 0, seen: V() }, yaw: b.yaw, jcOn: false, jc: 0, trick: null, queue: null, wall: null, slam: false, atk: null, roll: 0, land: 0, ground: true, air: 0 });
+  Object.assign(S, { ride: { i: b.i, t: 0, lean: 0, pit: 0, st: 0, sk: 0, hop: -1, rest: 2, cy: cam.yaw, rise: 0, dead: 0, seen: V() }, yaw: b.yaw, jcOn: false, jc: 0, trick: null, queue: null, wall: null, slam: false, atk: null, roll: 0, land: 0, ground: true, air: 0 });
   S.hook.on = false;
   b.by = S;
-  sfx('ignite', null, 0.5, 0.6);
   try {
     if (!localStorage.heartRide) {
       localStorage.heartRide = 1;
@@ -178,6 +193,7 @@ export function off(how = 0) {
     _a.set(cos(S.yaw), 0, -sin(S.yaw)); // 왼쪽으로 내려선다. 막혀 있으면 오른쪽
     const l = near(S.p.x + _a.x, S.p.z + _a.z, S.p.x, S.p.z).some((q) => S.p.x + _a.x > q.x0 - 0.3 && S.p.x + _a.x < q.x1 + 0.3 && S.p.z + _a.z > q.z0 - 0.3 && S.p.z + _a.z < q.z1 + 0.3 && q.y1 > S.p.y) ? -1 : 1;
     S.p.addScaledVector(_a, 0.75 * l);
+    shift.copy(_a).multiplyScalar(-0.75 * l);
     S.prev.copy(S.p);
     v.set(0, 0, 0);
     return;
@@ -233,7 +249,7 @@ export function rideStep(dt) {
   const r = S.ride,
     v = S.v,
     p = S.p,
-    ok = S.mode === 'play' && !G.panel,
+    ok = S.mode === 'play' && !G.panel && !(G.me.seat?.w < 1), // 다 앉아야 몬다
     turn = ok ? (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0) : 0,
     gas = ok ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0,
     fast = ok && gas > 0 && (keys.ShiftLeft || keys.ShiftRight) && S.energy > (S.boost ? 0 : 12);
@@ -411,7 +427,7 @@ export function updateRide(dt) {
     b.idle = 0;
     b.fall = b.roll = 0;
     trail(b, s, dt);
-    if (lit < 6) {
+    if (lit < 6 && lives(b)) {
       _w.copy(b.m).setPosition(_a.set(0, 0, 1.2).applyMatrix4(b.m).setY(s.p.y - HH + 0.05));
       _m.makeRotationY(b.yaw).scale(_b.set(9, 1, 17)).setPosition(_a);
       beam.setMatrixAt(lit++, _m);
@@ -499,7 +515,7 @@ function trail(b, s, dt) {
     } else b.last ??= _p.clone();
   } else b.last = null;
   if (s.ground && sp > 5 && Math.max(WX.rain, WX.wet * 0.5) > 0.3) spray(_a.set(0, 0.05, AXLE[1] - 0.3).applyMatrix4(b.m), s.v, clamp((sp - 4) / 12, 0, 1), dt); // 젖은 길에서는 뒷바퀴가 물안개를 끌고 간다(cars.js 와 같다)
-  if ((b.puff = (b.puff || 0) - dt) < 0) {
+  if (lives(b) && (b.puff = (b.puff || 0) - dt) < 0) {
     b.puff = s.boost ? 0.03 : 0.11;
     _a.set(-0.2, 0.3, -0.95).applyMatrix4(b.m);
     _b.set(-sin(b.yaw), 0.25, -cos(b.yaw)).multiplyScalar(1.6).addScaledVector(s.v, 0.75);
@@ -511,7 +527,7 @@ export function engine() {
   let k = 0,
     n = 1;
   for (const b of bikes) {
-    if (!b.by) continue;
+    if (!lives(b)) continue;
     const sp = Math.hypot(b.by.v.x, b.by.v.z),
       v = (0.3 + Math.min(1, sp / 30) * 0.3 + (b.by.boost ? 0.15 : 0)) / (1 + (b.p.distanceTo(S.p) / 14) ** 2);
     if (v < k) continue;
@@ -533,8 +549,8 @@ function place(b) {
   for (const q of [body, tail]) q.set(b.i, _m);
   forkM(_m, M, b, y);
   for (const q of [fork, head]) q.set(b.i, _m);
-  for (const q of [head, tail]) q.tint(b.i, b.by ? _lit : _dim);
-  if (b.by) _m.makeScale(0, 0, 0);
+  for (const q of [head, tail]) q.tint(b.i, lives(b) ? _lit : _dim);
+  if (lives(b)) _m.makeScale(0, 0, 0);
   else _m.copy(M);
   stand.set(b.i, _m); // 받침다리는 세워 두었을 때만 내린다
   under.set(b.i, _m.copy(M).scale(_a.set(0.7, b.by && !b.by.ground ? 0 : 1, 2.3)));
@@ -559,6 +575,7 @@ const STYLE = [
 // 관절 목표. 다른 자세를 모두 정한 뒤에 덮어쓴다
 export function rideT(R, dt, K) {
   const s = R.S,
+    hop = sin(PI * (R.seat?.w ?? 1)), // 올라타는 동안 손잡이 위로 숙인다
     r = s.ride,
     C = STYLE[R.ci],
     air = s.ground ? 0 : 1,
@@ -568,7 +585,7 @@ export function rideT(R, dt, K) {
   R.rideL = damp(R.rideL || 0, r.lean, 6, dt);
   const l = R.rideL;
   set('pelvis', -0.12, 0, 0);
-  set('spine', C.b[0] + low + r.pit * 0.4 + q, -r.st * 0.08, -l * C.in);
+  set('spine', C.b[0] + low + r.pit * 0.4 + q + hop * 0.35, -r.st * 0.08, -l * C.in);
   set('chest', C.b[1] + low * 0.5, -r.st * 0.1, -l * C.in * 0.5);
   set('neck', C.b[2] * 0.5 - low * 0.5, r.st * 0.12, l * 0.2);
   set('head', C.b[2] * 0.5 - low * 0.6 - r.pit * 0.4, r.st * 0.22, l * 0.38); // 눈은 지평선에 맞춘다
@@ -591,16 +608,21 @@ export function rideT(R, dt, K) {
 export function rideSeat(R, dt) {
   const s = R.S,
     r = s.ride,
-    b = bikes[r.i],
+    b = bikes[r ? r.i : R.seat.i],
     C = STYLE[R.ci],
     sc = R.ch.scale,
-    k = s === S ? 1 : 1 - Math.exp(-14 * dt),
-    w = s === S ? Math.min(1, r.t * 3.5) : (r.w = Math.min(1, (r.w || 0) + dt * 3.5)),
-    e = w * w * (3 - 2 * w);
-  if (b.by && b.by !== s) return;
+    root = R.root;
+  if (b.by && b.by !== s) return void (r || (R.seat = null));
+  if (!r) return stepOff(R, b, dt);
+  const m = R.seat?.i === r.i ? R.seat : climbOn(R, b),
+    was = m.w,
+    w = (m.w = b.on = Math.min(1, was + dt / m.T)),
+    k = s === S && w === 1 ? 1 : 1 - Math.exp(-14 * dt),
+    k0 = ss(w, 0.6, 1);
+  if (was < 0.8 && w >= 0.8) (b.sus.v -= 1.4), sfx('ignite', s === S ? null : s.p, 0.5, 0.6); // 털썩 앉으며 시동
   if (s === S) _p.lerpVectors(s.prev, s.p, acc / DT);
   else _p.copy(s.p);
-  b.yaw = s.yaw;
+  b.yaw = m.yaw + wrap(s.yaw - m.yaw) * k0; // 남의 자리와 방향은 조금 늦게 온다: 앉기 전까지 오토바이는 세워 둔 그대로다
   // 턱과 경사의 작은 단차는 타이어가 삼킨다
   const y = _p.y - HH,
     d = y - (b.y ?? y);
@@ -608,6 +630,7 @@ export function rideSeat(R, dt) {
   b.sink = s.ground && Math.abs(d) < 0.32 ? (b.sink || 0) - d : b.sink || 0;
   b.sink *= Math.exp(-20 * dt);
   b.p.set(_p.x - sin(s.yaw) * SEAT, y + b.sink, _p.z - cos(s.yaw) * SEAT);
+  if (w < 1) b.p.lerpVectors(m.at, b.p, k0);
   for (const n of ['lean', 'pit', 'st']) b[n] = lerp(b[n], r[n], k);
   const fw = s.v.x * sin(s.yaw) + s.v.z * cos(s.yaw);
   b.spin += (fw * dt) / RAD;
@@ -617,28 +640,63 @@ export function rideSeat(R, dt) {
   b.sus.x = clamp(b.sus.x, -0.13, 0.08);
   b.by = s;
   place(b);
-  const M = FRAME.copy(b.m),
+  sit(R, b);
+}
+// 안장에서 옆으로 내려선다. 돌아갈 자리는 지금 땅에 선 몸이다. 뛰어내렸거나 쓰러졌거나 오토바이가 멀면 동작 없이 놓는다
+function stepOff(R, b, dt) {
+  const s = R.S,
+    m = R.seat,
+    o = side(R.root.position, b);
+  m.w -= dt / 0.34;
+  if (m.w <= 0 || s.air > 0.3 || s.v.y > 3 || Math.hypot(s.v.x, s.v.z) > 7 || s.down > 0 || G.tale || R.root.position.distanceTo(b.p) > 2.5) return void (R.seat = null);
+  if (Math.abs(o) > 0.15) m.side = Math.sign(o);
+  m.out = 0.55;
+  m.p.copy(R.root.position);
+  m.q.copy(R.root.quaternion);
+  for (const X of ['L', 'R']) R.J['an' + X].getWorldPosition(m[X]);
+  sit(R, b);
+}
+const arc = (o, a, c, e) => o.multiplyScalar(e * e).addScaledVector(a, (1 - e) * (1 - e)).addScaledVector(c, 2 * e * (1 - e)), // a 에서 c 쪽으로 휘어 o 로
+  _e = V();
+// 몸과 손발을 m.w 만큼 안장으로 옮긴다
+function sit(R, b) {
+  const s = R.S,
+    m = R.seat,
+    C = STYLE[R.ci],
+    sc = R.ch.scale,
+    w = m.w,
+    e = w * w * (3 - 2 * w),
+    M = FRAME.copy(b.m),
     root = R.root;
   _q.setFromRotationMatrix(M);
   _a.set(0, HIP + b.sus.x + 0.02 * sc + (R.up || 0) * 0.13, SEAT + (R.up || 0) * 0.08).applyMatrix4(M);
-  root.position.lerp(_a, e);
-  root.quaternion.slerp(_q, e);
+  root.position.copy(w < 1 ? arc(_a, m.p, _b.set(m.out * m.side, 1.3 * sc, SEAT).applyMatrix4(M), e) : _a);
+  root.quaternion.copy(w < 1 ? _q2.copy(m.q).slerp(_q, ss(w, 0, 0.7)) : _q);
   root.updateMatrixWorld(true);
   const { J } = R;
   for (const X of ['L', 'R']) {
-    const g = X === 'L' ? 1 : -1;
-    legTo(R, X, _a.set(PEG[0] * g, PEG[1] + FOOT * sc + b.sus.x, PEG[2]).applyMatrix4(M), C.kn * g, e);
+    const g = X === 'L' ? 1 : -1,
+      far = g !== m.side;
+    _a.set(PEG[0] * g, PEG[1] + FOOT * sc + b.sus.x, PEG[2]).applyMatrix4(M);
+    if (w < 1) {
+      // 바깥 다리는 절반에서 꽁무니 위를 지난다
+      if (far) _e.set(0, 1.12, -0.8).applyMatrix4(M).multiplyScalar(2).addScaledVector(_a, -0.5).addScaledVector(m[X], -0.5);
+      else _e.set(0.5 * m.side, 0.6, 0.1).applyMatrix4(M);
+      arc(_a, m[X], _e, e);
+    }
+    legTo(R, X, _a, C.kn * g, ss(w, 0, 0.3));
+    const hand = far ? ss(w, 0.4, 0.85) : ss(w, 0.05, 0.45); // 가까운 손이 먼저 잡고 나중에 놓는다
     if (G.me === R && s.bound) continue;
     forkM(_m, M, b, b.sus.x);
     _a.set(GRIP[0] * g, GRIP[1] - STEER[1], GRIP[2] - STEER[2]).applyMatrix4(_m);
     _b.set(g * C.el, -0.75, -0.35).applyQuaternion(_q); // 팔꿈치가 향할 쪽
     const h = _a.clone();
-    armIK(R, X, h, e, true, 0, _c.copy(_b));
+    armIK(R, X, h, hand, true, 0, _c.copy(_b));
     // 손등은 앞을 향하고 손가락이 손잡이를 감는다
     const wr = J['wr' + X];
     _m.extractRotation(J['el' + X].matrixWorld);
     _q2.setFromRotationMatrix(_m).invert();
-    wr.quaternion.slerp(_q2.multiply(_q).multiply(_qh.setFromAxisAngle(X1, -1.15)), e * 0.85);
+    wr.quaternion.slerp(_q2.multiply(_q).multiply(_qh.setFromAxisAngle(X1, -1.15)), hand * 0.85);
     wr.updateMatrixWorld(true);
   }
 }
@@ -676,16 +734,15 @@ function legTo(R, X, at, out, w) {
   an.updateMatrixWorld(true);
 }
 // 1인칭 눈: 몸이 기울고 들리는 만큼 함께 움직인다
-export const rideEye = (o) => o.lerp(_a.set(0, 1.46 + bikes[S.ride.i].sus.x, -0.24).applyMatrix4(bikes[S.ride.i].m), Math.min(1, S.ride.t * 3.5));
-// 타는 순간의 자리 차이를 카메라에서 부드럽게 푼다
-export const rideShift = (o, dt) => S.ride.off.lengthSq() > 1e-4 && o.add(S.ride.off.multiplyScalar(Math.exp(-7 * dt)));
+export const rideEye = (o, { i, w }) => o.lerp(_a.set(0, 1.46 + bikes[i].sus.x, -0.24).applyMatrix4(bikes[i].m), ss(w, 0, 1));
+export const rideShift = (o, dt) => shift.lengthSq() > 1e-5 && o.add(shift.multiplyScalar(Math.exp(-7 * dt)));
 
 /* ───── 통신 ───── */
 export const rideOut = () => [S.ride.i, +S.ride.lean.toFixed(2), +S.ride.pit.toFixed(2), +S.ride.st.toFixed(2), +S.ride.sk.toFixed(1)];
 export const rideOk = (a) => Array.isArray(a) && a.length === 5 && Number.isInteger(a[0]) && !!bikes[a[0]] && a.slice(1).every((x) => Number.isFinite(x) && Math.abs(x) <= 1.2);
 export function rideIn(s, a) {
   if (!rideOk(a) || G.mode === 'tag') return void (s.ride = null);
-  if (s.ride?.i !== a[0]) s.ride = { i: a[0], w: 0 };
+  if (s.ride?.i !== a[0]) s.ride = { i: a[0] };
   [, s.ride.lean, s.ride.pit, s.ride.st, s.ride.sk] = a;
 }
 // 방장: 이미 누가 타고 있는 오토바이면 늦은 쪽을 거절한다

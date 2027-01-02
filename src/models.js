@@ -636,7 +636,7 @@ export function modelBody(ci, scorch, glow) {
       const o = mesh[n],
         f = n === 'far' || n === 'headfar';
       o.visible = f ? !near : near && !(fp && n === 'hair');
-      if (!f) o.material = fp && (FACE.test(n) || (R.bare && n !== 'arms')) ? GHOST : o.userData.mat; // R.bare: 구르거나 쓰러질 때는 팔만
+      if (!f) o.material = fp && (FACE.test(n) || (R.bare && (n !== 'arms' || R.seat))) ? GHOST : o.userData.mat; // R.bare: 구르거나 쓰러질 때는 팔만. 탈것에서 내리는 동안은 팔도
     }
     if (mesh.hair && d > 8) mesh.hair.visible = false;
   }

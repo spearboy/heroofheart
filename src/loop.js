@@ -77,14 +77,12 @@ export function frame(dt) {
   } // 주인공 120Hz, 세계 60Hz
   trackHold();
   root.position.lerpVectors(S.prev, S.p, acc / DT);
-  if (S.ride) rideShift(root.position, dt);
   if (S.roof) roofLead(root.position, since());
   // 카메라는 발 접지 보정 전 위치를 쓴다. 땅에서는 턱만 부드럽게 넘고, 공중에서는 몸과 똑같이 움직인다.
   // 공중에서도 늦게 따라가게 하면 빠르게 떨어질 때 뒤처졌다 따라붙기를 되풀이해 화면이 끊겨 보인다
-  eye.x = root.position.x;
-  eye.z = root.position.z;
-  const ey = root.position.y;
-  const rise = S.ground ? ey - eyY : 0;
+  rideShift(eye.copy(root.position), dt); // 오토바이에 타고 내리며 건너뛴 만큼은 천천히 따라간다
+  const ey = eye.y;
+  const rise = S.ground || S.trick?.hop ? ey - eyY : 0; // 짚고 넘을 때도 몸이 솟는 만큼을 부드럽게 따라간다
   eyY = ey;
   lift = Math.abs(rise) > 1.2 ? 0 : damp(clamp(lift - rise, -1.2, 1.2), 0, 14, dt);
   eye.y = ey + lift;
@@ -130,7 +128,7 @@ export function frame(dt) {
     look = (climb = damp(climb, up ? 1 : 0, up ? (first ? 7 : 3.5) : 2.5, dt)), // 벽을 오를 때: 낮은 곳에서 비스듬히 올려다보아 두 손과 사슬, 갈 곳이 함께 보인다. 1인칭은 고개만 든다
     yaw = menu ? M.yaw : cam.yaw + (first ? 0 : 0.38 * look),
     pit = menu ? M.pit : Math.max(Math.min(cam.pitch, -1.2), cam.pitch - (first ? 0.85 : 0.55) * look),
-    far = cam.dist ?? (menu ? M.D : H.ride ? 3.5 + sp * 0.03 : up ? 3.9 : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
+    far = cam.dist ?? (menu ? M.D : H.ride ? (H.ride.t < 0.4 ? 4.6 : 3.5 + sp * 0.03) : up ? 3.9 : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
   // 줄을 걸고 놓을 때마다 속도가 바뀌므로 거리는 천천히 따라가게 한다
   const D = (back = menu || cam.dist ? far : damp(back, far, 4, dt));
   _a.copy(eye);
@@ -181,7 +179,7 @@ export function frame(dt) {
     if (spy) spy.J.head.localToWorld(camera.position.set(0, 0.09, 0)).add(_e.set(sin(yaw) * 0.16, 0, cos(yaw) * 0.16));
     else fpEye(camera.position);
     camera.position.addScaledVector(wallN, 0.42 * look); // 벽에 코를 박고 오르지 않게
-    if (!spy && S.ride) rideEye(camera.position);
+    if (!spy && G.me.seat) rideEye(camera.position, G.me.seat);
     _a.copy(camera.position).sub(_c);
   } // 눈 위치
   camera.lookAt(_a);

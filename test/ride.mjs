@@ -22,6 +22,14 @@ if (on('bike')) {
   ok(`왼쪽으로 꺾기 ${(S.yaw - y0).toFixed(2)}rad, 기울기 ${lean.toFixed(2)}`, S.yaw - y0 > 0.6 && lean > 0.35);
   b = take(22, 60); key('KeyW'); run(1.6); key('Space'); run(0.5); const pit = S.ride.pit; key('Space', false); let top = 0; run(1.4, () => (top = Math.max(top, S.p.y))); key('KeyW', false); ok(`앞바퀴 들기 ${pit.toFixed(2)}, 뛰기 ${(top - 0.98).toFixed(2)}m, 다시 땅`, pit > 0.2 && top > 2 && S.ground && S.ride);
   take(22, 60); key('KeyF'); key('KeyF', false); run(0.2); ok('제자리에서 내림', !S.ride && sp() < 1 && S.ground && !R.bikes[0].by);
+  // 타고 내리는 동작: 몸이 한 번에 건너뛰지 않고, 바깥쪽 발이 꽁무니를 넘는다. 앞뒤와 오른쪽에서 타도 같다
+  { const P = S.p.clone(), me = G.G.me, foot = (X) => me.J['an' + X].getWorldPosition(P).y, slow = [];
+    for (const [fx, fz] of [[1, 0], [-1, 0.3], [0, 2], [0.2, -2]]) {
+      const b = take(22, 60); G.frame(T); key('KeyF'); key('KeyF', false); run(0.5); put(22 + fx, 60 + fz); run(0.4); b.p.set(22, 0, 60); b.yaw = 0;
+      const go = (n) => { const last = me.root.position.clone(), was = last.clone(); let jump = 0, hi = 0, far = 0, i = 0; key('KeyF'); key('KeyF', false); for (; i < 60; i++) { G.frame(T); jump = Math.max(jump, me.root.position.distanceTo(last)); last.copy(me.root.position); hi = Math.max(hi, foot('L'), foot('R')); far = last.distanceTo(was); if (n ? me.seat?.w === 1 : !me.seat) break; } return { jump, hi, t: (i + 1) / 60, far }; };
+      const a = go(1), on = S.ride && !me.seat.p.equals(me.root.position); run(0.3); const c = go(0); run(0.2);
+      if (!on || S.ride || a.jump > 0.25 || c.jump > 0.15 || a.hi < 1 || c.hi < 1 || a.t < 0.3 || a.t > 0.5 || c.t < 0.3 || c.t > 0.45 || !S.ground) slow.push(`${fx},${fz} 타기 ${a.t.toFixed(2)}초 한 장면 ${a.jump.toFixed(2)}m 발 ${a.hi.toFixed(2)} 내리기 ${c.t.toFixed(2)}초 ${c.jump.toFixed(2)}m 발 ${c.hi.toFixed(2)}`); }
+    ok('타고 내리는 동작: 0.3~0.5초에 걸쳐 바깥 다리가 꽁무니를 넘는다' + (slow.length ? '\n  ' + slow.join('\n  ') : ''), !slow.length); }
   // 뛰어내려 줄타기로
   take(22, 60); key('KeyW'); run(3); const v0 = sp(), r = G.mods; key('KeyE'); const v1 = S.v.z; run(0.35); ok(`뛰어내려 줄: 속도 ${v0.toFixed(1)} → ${v1.toFixed(1)}, 줄 ${S.rope.on}`, !S.ride && v1 > v0 * 0.95 && S.rope.on); run(0.6); ok('줄에 매달려 속도 유지 ' + S.v.length().toFixed(1), S.v.length() > 14); key('KeyE', false); key('KeyW', false); G.releaseAll?.();
   // 벽
@@ -44,6 +52,10 @@ if (on('net')) {
   let ts = 1000; const P = N.net.players, m0 = JSON.parse(JSON.stringify(N.pack())), say = (id, o) => N.gotState(id, { ...m0, id, ts: (ts += 50), n: '손님' + id, ...o });
   R.off(); run(0.1); const p = R.bikes[3], at = [p.p.x, 0.98 + p.p.y, p.p.z];
   say(2, { p: at, rd: [3, 0.2, 0, 0.1, 0] }); run(0.3); const s = P.get(2).R.S; ok('다른 사람이 타는 모습', s.ride?.i === 3 && p.by === s);
+  { // 다른 사람이 타고 내리는 모습: 몸은 걸음마다 이어지고, 앉을 때까지 오토바이는 세워 둔 자리에 있다
+    const q = P.get(2).R, go = (o, sec) => { const last = q.root.position.clone(); let jump = 0, slip = 0, lo = 9, hi = 0; for (let i = 0; i < sec * 20; i++) { say(2, o); for (let k = 0; k < 3; k++) { G.frame(T); jump = Math.max(jump, q.root.position.distanceTo(last)); last.copy(q.root.position); slip = Math.max(slip, Math.hypot(p.p.x - at[0], p.p.z - at[2])); hi = Math.max(hi, q.seat ? Math.max(...['anL', 'anR'].map((n) => q.J[n].getWorldPosition(last.clone()).y - p.p.y)) : 0); } } return { jump, slip, hi }; };
+    say(2, { p: at, rd: undefined }); run(0.5); const side = [at[0] + 1, at[1], at[2] - 0.28], seat = [at[0] - 0, at[1], at[2] - 0.28]; p.p.set(at[0], at[1] - 0.98, at[2]); p.yaw = 0; go({ p: side, y: 0, rd: undefined }, 1); const a = go({ p: seat, y: 0, rd: [3, 0, 0, 0, 0] }, 0.8), sat = q.S.ride && q.seat?.w === 1, c = go({ p: side, y: 0, rd: undefined }, 0.8);
+    ok(`다른 사람 화면에서도 올라타고 내려선다: 한 장면에 ${a.jump.toFixed(2)}m, ${c.jump.toFixed(2)}m, 발 ${a.hi.toFixed(2)}, ${c.hi.toFixed(2)}, 오토바이 밀림 ${a.slip.toFixed(2)}m`, sat && !q.seat && a.jump < 0.25 && c.jump < 0.25 && a.hi > 0.9 && c.hi > 0.9 && a.slip < 0.1); say(2, { p: at, rd: [3, 0.2, 0, 0.1, 0] }); run(0.6); }
   put(at[0] + 1, at[2]); S.p.y = S.prev.y = at[1]; run(0.1); key('KeyF'); key('KeyF', false); ok('남이 탄 오토바이는 못 탐', !S.ride);
   ok('방장이 늦은 쪽을 거절', R.rideTaken(null, [3, 0, 0, 0, 0]) && !R.rideTaken(s, [3, 0, 0, 0, 0]));
   for (const bad of [5, 'x', [], [1], [999, 0, 0, 0, 0], [-1, 0, 0, 0, 0], [1.5, 0, 0, 0, 0], [3, NaN, 0, 0, 0], [3, 9, 0, 0, 0], [3, '1', 0, 0, 0], { 0: 3 }, null]) { say(2, { p: at, rd: bad }); if (s.ride) ok('이상한 값 무시: ' + JSON.stringify(bad), false); run(1 / 60); }
@@ -60,7 +72,8 @@ if (on('roof')) {
     land = (c, h = c.kind === 5 ? 3.4 : 2.4) => { const t = c.b.translation(), v = c.b.linvel(); S.p.set(t.x, t.y + h + 0.98, t.z - 0.3 * Math.sign(v.z)); S.prev.copy(S.p); S.v.set(v.x, -2, v.z); S.ground = false; S.air = 1; },
     rel = (c) => { const t = c.b.translation(), q = c.b.rotation(), y = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), x = S.p.x - t.x, z = S.p.z - t.z; return [x * Math.cos(y) - z * Math.sin(y), x * Math.sin(y) + z * Math.cos(y)]; };
   for (let i = 0; i < 40 && !pick(); i++) run(1); for (const q of C.cars) if (q.plan?.k) { if (G.mods.cityMod.drivable(q.axis, q.lane, (q.plan.U + 22) * q.dir)) q.plan.k = 0; else q.now = 0; } // 이 장면은 곧게 달리는 차로 잰다: 고를 차가 생길 때까지 기다린 뒤, 교차로에서 돌려던 차는 곧장 가게 하고 막다른 길이라 꼭 돌아야 하는 차는 고르지 않게 잠깐 세운다. 돌려고 마주 오는 차를 기다리는 차를 고르면 5초에 15m 를 못 간다(도는 차의 지붕은 drive.mjs 가 본다)
-  let c = car(); const from = S.p.clone(); land(c); run(1); ok('지붕에 내려섬', S.roof === c && S.ground); const a = rel(c), t0 = c.b.translation(), y0 = S.p.y; let move = 0, legs = 0, slow = 0; run(5, () => { legs = Math.max(legs, sp()); slow += c.now < 0.5; }); const b = rel(c), t1 = c.b.translation(); move = Math.hypot(t1.x - t0.x, t1.z - t0.z);
+  let c, a, b, move = 0, legs = 0; const from = S.p.clone();
+  for (let i = 0; i < 4 && move <= 15; i++) { /* 고른 차가 길이 막혀 서면 다른 차로 다시 잰다 */ if (c) { S.roof = null; put(22, 60); run(2); } c = car(); land(c); run(1); const on = S.roof === c && S.ground, t0 = c.b.translation(); a = rel(c); legs = 0; run(5, () => { legs = Math.max(legs, sp()); }); b = rel(c); const t1 = c.b.translation(); move = Math.hypot(t1.x - t0.x, t1.z - t0.z); if (move > 15 || i === 3) ok('지붕에 내려섬', on); }
   ok(`5초 동안 ${move.toFixed(0)}m 실려 가며 지붕에서 ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(2)}m 밀림, 다리 속도 ${legs.toFixed(2)}`, S.roof === c && move > 15 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.4 && legs < 0.6);
   ok('내려섰다고 차가 사고 나지 않음', !(c.hurt > 0));
   for (let i = 0; i < 40 && c.now < 5; i++) run(0.5); const cv = c.b.linvel(), was = `지붕 ${S.roof === c}, 땅 ${S.ground}, 벽 ${!!S.wall}, 체력 ${S.hp.toFixed(0)}, 사고 ${c.hurt.toFixed(1)}`; G.jump(0); run(0.1); ok(`뛰면 차 속도가 한 번 더해짐: 차 ${Math.hypot(cv.x, cv.z).toFixed(1)}, 나 ${sp().toFixed(1)} (${was})`, !S.roof && Math.hypot(cv.x, cv.z) > 4 && Math.abs(sp() - Math.hypot(cv.x, cv.z)) < 1.6);
