@@ -78,7 +78,7 @@ async function load() {
 export const ELEM = ['fire', 'shell', 'gust', 'zap', 'star']; // 영웅마다 기술에 섞이는 소리
 const wave = ([o, l]) => (bufs[o] ??= ac.decodeAudioData(bin.slice(o, o + l)).then((b) => (bufs[o] = b)));
 
-const WET = { boom: 0.5, bigboom: 0.6, cannon: 0.6, thunder: 0.5, gun: 0.22, gunfar: 0.5, collapse: 0.5, twohorn: 0.8, foghorn: 0.8, siren: 0.7, roar: 0.6, slam: 0.4, stomp: 0.35, clear: 0.5, horn: 0.4, crash: 0.4, hover: 0, click: 0 };
+const WET = { boom: 0.5, bigboom: 0.6, cannon: 0.6, thunder: 0.5, gun: 0.22, gunfar: 0.5, collapse: 0.5, twohorn: 0.8, foghorn: 0.8, siren: 0.7, roar: 0.6, slam: 0.4, stomp: 0.35, clear: 0.5, horn: 0.4, toot: 0.4, crash: 0.4, door: 0.6, chain: 0.3, arc: 0.3, breaker: 0.4, finish: 0.35, cheer: 0.3, ovation: 0.3, ooh: 0.3, gasp: 0.3, scream: 0.35, hover: 0, click: 0 };
 // name 소리를 낸다. at: 나는 자리(없으면 귀 옆), v: 세기, r: 빠르기
 export function sfx(name, at, v = 1, r = 1) {
   if (!idx) return;

@@ -73,7 +73,7 @@ const setQ = (r) => _q.set(r.x, r.y, r.z, r.w);
 const off = (c) => c.lane - c.dir * 2.2 * (c.axis ? -1 : 1),
   yawOf = (c) => (c.axis ? (c.dir * PI) / 2 : c.dir > 0 ? 0 : PI);
 export let meshes, wheelM;
-let lampM, under, glowM, poolM, glowN = 0, poolN = 0, tootT = 0;
+let lampM, under, glowM, poolM, glowN = 0, poolN = 0, tootT = 0, sprayT = 0;
 const _m = new THREE.Matrix4(),
   _w = new THREE.Matrix4(),
   _q = new THREE.Quaternion(),
@@ -703,7 +703,7 @@ export function updateCars(dt) {
     M[1].slots.set(c.at, _w);
     if (c.alarm > 0 && (c.honk = (c.honk || 0) - dt) < 0) {
       c.honk = 0.55;
-      sfx('horn', c.b.translation(), 0.6, 0.94 + (c.at % 5) * 0.04);
+      sfx(c.at % 2 ? 'toot' : 'horn', c.b.translation(), 0.6, 0.94 + (c.at % 5) * 0.04); // 차마다 제 경적이 있다
     }
     // 브레이크를 밟으면 미등이 밝아진다(밤에는 미등이 이미 켜져 있어 덜 올린다)
     c.brake = damp(c.brake || 0, c.brk && c.hurt <= 0 ? 1 : 0, 16, dt);
@@ -728,7 +728,7 @@ export function updateCars(dt) {
     else if (c.wait > (c.toot || (c.arc ? 6 : 1.6)) && G.clock - tootT > 0.9 && far < 70) { // 돌다가 횡단보도 앞에 선 차는 더 오래 참는다
       tootT = G.clock;
       c.toot = c.wait * 2 + 3 + Math.random() * 3; // 처음에는 성급하게, 갈수록 드물게
-      sfx('horn', c.b.translation(), 0.5, 0.94 + (c.at % 5) * 0.04);
+      sfx(c.at % 2 ? 'toot' : 'horn', c.b.translation(), 0.5, 0.94 + (c.at % 5) * 0.04);
     }
     // 젖은 길에서는 뒷바퀴 둘이 물안개를 끌고 간다. 빠를수록 짙고, 먼 차와 선 차에서는 나지 않는다
     const wk = Math.max(W.rain, W.wet * 0.5);
@@ -742,6 +742,7 @@ export function updateCars(dt) {
         drag: 0.8,
         a: 0.4,
       });
+    if (far < 32 && c.now > 6 && G.clock - sprayT > 0.5 && Math.max(W.rain, W.wet * 0.5) > 0.3 && Math.random() < dt * c.now * 1.1) (sprayT = G.clock + Math.random() * 0.3), sfx('spray', c.b.translation(), clamp(c.now / 16, 0.4, 1), 0.85 + (c.at % 4) * 0.08); // 젖은 길을 가까이 지나는 차의 바퀴가 물을 가른다
     under.set(c.i, _m.copy(c.m).scale(_v.set(k.w + 0.5, Math.abs(c.m.elements[13]) < 0.25 && c.m.elements[5] > 0.97 ? 1 : 0, k.len + 0.4)));
     for (let j = 0; j < 4; j++)
       wheelM.slots.set(

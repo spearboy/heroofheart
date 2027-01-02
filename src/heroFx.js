@@ -497,18 +497,19 @@ export function hookFx(R, r) {
   const p = r.a,
     c = R.ch.col[4],
     n = V().copy(R.S.p).sub(p).normalize();
-  sfx('hook' + R.ci, p, R === G.me ? 1.6 : 1);
+  const up = R.S.wall?.up; // 벽을 오를 때는 1초에 두 번씩 걸린다: 소리와 이펙트를 줄인다
+  sfx('hook' + R.ci, p, (R === G.me ? 1.6 : 1) * (up ? 0.5 : 1));
   spark(p, R.ci === 1 ? 22 : 8, 6, n, c);
   star(p, 0.7, HC[R.ci], 0.13);
   mark(p, R.ci === 1 ? 0.8 : 0.55, c, n, 2.4); // 벽에 남는 자국
   if (R.ci === 0) {
-    fire(p, 8, 2.2, 0.5);
-    smokeUp(p, 2);
+    fire(p, 3, 1.6, 0.2); // 달군 사슬이 튀기는 잔불. 다섯부터는 폭발이 되어 줄을 걸 때마다 불덩이가 터진다
+    flash(p, c, 0.3);
   } else if (R.ci === 1) {
     dust(p, 10, 5, 0.3);
     chips(p, 9, 6, 0x9a9298, n);
     ring(p, n, 2, 0.3, 0xd8dde2);
-    if (R === G.me) G.shake = Math.max(G.shake, 0.28);
+    if (R === G.me) G.shake = Math.max(G.shake, up ? 0.14 : 0.28);
   } else if (R.ci === 2) {
     leaves(p, 9, 3, n);
     slash(p, n, { r: 1.5, w: 0.5, arc: 5, c, life: 0.5 });
@@ -527,8 +528,11 @@ export function updateFx(R, dt) {
     sp = S.v.length(),
     foot = _c.copy(S.p);
   foot.y -= HH - 0.08;
-  if (S.ground && !R.wg && S.landPow > 0.05) {
-    const k = S.landPow;
+  // 강타가 방금 무언가에 닿았다(moves.js hit 이 quake 를 1.5 로 둔 직후). 벤치처럼 움직이는 물건 위에 떨어지면 그 프레임 끝에는 땅 판정이 풀려 있어서, 땅에 선 순간만 보면 강타의 충격이 통째로 빠졌다(곁의 사람도 적도 그대로 서 있었다)
+  const slammed = R.wslam && !S.slam && S.quake > 1.45;
+  R.wslamT = slammed ? 0.3 : Math.max(0, (R.wslamT || 0) - dt); // 강타의 충격이 나간 뒤 0.3초는 착지 이펙트를 또 내지 않는다(벤치에 닿은 다음 프레임에 땅 판정이 붙으면 충격이 두 번 나간다)
+  if (slammed || (S.ground && !R.wg && S.landPow > 0.05 && !R.wslamT)) {
+    const k = slammed ? 1 : S.landPow;
     shock(foot.clone().setY(foot.y - 0.06), UP, R.wslam ? 1.8 : k);
     dust(foot, (8 + k * 30) | 0, 3 + k * 8, 0.18 + k * 0.26);
     if (k > 0.3) {
@@ -780,7 +784,7 @@ function wallFx(R, c, hs, dt) {
       _w.addScaledVector(R.wN, 0.04);
       grit(R, _w, R.wN, 1, c);
       for (let i = 0; i < 3; i++) emit(_w, _e.copy(R.wN).multiplyScalar(0.8 + Math.random()).add(_b.set(rv() * 0.5, 0.2, rv() * 0.5)), { c: 0xcdbfb6, size: 0.12, life: 0.55, grow: 2, drag: 2.5, a: 0.28 });
-      sfx(R.ci === 1 ? 'heavy' : 'step', _w, 0.9);
+      sfx(R.ci === 1 ? 'heavy' : 'step', _w, w.up ? 0.55 : 0.9);
     }
     // 줄 없이 미끄러지기 시작하면 발밑이 긁힌다
     if (!S.rope.on && S.v.y < -3 && Math.random() < dt * 60) {

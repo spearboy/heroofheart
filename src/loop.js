@@ -43,8 +43,10 @@ let tick = 0,
   free = 6,
   back = 4, // 카메라 거리
   aside = 0, // 어깨 너머로 비켜선 거리
+  climb = 0, // 벽을 오르는 동안 1 로 간다: 카메라가 아래로 내려가 위를 올려다본다
   lift = 0, // 턱을 넘을 때 눈높이가 늦는 만큼
   eyY = 0;
+const wallN = new THREE.Vector3(); // 오르는(방금까지 오르던) 벽이 바라보는 쪽
 export const eye = new THREE.Vector3();
 export let last = performance.now();
 export function frame(dt) {
@@ -83,6 +85,7 @@ export function frame(dt) {
   const hs = Math.hypot(S.v.x, S.v.z);
   let want = S.yaw;
   if (S.gun > 0 || (cam.fp && S.mode === 'play')) want = cam.yaw;
+  else if (S.wall?.up) want = Math.atan2(-S.wall.n.x, -S.wall.n.z); // 벽을 마주 본다
   else if (S.ground && S.wish.lengthSq()) want = Math.atan2(S.wish.x, S.wish.z);
   else if (hs > 2 && !(S.ground && (S.flin > 0 || S.roll > 0))) want = Math.atan2(S.v.x, S.v.z); // 맞고 밀려날 때는 등을 돌리지 않는다
   const act = !S.hook.zip && (S.atk || S.cast || S.tug || S.hookT > 0 || S.hold?.spin); // 공격 중에는 상대를 본다
@@ -90,7 +93,7 @@ export function frame(dt) {
   if (G.chat) want = S.face; // 이야기 임무의 대화 상대를 본다
   if (S.down > 0 || S.sink > 0 || (S.gasp > 0.5 && !cam.fp) || S.ride) want = S.yaw;
   if (S.roll > 0 && !cam.fp && S.v.x * sin(S.yaw) + S.v.z * cos(S.yaw) < -2) want = S.yaw; // 뒤로 피할 때는 앞을 본 채 물러난다
-  let dy = wrap(want - S.yaw) * (1 - Math.exp(-(act || S.gun > 0 ? 20 : S.ground ? 11 : 5) * dt));
+  let dy = wrap(want - S.yaw) * (1 - Math.exp(-(act || S.gun > 0 ? 20 : S.ground || S.wall?.up ? 11 : 5) * dt));
   if (S.ground && !act && !cam.fp && !(S.gun > 0)) dy = clamp(dy, -13 * dt, 13 * dt); // 반 바퀴도 발을 디디며 돈다
   S.yaw += dy;
   S.yawRate = damp(S.yawRate, dy / Math.max(dt, 0.001), 10, dt);
@@ -117,18 +120,22 @@ export function frame(dt) {
     menu = S.mode === 'menu' && cam.dist == null;
   if (!menu && !G.tale) G.viewH = null;
   const M = menu && menuView(dt),
-    yaw = menu ? M.yaw : cam.yaw,
-    pit = menu ? M.pit : cam.pitch,
-    far = cam.dist ?? (menu ? M.D : H.ride ? 3.5 + sp * 0.03 : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
+    up = H.wall?.up && !menu && !cam.dist,
+    look = (climb = damp(climb, up ? 1 : 0, up ? (first ? 7 : 3.5) : 2.5, dt)), // 벽을 오를 때: 낮은 곳에서 비스듬히 올려다보아 두 손과 사슬, 갈 곳이 함께 보인다. 1인칭은 고개만 든다
+    yaw = menu ? M.yaw : cam.yaw + (first ? 0 : 0.38 * look),
+    pit = menu ? M.pit : Math.max(Math.min(cam.pitch, -1.2), cam.pitch - (first ? 0.85 : 0.55) * look),
+    far = cam.dist ?? (menu ? M.D : H.ride ? 3.5 + sp * 0.03 : up ? 3.9 : H.swing ? 5.6 + sp * 0.06 : S.tug ? 6.4 : S.fight ? 4.7 : 3.8);
   // 줄을 걸고 놓을 때마다 속도가 바뀌므로 거리는 천천히 따라가게 한다
   const D = (back = menu || cam.dist ? far : damp(back, far, 4, dt));
   _a.copy(eye);
-  _a.y += menu || cam.dist ? 0 : 0.85;
+  _a.y += menu || cam.dist ? 0 : 0.85 - 0.5 * look;
   {
     menuShift(menu && !G.tale ? M.x : 0);
     const o = (aside = menu || cam.dist ? 0 : damp(aside, H.fly || H.gun > 0 ? -0.85 : H.swing ? 0 : -0.6, 6, dt));
     _a.x += cos(yaw) * o;
     _a.z -= sin(yaw) * o;
+    if (up) wallN.copy(H.wall.n);
+    _a.addScaledVector(wallN, 0.5 * look); // 몸은 벽에서 그만큼 나와 있다
   } // 일반 모드는 어깨 너머 시점
   _c.set(-sin(yaw) * cos(pit), sin(pit), -cos(yaw) * cos(pit));
   const hitD = Math.max(0.6, Math.min(cast(_a, _c, D + 0.4), carCast(_a, _c, D + 0.4)) - 0.4); // 벽과 차
@@ -143,10 +150,10 @@ export function frame(dt) {
     }
   camera.position.copy(_a).addScaledVector(_c, Math.min(D, free));
   camera.position.y = Math.max(camera.position.y, 0.35);
-  rollAwnings(real, first || menu || cam.dist || G.cine || G.tale ? null : camera.position, _a, H.p.y - HH); // 카메라를 가리는 차양은 말아 올린다
   if (first && !menu && !cam.dist) {
     if (spy) spy.J.head.localToWorld(camera.position.set(0, 0.09, 0)).add(_e.set(sin(yaw) * 0.16, 0, cos(yaw) * 0.16));
     else fpEye(camera.position);
+    camera.position.addScaledVector(wallN, 0.42 * look); // 벽에 코를 박고 오르지 않게
     if (!spy && S.ride) rideEye(camera.position);
     _a.copy(camera.position).sub(_c);
   } // 눈 위치
@@ -161,6 +168,8 @@ export function frame(dt) {
     camera.rotateZ(-_t.z);
   }
   G.cine?.(camera, dt); // 레이드 등장 장면
+  // 카메라를 가리는 차양은 말아 올린다(toys.js). 연출 카메라(대화, 장면, 마지막 일격)는 제 자리에 놓인 뒤에 보고, 그때는 카메라가 밑에 든 차양만 걷는다
+  rollAwnings(real, menu || cam.dist || (first && !G.cine) ? null : camera.position, G.cine || first ? null : _a, H.p.y - HH);
   G.camRoll = damp(G.camRoll, menu || CALM || H.hold?.spin ? 0 : H.ride ? H.ride.lean * (first ? 0.4 : 0.2) : H.ground ? 0 : clamp(H.yawRate * 0.035, -0.13, 0.13), 4, dt);
   camera.rotateZ(G.camRoll);
   G.shake = Math.max(0, G.shake - (G.fin > 0 ? real : dt) * 2.6); // 마지막 일격의 느린 화면에서는 제 시간으로 잦아든다: 느려진 시간으로 세면 0.4초 내내 화면이 떨려 날아가는 적이 읽히지 않는다

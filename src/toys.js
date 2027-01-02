@@ -92,7 +92,7 @@ let furlAt = null,
   snap = false;
 export const furl = (p, r = 7) => (undent(9), (snap = true), (furlAt = p ? { x: p.x, z: p.z, r } : null)); // 눌려서 출렁이던 차양은 먼저 제 모양으로
 const rolled = (x, z) => [...rolls.values()].some((q) => q.f > 0.5 && Math.abs(q.m.elements[12] - x) + Math.abs(q.m.elements[14] - z) < 0.01);
-// C 카메라 자리(어깨 너머로 볼 때만. 아니면 null), H 보는 사람의 머리 자리, feet 그 사람의 발 높이
+// C 카메라 자리(1인칭과 메뉴에서는 null), H 어깨 너머로 볼 때 보는 사람의 머리 자리(연출 카메라에서는 null), feet 그 사람의 발 높이
 export function rollAwnings(dt, C, H, feet) {
   const s = detailTypes.awning.slots,
     A = s.src;
@@ -109,7 +109,9 @@ export function rollAwnings(dt, C, H, feet) {
       oy = E[b + 13],
       oz = E[b + 14];
     let on = !!furlAt && Math.hypot(ox - furlAt.x, oz - furlAt.z) <= furlAt.r;
-    if (!on && C && Math.abs(ox - C.x) + Math.abs(oz - C.z) < 14 && feet - oy < 2.2) {
+    const see = C && Math.abs(ox - C.x) + Math.abs(oz - C.z) < 14 && (!H || feet - oy < 2.2),
+      by = S.wall?.up && Math.abs(ox - S.p.x) + Math.abs(oz - S.p.z) < 4; // 차양 밑에서 벽을 달려 오른다: 머리가 닿기 전에 비켜 준다
+    if (!on && (see || by)) {
       // 차양 위에 선 사람을 밑에서 올려다볼 때는 두어야 그 위로 떨어져 튀어 오르는 것이 보인다
       const sx = Math.hypot(E[b], E[b + 2]),
         hit = (x, y, z, pad, d0, d1, y0, y1) => {
@@ -118,8 +120,8 @@ export function rollAwnings(dt, C, H, feet) {
             d = dx * E[b + 8] + dz * E[b + 10]; // 벽에서 나온 거리
           return Math.abs(dx * E[b] + dz * E[b + 2]) / sx < 1.85 * sx + pad && d > d0 && d < d1 && y - oy > y0 && y - oy < y1;
         };
-      on = hit(C.x, C.y, C.z, 0.5, -0.4, 1.7, -9, 3.2); // 카메라가 차양 밑에 들었다
-      for (let i = 1; i < 8 && !on; i++) on = hit(C.x + ((H.x - C.x) * i) / 8, C.y + ((H.y - C.y) * i) / 8, C.z + ((H.z - C.z) * i) / 8, 0, 0, 1.4, 2.1, 3.1); // 천이 카메라와 주인공 사이를 가로막는다
+      on = (by && hit(S.p.x, S.p.y, S.p.z, 0.4, -0.4, 1.7, -9, 3.7)) || (see && hit(C.x, C.y, C.z, 0.5, -0.4, 1.7, -9, 3.2)); // 카메라가 차양 밑에 들었다
+      for (let i = 1; see && H && i < 8 && !on; i++) on = hit(C.x + ((H.x - C.x) * i) / 8, C.y + ((H.y - C.y) * i) / 8, C.z + ((H.z - C.z) * i) / 8, 0, 0, 1.4, 2.1, 3.1); // 천이 카메라와 주인공 사이를 가로막는다
     }
     if (!q) {
       if (!on || dents.some((d) => d.n === n)) continue; // 출렁이는 동안에는 기다린다
@@ -441,7 +443,7 @@ export function updateToys(dt, heroes) {
     feet.set(h, y);
   }
   if (feet.size > heroes.length) for (const h of feet.keys()) if (!heroes.includes(h)) feet.delete(h);
-  if (S.p.y < 7 && S.p.y > 3 && !S.ground && planAt(S.p).some((q) => q[0] === 'awning' && Math.hypot(q[1] - S.p.x, q[3] - S.p.z) < 5)) told('awn', () => '차양 위로 떨어지면 튀어 오릅니다');
+  if (S.p.y < 7 && S.p.y > 3 && !S.ground && !S.wall && planAt(S.p).some((q) => q[0] === 'awning' && Math.hypot(q[1] - S.p.x, q[3] - S.p.z) < 5)) told('awn', () => '차양 위로 떨어지면 튀어 오릅니다');
   undent(dt);
   geysers(dt);
   toll();

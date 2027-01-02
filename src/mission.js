@@ -470,6 +470,7 @@ export function showMission(dt) {
       smokeUp(p, 4, 0x4a4650, 0.4);
     });
     sfx('orb', null, 1, 1 + n * 0.12);
+    if (q.prop === 'slamp') sfx('breaker');
     if (q.got) say(null, q.got[n - 1]);
   }
   got = n;

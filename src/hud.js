@@ -10,6 +10,7 @@ import { keyName as key } from './input.js';
 import { SNARE_CD, TAG, seat, snareAt, tagger, watched } from './tag.js';
 import { MAT, MAXUP, cost, gain5, lack, matIcon, skillAt, upgrade } from './craft.js';
 import { B, LIVES, RAID, ask, lobbyText, raidLv } from './raid.js';
+import { sfx } from './audio.js';
 import { M, MT, board, gimText } from './gimmick.js';
 import { BOSS } from './boss.js';
 import { HOOK, icon, skillIcons } from './ui.js';
@@ -53,6 +54,7 @@ export function openPanel(k, b = null) {
   page = Math.max(0, partOf(Math.min(9, next())));
   note = '';
   G.panel = k;
+  sfx('click', null, 0.8, 0.9);
   drawPanel();
 }
 export const closePanel = () => {
@@ -65,28 +67,30 @@ export const panelTab = (d) => {
   if (pick >= 0) pick = -1;
   else tab = (tab + d + 3) % 3;
   note = '';
+  sfx('hover');
 };
 export const panelPage = (d) => {
   if (G.panel !== 'base' || tab !== 2 || pick >= 0) return;
   page = (page + d + PART.length) % PART.length;
   note = '';
+  sfx('hover');
 };
 const goal = () => (next() < 10 ? 1 : 0); // 임무 탭 첫 줄은 이야기다. 이야기를 마치면 날마다 바뀌는 임무만 남는다
 export function panelKey(n) {
   if (G.panel === 'base') {
     if (tab === 1) {
       const name = n < 4 ? skillAt(n).ko : G.me.ch.skill;
-      if (me().up[n] >= MAXUP) note = `${name}은(는) 이미 최고 단계입니다`;
-      else if (upgrade(n)) note = `${name} 강화 ${me().up[n]}단계`;
-      else note = '부족한 재료  ' + lack(n).map(([m, k]) => `${MAT[m][0]} ${k - me().mat[m]}개 (${MAT[m][2]})`).join('   ');
+      if (me().up[n] >= MAXUP) (note = `${name}은(는) 이미 최고 단계입니다`), sfx('deny');
+      else if (upgrade(n)) (note = `${name} 강화 ${me().up[n]}단계`), sfx('level', null, 0.7, 1.3);
+      else (note = '부족한 재료  ' + lack(n).map(([m, k]) => `${MAT[m][0]} ${k - me().mat[m]}개 (${MAT[m][2]})`).join('   ')), sfx('deny');
     } else if (tab === 2) {
       const [, a, b] = PART[page];
       note = '';
       if (pick < 0) {
         if (a + n >= b) return;
-        if (opened(a + n) || a + n === next()) pick = a + n;
-        else note = '앞선 간부를 쓰러뜨려야 다음 이름을 알 수 있습니다';
-      } else if (!opened(pick)) note = '임무 탭에서 단서 임무를 마쳐 문서를 맞추세요';
+        if (opened(a + n) || a + n === next()) (pick = a + n), sfx('click');
+        else (note = '앞선 간부를 쓰러뜨려야 다음 이름을 알 수 있습니다'), sfx('deny');
+      } else if (!opened(pick)) (note = '임무 탭에서 단서 임무를 마쳐 문서를 맞추세요'), sfx('deny');
       else if (n === 0 || (n === 1 && net.live)) {
         const k = pick;
         closePanel();
@@ -105,7 +109,7 @@ export function panelKey(n) {
       closePanel();
       accept(base, n - goal());
     }
-  } else if (STAT[n] && !spend(n)) msg('남은 스탯 점수가 없습니다');
+  } else if (STAT[n]) spend(n) ? sfx('xp', null, 1.6, 1.2) : (msg('남은 스탯 점수가 없습니다'), sfx('deny'));
 }
 const bag = () => `<ul class="bag">${MAT.map((m, i) => `<li${me().mat[i] ? '' : ' class="none"'}>${matIcon(i)}<b>${me().mat[i]}</b><small>${m[0]}</small></li>`).join('')}</ul>`;
 function craftPage() {
@@ -348,7 +352,7 @@ export function updateHud(dt) {
             : !S.ride && S.ground && !tag && canRide() && nearBike()
               ? `${key('KeyF')}  오토바이 타기`
               : S.wall
-                ? `${key('Space')}  벽 차고 튀어 오르기`
+                ? `${key('Space')}  벽 차고 튀어 ${S.wall.up ? '나가기' : '오르기'}`
                 : '',
   );
 }

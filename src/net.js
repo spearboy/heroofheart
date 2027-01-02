@@ -70,6 +70,7 @@ const extra = () => {
   if (S.ride) o.rd = rideOut();
   if (S.roof) (o.rf = roofOut()), (o.v = r2(roofLead(V().copy(S.v), 1)));
   if (S.wall) o.w = [Math.round(S.wall.n.x), Math.round(S.wall.n.z), S.wall.dir < 0 ? -1 : 1];
+  if (S.wall?.up) o.wu = 1; // 달려 오르는 중
   if (S.hook.on) o.hk = [...r2(S.hook.a), +(S.hook.hand === 'L')];
   if (S.tug) o.tg = 1;
   if (S.fly) o.fy = 1;
@@ -278,7 +279,7 @@ export function gotState(id, m) {
       r.on = on;
     },
     H = m.h === 'L' ? 'L' : 'R';
-  if (vec(m.r) && s.rope2.on && s.rope2.hand === H && !vec(m.q)) [s.rope, s.rope2] = [s.rope2, s.rope];
+  if (vec(m.r) && s.rope.hand !== H) [s.rope, s.rope2] = [s.rope2, s.rope]; // 손마다 제 줄을 잇는다: 놓은 손, 번갈아 거는 손이 바뀌어도 걸려 있던 줄은 다시 던져지지 않는다
   sync(s.rope, m.r, H);
   sync(s.rope2, vec(m.r) ? m.q : 0, H === 'L' ? 'R' : 'L');
   if (typeof m.k !== 'string' || !Object.hasOwn(TRICKS, m.k)) s.trick = null;
@@ -300,6 +301,7 @@ function gotMoves(s, m) {
     s.wall ??= { n: V(), dir: 1, t: 0 };
     s.wall.n.set(w[0], 0, w[1]);
     s.wall.dir = w[2];
+    s.wall.up = m.wu ? 1 : 0;
   } else s.wall = null;
   const h = s.hook,
     a = m.hk;

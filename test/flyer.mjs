@@ -12,7 +12,7 @@ key('Space'); run(60); key('Space', false); ok(`스페이스로 상승 ${(S.p.y 
 const y1 = S.p.y; key('KeyW'); run(120); ok(`순항 ${S.v.length().toFixed(1)}m/s, 높이 유지 ${(S.p.y - y1).toFixed(1)}m`, S.v.length() > 20 && S.v.length() < 25 && Math.abs(S.p.y - y1) < 7);
 G.cam.pitch = -0.7; const y2 = S.p.y; run(60); ok(`위를 보면 올라간다 ${(S.p.y - y2).toFixed(1)}m`, S.p.y > y2 + 6); G.cam.pitch = 0.12;
 const e = S.energy; key('ShiftLeft'); run(60); ok(`가속 ${S.v.length().toFixed(1)}m/s, 기력 ${e.toFixed(0)}→${S.energy.toFixed(0)}`, S.boost && S.v.length() > 42 && S.energy < e - 10);
-run(400); ok(`기력이 다하면 순항으로 돌아온다 ${S.v.length().toFixed(1)}m/s`, S.v.length() < 40); off();
+{ let n = 0; while (S.boost && n++ < 1500) run(1); run(60); /* 정해진 400프레임 뒤에 재면 가는 길에 빛 구슬(기력 +30)을 하나 먹었을 때 아직 가속 중(53.2m/s)이었다. 가속이 꺼진 때부터 1초 뒤를 잰다(기력이 15로 다시 차 가속이 켜지기 전) */ ok(`기력이 다하면 순항으로 돌아온다 ${S.v.length().toFixed(1)}m/s (가속 ${n}프레임 더)`, n < 1500 && !S.boost && S.v.length() < 40); } off();
 for (let i = 0; i < 40; i++) { put(200, true); G.cam.pitch = -1; key('KeyW'); key('Space'); run(8); } S.p.y = 232; run(120); ok(`지붕 높이 한계 ${S.p.y.toFixed(0)}m`, S.p.y < 236); off();
 put(9, true); key('KeyC'); run(140); off(); ok('C 로 내려와 선다', S.ground && !S.fly && S.p.y < 1.2);
 // 사격: 화면 가운데의 적만 맞고 벽 뒤는 맞지 않는다

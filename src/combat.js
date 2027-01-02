@@ -88,6 +88,7 @@ export const COMBO = [
 ];
 Object.assign(S, { iv: 0, sk: [0, 0, 0, 0], buff: null, atk: null, cast: null, combo2: 0, comboT: 0, dash: 0, down: 0, gasp: 0, flin: 0, tug: 0, hookT: 0, hold: null, tossT: 0 });
 export const busy = () => S.down > 0 || S.gasp > 0;
+const onRope = () => S.rope.on && !S.wall?.up; // 벽을 오르는 사슬은 공격하면 놓는다(moves.js 의 climb)
 const zones = [],
   rains = [],
   _d = V(),
@@ -100,7 +101,7 @@ export { hitFx };
 
 /* ───── 평타 ───── */
 export function attack() {
-  if (busy() || S.cast || S.tug || S.rope.on || full()) return;
+  if (busy() || S.cast || S.tug || onRope() || full()) return;
   if (S.atk) {
     if (S.atk.t / S.atk.dur > 0.45) S.atk.queue = true;
     return;
@@ -150,7 +151,7 @@ function finish() {
   G.finK = party() > 1 ? 1 : 0.3;
   G.stop = 0.08 * G.finK; // 멈칫도 느려진 시간으로 센다(loop.js)
   G.shake = Math.max(G.shake, 0.6);
-  sfx('slam', null, 0.7, 0.8);
+  sfx('finish');
   if (G.cine) return; // 대화나 레이드의 연출 카메라가 있으면 건드리지 않는다
   if (cam.fp) return void (G.cine = finCam); // 1인칭은 느린 화면뿐이라 가장 무거운 한 방이 평타와 똑같이 보였다
   // 날아가는 적이 영웅의 몸에 가리지 않게 어깨 너머로 비켜서며 다가선다. 벽이 있는 쪽으로는 비켜서지 않는다
@@ -177,7 +178,7 @@ function land(a) {
   if (n) {
     // 무게만큼 멈칫하고 흔들린다: 잽은 두 프레임, 강타는 네 프레임, 마무리는 다섯 프레임
     thud(w);
-    sfx(w > 0.5 ? 'punchhard' : 'punch', p, 0.8 + 0.3 * w);
+    sfx(w > 0.5 ? 'punchhard' : 'punch', p, 0.8 + 0.3 * w, 1.08 - 0.2 * w); // 가벼운 주먹은 짧고 높게, 무거울수록 낮게 울린다
     sfx('acc' + G.me.ci, p, a.fin ? 1.3 : 0.8, 1 + a.n * 0.05);
     if (a.fin) S.fin = 0.3;
   }
@@ -282,7 +283,7 @@ function fire4(c) {
 /* ───── 사슬 잡기 ───── */
 export function throwHook() {
   if (S.hold) return windup(S, cam.yaw, G.me.ci);
-  if (busy() || S.cast || S.atk || S.hook.on || S.tug || S.rope.on || S.mode !== 'play') return;
+  if (busy() || S.cast || S.atk || S.hook.on || S.tug || onRope() || S.mode !== 'play') return;
   const d = front(),
     car = jackCar();
   let best = nearestFoe(S.p, d, D.grab, 0.55, { has: holder }),

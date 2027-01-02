@@ -8,6 +8,7 @@ import { T as SKY } from './time.js';
 import { crowd, foes } from './people.js';
 import { ROPES } from './rig.js';
 import { ring } from './fx.js';
+import { HAUL } from './moves.js';
 
 const _a = V(),
   _b = V(),
@@ -161,6 +162,59 @@ function wall(R, dt, K, hs) {
     R.grip[X] = free ? M.grip : 1;
   }
 }
+/* 벽 오르기(moves.js 의 climb). lean 벽에서 몸을 세우는 각도, step 한 걸음(m). 사슬 한 번(HAUL)에 세 걸음이라 던지는 손과 반대쪽 무릎이 늘 함께 올라온다.
+   팔은 사슬이 걸린 뒤로는 motion.js 의 역운동학이 맡고(머리 위에서 허리까지 당긴다), 여기서는 놓은 손이 허리 뒤로 흘러 다음 던지기를 준비한다 */
+const ASCENT = [
+  { lean: 0.74, amp: 0.98, base: -0.62, kn: 1.75, sp: 0.2, tw: 0.3, back: [0.6, 0.5, -1.15] },
+  { lean: 0.66, amp: 0.8, base: -0.6, kn: 1.35, sp: 0.12, tw: 0.2, back: [0.35, 0.6, -1.5] },
+  { lean: 0.86, amp: 1.15, base: -0.55, kn: 1.45, sp: 0.06, tw: 0.34, back: [0.75, 0.75, -0.6] },
+  { lean: 0.8, amp: 1.12, base: -0.72, kn: 2.1, sp: 0.38, tw: 0.3, back: [0.5, 0.35, -1.75] },
+  { lean: 0.78, amp: 1, base: -0.58, kn: 1.5, sp: 0.16, tw: 0.3, back: [0.8, 0.45, -0.7] },
+];
+function ascend(R, dt, K) {
+  const { S } = R,
+    M = ASCENT[R.ci],
+    lat = S.v.x * S.wall.n.z - S.v.z * S.wall.n.x, // 벽을 마주 보고 오른쪽이 양수
+    sp = Math.hypot(Math.max(0, S.v.y), lat),
+    go = clamp(sp / 5, 0, 1), // 매달려 멈추면 두 발로 벽을 딛고 선다
+    pl = S.p.x * S.wall.n.x + S.p.z * S.wall.n.z;
+  // 튀어나온 것을 넘느라 벽에서 떨어지거나 다시 붙는 동안에는 무릎을 모아 뛴다
+  const hop = (R.hop = damp(R.hop || 0, Math.abs(pl - (R.wd ?? pl)) < 1 ? clamp(Math.abs(pl - (R.wd ?? pl)) / dt / 4, 0, 1) : 0, 14, dt));
+  R.wd = pl;
+  S.phase = R.lastPh + (sp * dt * 3 * PI) / HAUL;
+  const ph = S.phase,
+    br = sin(R.clock * 2) * 0.03 * (1 - go),
+    H = S.rope.hand === 'L' ? 1 : -1, // 방금 던진 손 쪽으로 가슴이 열린다
+    pull = S.rope.on ? clamp((S.rope.t - 0.28) / 0.4, 0, 1) : 0.5,
+    tw = H * M.tw * (1 - 2 * pull * pull * (3 - 2 * pull)) * go;
+  K.leg = 34;
+  K.arm = 24;
+  K.body = 20;
+  K.pitch = K.roll = 0;
+  R.ahead = -1;
+  R.runW = 1;
+  set('pelvis', 0.1, -sin(ph) * 0.16 * go - tw * 0.25, cos(ph) * 0.07 * go);
+  set('spine', M.sp + 0.06 + br, tw * 0.5, 0);
+  set('chest', M.sp * 0.5 + br, tw, 0);
+  set('neck', -M.sp * 0.8 - 0.16, -tw * 0.5);
+  set('head', -M.sp * 0.5 - 0.2, -tw * 0.7); // 눈은 걸 곳을 떠나지 않는다
+  for (const X of LR) {
+    const q = X === 'L' ? ph : ph + PI,
+      sn = sin(q) * go,
+      rec = Math.max(0, cos(q + 0.45)) * go,
+      st = Math.max(0, -cos(q)) * go,
+      rest = 1 - go;
+    const lead = X === (H > 0 ? 'R' : 'L');
+    pair('hip', X, lerp(M.base - sn * M.amp - rest * (X === 'L' ? 0.75 : 0.25), lead ? -1.55 : -0.75, hop), 0, 0.05 + rest * 0.12 + (R.ci === 1 ? 0.12 : 0) + hop * 0.12);
+    set('kn' + X, lerp(0.3 + rec * rec * M.kn + st * 0.18 + rest * (X === 'L' ? 0.95 : 0.4), lead ? 1.75 : 1.35, hop));
+    set('an' + X, 0.02 - 0.25 * Math.max(0, sn) + 0.55 * Math.max(0, cos(q + 1.75)) * go - rest * 0.25);
+    set('to' + X, -0.5 * Math.max(0, -sn) * st);
+    pair('cl', X, 0, 0, 0.1);
+    pair('sh', X, M.back[0], 0, M.back[1]);
+    set('el' + X, M.back[2]);
+    R.grip[X] = 0.9;
+  }
+}
 /* 벽 차기 [엉덩이L 무릎L 엉덩이R 무릎R, 어깨Lx z 팔꿈치L, 어깨Rx z 팔꿈치R, 허리 가슴, 숙임] */
 const KICK = [
   [0.5, 0.15, -1.5, 1.9, 0.9, 0.5, -0.4, -1.5, 0.5, -0.5, 0.05, 0, 0.2],
@@ -232,7 +286,7 @@ export function movePose(R, dt, K) {
   body(R, dt, K, hs);
   charge(R, dt, K, hs);
   skid(R, dt, K);
-  if (S.wall && !S.ground) wall(R, dt, K, hs);
+  if (S.wall && !S.ground) S.wall.up ? ascend(R, dt, K) : wall(R, dt, K, hs);
   else if (!S.ground && !S.rope.on) leap(R, K);
   tossArms(R, dt, K);
   brace(R, dt, K);
@@ -311,7 +365,7 @@ function tossArms(R, dt, K) {
       const go = ease((a - wind * 0.75) / 0.09),
         c = 1 - go,
         t = go * (1 - ease((a - land - 0.05) / 0.3)),
-        tuck = 1 - ease((a - land) / 0.25);
+        tuck = S.wall?.up ? 0 : 1 - ease((a - land) / 0.25); // 벽을 오를 때는 다리가 달린다
       mixP('sh', X, c, ax, 0, az);
       mix('el' + X, c, el);
       T['wr' + X][0] += 0.75 * t - 0.7 * c;
@@ -355,10 +409,18 @@ function tossArms(R, dt, K) {
   }
 }
 // 벽에서는 몸의 위쪽을 벽 법선으로 눕히고, 앞쪽을 실제 진행 방향(위아래 포함)으로 돌린다
-export function wallTilt(R, q) {
+export function wallTilt(R, q, dt) {
   const { S } = R,
     w = S.wall;
   if (!w?.n || S.ground) return false;
+  if (w.up) {
+    // 오를 때는 벽을 마주 본 채 눕는다. 머리는 바깥 위로, 얼굴은 위로 향한다. 옆으로 비껴 달리면 그쪽으로 몸을 돌린다
+    const a = ASCENT[R.ci].lean;
+    q.setFromUnitVectors(UP, _a.copy(UP).multiplyScalar(cos(a)).addScaledVector(w.n, sin(a)));
+    R.wSide = damp(R.wSide || 0, clamp(Math.atan2(S.v.x * w.n.z - S.v.z * w.n.x, Math.max(S.v.y, 4)), -0.9, 0.9), 8, dt);
+    q.premultiply(_q.setFromAxisAngle(w.n, -R.wSide));
+    return true;
+  }
   const M = WALL[R.ci],
     a = M.lean[S.rope.on ? 0 : 1] + (S.rope.on ? 0 : sin(R.clock * 6) * 0.06);
   q.setFromUnitVectors(UP, _a.copy(UP).multiplyScalar(cos(a)).addScaledVector(w.n, sin(a)));
@@ -385,7 +447,7 @@ export function wallFoot(R, dt) {
         ['to', -0.035, 0.06],
       ])
         lo = Math.min(lo, J[j + X].localToWorld(_a.set(0, y, z)).sub(root.position).dot(R.wn));
-    R.wOff = damp(R.wOff || 0, -RAD - lo + 0.02, 22, dt);
+    R.wOff = damp(R.wOff || 0, (-RAD - lo + 0.02) * (S.wall.up ? 1 - (R.hop || 0) : 1), 22, dt);
   } else R.wOff = damp(R.wOff || 0, 0, 9, dt);
   if (Math.abs(R.wOff) < 0.004) return;
   root.position.addScaledVector(R.wn, R.wOff);

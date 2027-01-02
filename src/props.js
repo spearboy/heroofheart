@@ -839,17 +839,19 @@ export function updateProps(dt, heroes) {
       for (const h of heroes) {
         // 빠르게 다가오면 부딪히기 직전에 뽑아 관성이 이어지게 한다
         const sp = h.v.length();
-        if (!o.t.snap || sp < o.t.snap) continue;
+        if (!o.t.snap || (sp < o.t.snap && !h.slam)) continue;
         const dx = o.home.x - h.p.x,
           dz = o.home.z - h.p.z,
           d = Math.hypot(dx, dz);
-        if (d < 0.8 + sp * 0.035 && h.p.y - HH < o.t.half[1] * 2 && dx * h.v.x + dz * h.v.z > 0 && Math.abs(dx * h.v.z - dz * h.v.x) / sp < 0.75) {
+        if (sp >= o.t.snap && d < 0.8 + sp * 0.035 && h.p.y - HH < o.t.half[1] * 2 && dx * h.v.x + dz * h.v.z > 0 && Math.abs(dx * h.v.z - dz * h.v.x) / sp < 0.75) {
           loosen(o, h.v, 0.75);
           if (h === S) {
             S.v.multiplyScalar(0.9);
             G.shake = Math.max(G.shake, 0.5);
           }
         }
+        // 강타로 내리꽂힐 때는 닿기 전에 옆으로 쳐 낸다(땅에서 터지는 충격이 어차피 뽑을 것들이다). 폭 18cm 가로등 꼭대기(5.8m)에 내려서면 강타가 그 높이에서 터져 바로 밑의 사람과 적에게 닿지 않았다
+        else if (h.slam && d < 0.45 + Math.max(o.t.half[0], o.t.half[2]) && h.p.y - HH - o.t.half[1] * 2 < -h.v.y * 0.1) loosen(o, _v.set(d ? dx / d : 1, 0, d ? dz / d : 0).multiplyScalar(14).setY(6), 0.8);
       }
       if (o.wob > 0.0015) {
         o.wt += dt;

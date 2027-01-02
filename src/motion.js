@@ -580,7 +580,7 @@ export function pose(R, dt) {
     _a.lerp(UP, r.t < ROPES[R.ci].wind + ROPES[R.ci].fly ? 0.75 : lerp(0.3, 0.8, R.bkW || 0)).normalize(); // 급정지하면 줄에 끌리지 않고 버틴다
     q.setFromUnitVectors(UP, _a);
   }
-  const wt = wallTilt(R, q);
+  const wt = wallTilt(R, q, dt);
   R.tilt.slerp(q, 1 - Math.exp(-(S.ground || wt ? 14 : 6) * dt));
   R.pitchNow = damp(R.pitchNow, pitch, 6 + 9 * (R.bkG || 0), dt);
   R.rollNow = damp(R.rollNow, roll, 8, dt);
@@ -662,6 +662,18 @@ export function pose(R, dt) {
       const c = q.t - wind - fly,
         e = sin(clamp((q.t - wind * 0.8) / (fly + 0.16), 0, 1) * PI),
         l = _h.copy(q.a).distanceTo(rp);
+      if (S.wall?.up && c > 0) {
+        // 벽을 오를 때는 걸린 사슬을 머리 위에서 허리까지 끌어내린다. 손은 가슴 앞을 지나간다
+        const s = 2.3 * ease01(c / 0.42),
+          k = R.ch.scale;
+        sh.getWorldPosition(_a);
+        _h.sub(_a).normalize().multiplyScalar(0.57 * k * cos(s)).add(_a);
+        _h.addScaledVector(_a.set(X === 'L' ? 0.3 : -0.3, 0, 1).applyQuaternion(root.quaternion), 0.24 * k * sin(s));
+        armIK(R, X, _h, R.ik[X], true);
+        kp.q.copy(sh.quaternion);
+        kp.e = el.rotation.x;
+        continue;
+      }
       _h.addScaledVector(UP, -0.75 * e * l).addScaledVector(_a.set(sin(S.yaw), 0, cos(S.yaw)), 0.35 * e * l);
       armIK(R, X, _h, R.ik[X], false, c > 0 ? 0.2 * Math.min(1, c / 0.16) * Math.exp(-Math.max(0, c - 0.16) * 3.5) : 0);
     } else {
@@ -784,9 +796,9 @@ export function updateRope(R, dt = 0) {
       R.snap[r.hand] = 0;
       handAt(R, r.hand, _r0);
       _f.copy(r.a).sub(_r0).normalize();
-      flash(_r0, c, 0.45);
+      flash(_r0, c, S.wall?.up ? 0.15 : 0.45);
       ring(_r0, _f.clone(), 0.55, 0.16, c);
-      if (ci === 0) fire(_r0, 8, 2, 0.25);
+      if (ci === 0) fire(_r0, 4, 1.6, 0.18); // 다섯부터는 폭발이 되어 던질 때마다 불덩이가 몸을 가린다
       else if (ci === 1) smokeUp(_r0, 3, 0xc9ccd2, 0.35);
       if (ci) spark(_r0, 8, 3, _e.copy(_f).multiplyScalar(9), c);
     }
@@ -838,7 +850,7 @@ export function startReel(R, r, swing) {
   R.snap[X.toLowerCase()] = 0;
   spark(a, R.ci === 1 ? 10 : 5, 3, null, R.ch.col[4]);
   if (R.ci === 1) dust(a, 5, 2, 0.25);
-  sfx('reel' + R.ci, R.S.p);
+  sfx('reel' + R.ci, R.S.p, R.S.wall?.up ? 0.35 : 1);
 }
 export function drawRope(R, V0, r, dt, w) {
   const { d, core, links, tip, all } = V0;

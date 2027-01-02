@@ -1,6 +1,6 @@
 // 건물 세부: 1층 상가, 차양, 발코니, 실외기, 층 띠, 옥상 설비. 주인공 주변 블록에만 인스턴싱으로 붙인다
 import * as THREE from 'three';
-import { PI, S, UP, V, clamp } from './core.js';
+import { HH, PI, S, UP, V, clamp } from './core.js';
 import { LAMPC, N, SIDE, alleys, blocks, cells, h01, kindAt, land, parks, styleOf, wet } from './city.js';
 import { scene } from './view.js';
 import { U, cbox, crown, finish, leafMaterial, surf } from './surface.js';
@@ -821,6 +821,25 @@ export function initDetail() {
     },
     (b) => b.items.forEach(([t, n]) => t.slots.give(n)),
   );
+}
+// 벽을 달려 오르는 사람(p, 벽이 바라보는 쪽 n, 벽면까지 off, 오르는 빠르기 up)이 튀어나온 장식을 뚫지 않으려면 벽에서 얼마나(m) 나와야 하는가
+const JUTS = new Set(['balcony', 'blade', 'escape', 'ac', 'band', 'sign']);
+export function jut(p, n, off, up) {
+  const X = p.x - n.x * off, // 벽면
+    Z = p.z - n.z * off;
+  let out = 0;
+  for (const [k, x, y, z, yaw, sx, sy, sz] of plans[(Math.round((X - n.x) / 44) + N) * SIDE + Math.round((Z - n.z) / 44) + N] ?? []) {
+    if (!JUTS.has(k)) continue;
+    const g = T[k].slots.mesh.geometry,
+      b = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox),
+      f = (x - X) * n.x + (z - Z) * n.z, // 물건 자리가 벽면에서 나온 거리. 띠는 건물 한가운데에 놓인다
+      ring = k === 'band',
+      d = ring ? f + (n.x ? sx : sz) / 2 : f + b.max.z * sz;
+    if (d < 0.05 || d > 1.7 || (!ring && (Math.abs(f) > 0.3 || Math.sin(yaw) * n.x + Math.cos(yaw) * n.z < 0.9))) continue;
+    if (Math.abs((x - X) * n.z + (z - Z) * n.x) > (ring ? (n.x ? sz : sx) / 2 : b.max.x * sx) + 0.3) continue;
+    if (p.y + HH + 0.2 + up * (0.06 + d / 8) > y + b.min.y * sy && p.y - HH < y + b.max.y * sy) out = Math.max(out, d);
+  }
+  return out;
 }
 // 늦은 밤에는 상가 셔터가 내려온다. 간판 불은 셰이더가 해를 보고 켠다
 const LIT = [[0, 0.5], [2, 0.34], [5, 0.3], [7, 0.6], [17, 0.8], [19, 1], [21.5, 1], [24, 0.5]]; // 시각마다 불 켜진 창의 비율(초저녁이 1)

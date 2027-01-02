@@ -23,7 +23,7 @@ const ACTS = {
     KeyA: '왼쪽',
     KeyD: '오른쪽',
     Space: '점프, 벽 차기, 상승',
-    ShiftLeft: '가속, 달리기',
+    ShiftLeft: '가속, 달리기, 벽 오르기',
     KeyE: '줄 걸기, 유도탄',
     KeyT: '모드 전환',
     KeyQ: '뒤돌기, 전투 회피',

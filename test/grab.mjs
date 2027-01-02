@@ -63,7 +63,7 @@ if (!ROLE) {
     G.keys.KeyW = true; while (S.p.z < face + 1 && top < 1e3) run(1, see); S.yaw = G.cam.yaw = -Math.PI / 2; run(240, see); G.keys.KeyW = false; ok(`건물 모퉁이를 돌아 끌기: 거리 최대 ${far.toFixed(1)}m, 최고 ${top.toFixed(0)}m/s`, S.hold?.p === f && !bad && !deep && far < 8 && top < 40, [bad, deep, S.p.x.toFixed(1)].join(' '));
   }
   // 넓은 길에서 보는 쪽으로 던진다. n 프레임 동안 누른 뒤 놓는다
-  const lab = () => { home(); put(X0, -60); for (const q of crowd) if (Math.abs(q.p.x - X0) < 14) q.p.x += 20; const f = F.spawnFoe(0, X0, -56, 0); f.wake = false; f.hp = f.max = 1e5; flick(); run(16); return f; }, fly = () => { let k = 0; up(2); while (S.hold && k++ < 200) run(1); return k; }, NAME = ['애셔', '카르돈', '제피라', '카젠', '셀레인'];
+  const lab = () => { home(); put(X0, -60); for (const q of crowd) if (Math.abs(q.p.x - X0) < 14) q.p.x += 20; for (const c of G.cars) if (!c.off) { c.off = true; c.nap = 1e9; c.b.setEnabled(false); } /* 차도 치운다: 찻길 한가운데 선 영웅 앞에 차가 와 서면(3~6m 앞) 던진 몸이 거기 맞아 3m, 5m 만 날았다 */ const f = F.spawnFoe(0, X0, -56, 0); f.wake = false; f.hp = f.max = 1e5; flick(); run(16); return f; }, fly = () => { let k = 0; up(2); while (S.hold && k++ < 200) run(1); return k; }, NAME = ['애셔', '카르돈', '제피라', '카젠', '셀레인'];
   if (on('power')) {
     const shot = (n) => { const f = lab(); click(2); let k = 0; while (k < n && S.hold.spin < 1) run(1), k++; const pow = S.hold.spin; fly(); const v = Math.hypot(...S.tossed.slice(4)); let far = 0, t = 0; while (f.B && chest(f).y > 0.6 && t++ < 240) run(1); far = chest(f).distanceTo(S.p); return { t: k / 60, pow, v, far, air: t / 60 }; };
     // 피해: 벽 대신 줄지어 선 적 하나를 맞힌다

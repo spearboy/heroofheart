@@ -1,10 +1,10 @@
-import { $, DT, G, HH, R, S, UP, V, cam, clamp, cos, damp, keys, sin } from './core.js';
+import { $, DT, G, HH, PI, R, S, UP, V, cam, clamp, cos, damp, keys, sin } from './core.js';
 import { burst, dust, ring } from './fx.js';
 import { sfx } from './audio.js';
 import { EDGE, SEA, land, near } from './city.js';
 import { drown, full } from './combat.js';
 G.drown = () => drown();
-import { buried, cast, rayBox } from './rays.js';
+import { buried, cast, floorBelow, rayBox } from './rays.js';
 import { msg } from './hud.js';
 import { gain, trickXp } from './stats.js';
 import { levelUp } from './events.js';
@@ -13,6 +13,7 @@ import { ROPES } from './rig.js';
 import { flyStep, heatStep } from './flyer.js';
 import { rideStep } from './ride.js';
 import { railStep } from './toys.js';
+import { jut } from './cityDetail.js';
 
 // c: 0~1 차지. 가득 모으면 약 16m
 export function jump(c = 0) {
@@ -152,12 +153,15 @@ export function attach(r, h, hand, btn) {
   if (G.me.ch.snap) S.v.addScaledVector(_a.copy(h.f).setY(0.15), G.me.ch.snap);
   ropeSound();
 }
-export const ropeSound = () => sfx('throw' + G.me.ci);
+export const ropeSound = (vol) => sfx('throw' + G.me.ci, null, vol);
 export function grab(btn = 0) {
   if (S.down > 0 || S.gasp > 0 || S.sink > 0 || S.tug || S.bound) return;
-  if (!S.swing || S.mode !== 'play' || S.rope2.on || G.me.ch.fly) return;
+  if (!S.swing || S.mode !== 'play' || G.me.ch.fly) return;
+  const up = S.wall?.up && S.wall.n; // 벽을 오르던 중이면 벽을 차고 떨어지며 길 쪽에 건다
+  if (up) wallKick();
+  if (S.rope2.on) return;
   if (!S.rope.on) {
-    const h = (S.hold && findAnchor(9)) || findAnchor();
+    const h = (S.hold && findAnchor(9)) || findAnchor(null, up);
     if (h) attach(S.rope, h, S.hold && 'L', btn); // 사람을 잡고 있으면 왼손으로만 건다
     else {
       msg('줄을 걸 만한 높은 곳이 없어요');
@@ -188,6 +192,7 @@ export function release() {
   const r = S.rope;
   if (!r.on) return;
   r.on = false;
+  if (r.btn < 0) return; // 벽을 오르던 사슬은 놓아도 힘을 보태지 않는다
   if (S.rope2.on) {
     [S.rope, S.rope2] = [S.rope2, S.rope];
     S.swapT = 0.25;
@@ -230,6 +235,7 @@ export const TRICKS = {
   KeyF: { name: '옆돌기', x: 0, y: 0, z: 1, dur: 0.7, star: 1, xp: 2 },
   KeyC: { name: '회오리 비틀기', x: 1, y: 2, z: 0, dur: 1.05, slim: 1, xp: 3 },
   KeyX: { name: '두 바퀴 앞돌기', x: 2, y: 0, z: 0, dur: 1.1, tuck: 1, xp: 3 },
+  v: { x: 1, y: 0, z: 0, dur: 0.55, tuck: 1 }, // 벽을 다 오르고 난간을 넘는 공중제비
 };
 export const newTrick = (c, k = G.me.ch.trick) => ({ ...TRICKS[c], dur: TRICKS[c].dur / k, code: c, t: 0 });
 export function trick(c) {
@@ -303,6 +309,7 @@ export function skill() {
   const from = S.p.clone();
   S.trick = S.queue = null;
   if (SKILLS[G.me.ci]() === false) return;
+  if (S.wall) (S.wall = null), (S.wallCd = 0.3); // 벽에 붙는 힘이 기술의 힘을 지우지 않게
   if (S.brk && !S.brk.done) unbrake();
   S.cd = G.me.ch.cd;
   S.skN++;
@@ -333,6 +340,20 @@ export function collide() {
         }
         continue;
       }
+      const up = S.wall?.up && S.wall;
+      if (up) {
+        // 벽을 오르는 중: 난간, 층이 진 면, 얕은 처마는 바깥으로 비켜 넘는다. 깊은 처마에 머리가 닿으면 손을 놓는다
+        const a = up.n.x ? 'x' : 'z',
+          out = up.n[a] > 0 ? b[a + 1] - p[a] + R : p[a] + R - b[a + 0];
+        if (out < 0.9) {
+          p[a] += up.n[a] * Math.min(out, 8 * DT);
+          if (v[a] * up.n[a] < 0) v[a] = 0;
+          up.touch = 0.12;
+          up.y1 = Math.max(up.y1, b.y1);
+          continue;
+        }
+        if (S.prev.y + HH * 0.88 <= b.y0 + 0.06) (S.wall = null), (S.wallCd = 0.9);
+      }
       if (S.prev.y + HH * 0.88 <= b.y0 + 0.06) {
         p.y = b.y0 - HH * 0.88;
         v.y = Math.min(v.y, 0);
@@ -351,6 +372,11 @@ export function collide() {
       p[ax] += n * (ax === 'x' ? ox : oz);
       const into = S.wish[ax] * n < -0.3;
       const im = -v[ax] * n;
+      if (S.wish[ax] * n < (up ? -0.8 : -0.7) && b.hook && top > 2.6 && canClimb()) {
+        climbUp(ax, n, im, b.y1);
+        g = false; // 인도에 디딘 것을 방금 셌어도 이제 벽이다
+        continue;
+      }
       // 비스듬히 스치면 튕기지 않고 벽을 타고 달린다
       const o = ax === 'x' ? 'z' : 'x',
         tan = Math.abs(v[o]);
@@ -564,8 +590,110 @@ function brakeStep(dt, still) {
   S.wallCd = Math.max(S.wallCd, 0.1); // 멈추는 동안 벽 달리기가 시작되지 않게
   if (b.hook && S.hook.zip && !r.on) S.hookT = 0.1;
 }
+/* ───── 벽 오르기 ─────
+   달리기 키를 누른 채 건물 쪽으로 달리면 양손으로 사슬을 번갈아 위로 던져 걸고, 당기며 벽을 뛰어 오른다. S.wall.up 이 1 이면 오르는 중이다.
+   사슬은 스윙의 줄을 그대로 쓴다(S.rope 가 방금 던진 손, S.rope2 가 앞서 던져 아직 당기는 손). 팔, 줄, 이펙트, 다른 참가자의 화면이 모두 스윙과 같은 길로 돈다.
+   마우스 단추로 쥔 줄이 아니라서 btn 은 -1 이다: 단추를 떼어도 놓이지 않고, 벽을 떠나면 step 이 걷는다 */
+const CLIMB = [13, 10.5, 14, 16, 13.5], // 오르는 빠르기(m/s). 순서는 CHARS 와 같다
+  runKey = () => keys.ShiftLeft || keys.ShiftRight;
+const canClimb = () => runKey() && S.mode === 'play' && !(S.wallCd > 0) && !S.fly && !S.ride && !S.slam && !S.dash && !(S.brake > 0) && !S.hold && !S.hook.on && !S.atk && !S.cast;
+export const HAUL = 6.6; // 사슬 한 번에 오르는 높이(m). 세 걸음이다(poseMove.js 의 ASCENT)
+function climbUp(ax, n, im, y1) {
+  const v = S.v;
+  S.rope.on = S.rope2.on = S.jcOn = false;
+  S.jc = S.flipT = S.zip = S.land = S.roll = 0;
+  S.trick = S.queue = null;
+  S.wall = { n: V(ax === 'x' ? n : 0, 0, ax === 'z' ? n : 0), t: 0, dir: 1, up: 1, out: 0, touch: 0.12, y1, gone: HAUL };
+  v.y = v.y < -6 ? v.y * 0.35 : Math.min(20, Math.max(v.y, 7) + Math.max(0, im) * 0.4); // 달려온 힘을 위로 돌린다. 떨어지다 붙으면 조금 미끄러진 뒤 오른다
+  v[ax] = 0;
+  S.ground = false;
+  S.air = 1;
+  G.me.lastPh = S.phase = S.rope.hand === 'L' ? 0 : PI; // 던지는 손과 반대쪽 무릎이 함께 올라오게 걸음을 맞춘다
+}
+// 벽 앞에 쓰레기통 따위가 끼어 발이 묶이면 그것을 딛고 벽에 붙는다
+let pinned = 0;
+function mount(dt) {
+  const p = S.p,
+    W = S.wish,
+    a = Math.abs(W.x) > Math.abs(W.z) ? 'x' : 'z',
+    o = a === 'x' ? 'z' : 'x',
+    n = -Math.sign(W[a]);
+  pinned = S.ground && Math.abs(W[a]) > 0.8 && Math.hypot(S.v.x, S.v.z) < 1.5 && canClimb() ? pinned + dt : 0;
+  if (pinned < 0.15) return;
+  for (const b of near(p.x - W.x, p.z - W.z, p.x + W.x, p.z + W.z)) {
+    const gap = (n > 0 ? p[a] - b[a + 1] : b[a + 0] - p[a]) - R;
+    if (!b.hook || gap < 0 || gap > 1.1 || b.y0 > p.y || b.y1 - p.y < 2.6 - HH || p[o] < b[o + 0] || p[o] > b[o + 1]) continue;
+    climbUp(a, n, 0, b.y1);
+    S.wall.out = gap;
+    return;
+  }
+}
+// 다음 손의 사슬을 나아가는 쪽 위의 벽에 건다. 걸 벽이 없으면(꼭대기 가까이) 앞서 건 사슬을 끝까지 당긴다
+function throwUp(w, sp) {
+  const p = S.p,
+    v = S.v,
+    a = w.n.x ? 'x' : 'z',
+    o = w.n.x ? 'z' : 'x',
+    q = ROPES[G.me.ci],
+    hand = S.rope.hand === 'L' ? 'R' : 'L',
+    far = HAUL + sp * (q.wind + q.fly) + 1.2, // 다음 사슬이 걸려 이 손을 놓을 때까지 머리 위에 남는 거리
+    l = Math.hypot(v.y, v[o]) || 1;
+  _a[a] = p[a] - w.n[a] * (R + w.out + 0.15); // 벽면 바로 안쪽을 짚어 벽이 있는지 본다
+  _a[o] = p[o] + (v[o] / l) * far + (w.n.x - w.n.z) * (hand === 'L' ? 0.45 : -0.45);
+  for (_a.y = p.y + far * Math.max(0.35, v.y / l); ; _a.y -= 0.6) {
+    if (_a.y < p.y + 1.8) return;
+    if (near(_a.x, _a.z, _a.x, _a.z).some((b) => _a.x > b.x0 && _a.x < b.x1 && _a.z > b.z0 && _a.z < b.z1 && _a.y > b.y0 && _a.y < b.y1)) break;
+  }
+  _a[a] += w.n[a] * 0.17;
+  [S.rope, S.rope2] = [S.rope2, S.rope];
+  Object.assign(S.rope, { on: true, hit: false, t: 0, held: 0, tension: 0, hand, btn: -1, L: p.distanceTo(_a), min: 0 });
+  S.rope.a.copy(_a);
+  S.rope.phys.copy(_a);
+  w.gone = 0;
+  ropeSound(0.55);
+}
+function climb(dt, W, still) {
+  const w = S.wall,
+    v = S.v,
+    n = w.n,
+    a = n.x ? 'x' : 'z',
+    o = n.x ? 'z' : 'x',
+    into = -W.x * n.x - W.z * n.z;
+  w.t += dt;
+  if (!runKey() || still || into < -0.5 || S.dash > 0 || S.atk || S.hook.on || S.hold) {
+    S.wall = null;
+    S.wallCd = 0.25;
+    v[a] += n[a] * 2.5;
+    return;
+  }
+  const weak = S.hpMax ? clamp((0.42 - S.hp / S.hpMax) / 0.42, 0, 1) : 0,
+    q = ROPES[G.me.ci],
+    sp = CLIMB[G.me.ci] * (S.over > 0 ? 1.35 : 1) * (S.buff?.haste ? 1.2 : 1) * (1 - weak * 0.3),
+    c = S.rope.on ? S.rope.t - q.wind - q.fly : 0,
+    beat = c > 0 ? 0.9 + 0.5 * Math.exp(-c * 6) : 0.9; // 사슬이 걸린 직후에 확 당겨 오르고 조금씩 느려진다
+  // 달리는 쪽을 놓으면 사슬에 매달려 멈춘다
+  v.y = damp(v.y, Math.max(0, into) * sp * beat, 7, dt);
+  v[o] = damp(v[o], W[o] * sp * 0.8, 6, dt);
+  // 발코니, 간판, 띠 장식, 튀어나온 난간이 길을 막으면 벽을 차고 나와 사슬에 매달린 채 넘는다. out 은 벽에서 떨어져 나온 거리다
+  const p = S.p;
+  let to = jut(p, n, R + w.out, Math.max(0, v.y));
+  for (const b of near(p.x - n.x, p.z - n.z, p.x, p.z)) {
+    const d = (n[a] > 0 ? b[a + 1] - p[a] : p[a] - b[a + 0]) + R + w.out;
+    if (d > to && d < 1.7 && b.y0 > p.y + HH * 0.8 && b.y0 < p.y + HH + 0.2 + v.y * (0.06 + d / 8) && p[o] + R > b[o + 0] && p[o] - R < b[o + 1]) to = d;
+  }
+  const was = w.out;
+  w.out = Math.max(0, was + clamp(damp(was, to, 14, dt) - was, -7 * dt, 8 * dt));
+  if (w.out < 0.01 && !to) w.out = 0;
+  v[a] = n[a] * (w.out ? (w.out - was) / dt : -1.5); // 벽에 붙는 힘
+  if (w.out && p.y - HH < w.y1 - 0.3) w.touch = 0.12;
+  w.gone += Math.hypot(Math.max(0, v.y), v[o]) * dt;
+  if (w.gone >= HAUL && v.y > 2) throwUp(w, sp);
+  for (const r of [S.rope, S.rope2]) if (r.on) (r.t += dt), (r.tension = r.t > q.wind + q.fly ? 120 : 0);
+  if (S.rope2.on && S.rope.t > q.wind + q.fly) S.rope2.on = false; // 새 사슬이 걸리면 앞 사슬을 놓는다
+}
 // 벽 달리기: 줄이 있으면 높이를 지키고, 없으면 점점 아래로 흐른다
-function wallRun(dt, W) {
+function wallRun(dt, W, still) {
+  if (S.wall.up) return climb(dt, W, still);
   const w = S.wall,
     v = S.v,
     n = w.n,
@@ -654,8 +782,9 @@ export function step(dt) {
     if (!S.wall && !(S.kick > 0) && !S.slam) steer(dt, W, r.on && r.tension > 0);
     else S.turn = 0;
   }
-  if (S.wall) wallRun(dt, W);
+  if (S.wall) wallRun(dt, W, still);
   else if (!S.fly && !brake) v.y -= (24 - (r.on ? ch.lift : 0)) * dt * (S.zip > 0 ? 0.35 : 1);
+  if (S.rope.btn < 0 && !S.wall?.up) (S.rope.on = S.rope2.on = false), (S.rope.btn = S.rope2.btn = 0); // 벽을 떠나면 오르던 사슬을 걷는다
   if (S.glide && v.y < -3.5) {
     const lift = v.y;
     v.y = damp(v.y, -3.5, 11, dt);
@@ -671,13 +800,14 @@ export function step(dt) {
     if (sp > cap) v.setLength(Math.max(cap, sp - 30 * dt));
   }
   p.addScaledVector(v, dt);
-  S.boost = !!(keys.ShiftLeft || keys.ShiftRight) && !brake && (r.on || (S.fly && W.lengthSq())) && S.energy > (S.fly && !S.boost ? 15 : 0); // 날 때 기력이 바닥나면 조금 차야 다시 켜진다
+  S.boost = !!(keys.ShiftLeft || keys.ShiftRight) && !brake && ((r.on && r.btn >= 0) || (S.fly && W.lengthSq())) && S.energy > (S.fly && !S.boost ? 15 : 0); // 날 때 기력이 바닥나면 조금 차야 다시 켜진다
   if (S.boost) {
     S.energy = Math.max(0, S.energy - (S.over > 0 ? 0 : ch.drain) * dt);
     const sp = v.length() || 1;
     if (!S.fly) v.multiplyScalar(1 + (ch.boost * (S.over > 0 ? 1.5 : 1) * dt) / sp);
   } else if (!brake || r.on || ch.fly) S.energy = Math.min(100, S.energy + 9 * dt);
-  if (r.on && brake) {
+  if (S.wall?.up); // 오르는 사슬은 climb 이 당긴다
+  else if (r.on && brake) {
     // 그 자리에 매달린다. 줄은 지금 길이로 팽팽하게 둔다
     for (const q of [r, S.rope2]) if (q.on) (q.held = q.t += dt), (q.L = Math.max(q.min, p.distanceTo(q.phys))), (q.tension = 120);
   } else if (r.on && S.wall) {
@@ -708,8 +838,19 @@ export function step(dt) {
   for (const q of [S.rope, S.rope2]) if (q.on) q.L = Math.max(q.L, p.distanceTo(q.phys) - ch.stretch); // 벽에 막히면 줄도 그만큼 풀린다
   if (g && S.rope.on && S.rope.t > 0.35) releaseAll();
   if (S.wall && (g || (S.wall.touch -= dt) <= 0)) S.wall = null;
+  else if (S.wall?.up && S.wall.touch < 0.1 && p.y - HH > S.wall.y1 - 0.3 && p.y - HH - floorBelow(_b.copy(p).addScaledVector(S.wall.n, -R - S.wall.out - 0.6)) < 1) {
+    // 벽이 끝났다: 난간을 넘어 옥상으로
+    v.y = clamp(v.y * 0.55, 5, 7.5);
+    v.addScaledVector(S.wall.n, -7.5);
+    S.wall = null;
+    S.wallCd = 0.2;
+    S.jumped = false;
+    S.trick = cam.fp || ch.fly ? null : newTrick('v');
+    sfx('whoosh');
+  }
   S.ground = g;
-  S.air = g ? 0 : S.air + dt;
+  mount(dt);
+  S.air = S.ground ? 0 : S.air + dt;
   if (g || r.on) S.jumped = false;
   S.land = Math.max(0, S.land - dt);
   if (g) S.combo = 0;

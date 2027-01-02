@@ -698,13 +698,15 @@ export const rideNo = (i) => S.ride && S.ride.i === i && (off(), msg('다른 사
 const roofV = V(),
   roofP = V(),
   roofQ = Q();
-let roofY = 0;
+let roofY = 0,
+  roofT = -9; // 마지막으로 차를 딛고 있던 때
 const heading = (q) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 export function roofOn(c) {
   if (S.roof === c || S.ride || !c.half || S.p.y - HH < c.b.translation().y + 0.7) return; // 보닛과 짐칸 덮개(0.88)도 딛는 자리다
   roofOff(false);
   const v = c.b.linvel();
   S.roof = c;
+  if (G.clock - roofT > 0.25) sfx('roof', null, 0.6); // 내려설 때 한 번. 딛고 선 동안 닿음이 잠깐 끊겼다 붙는 것은 치지 않는다
   S.v.x -= v.x;
   S.v.z -= v.z;
   S.roll = 0; // 차에서 굴러떨어지지 않게
@@ -716,6 +718,7 @@ export function roofOn(c) {
 export function roofOff(keep = true) {
   if (!S.roof) return;
   S.roof = null;
+  roofT = G.clock;
   if (keep) S.v.add(roofV);
 }
 // 물리 단계 직전: 지난 걸음에 차가 간 만큼 나도 옮긴다

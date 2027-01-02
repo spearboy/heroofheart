@@ -1,12 +1,12 @@
 """효과음 묶음 만들기: raw/ 에 받아 둔 CC0 녹음 → 자르고 겹치고 크기를 맞춰 assets/sound.bin 하나로.
 
-실행: tools/.venv/Scripts/python -I tools/sound/pack.py   (bpy 에 든 aud 로 읽고 쓴다)
+실행: tools/.venv/Scripts/python -I tools/sound/pack.py [출력 파일]   (bpy 에 든 aud 로 읽고 쓴다. 출력 파일을 주지 않으면 assets/sound.bin)
 sound.bin = 머리 길이(4바이트) + 머리(JSON: 이름 → [크기 db, 높낮이 흔들림(2 = 이어지는 소리), [시작, 길이] ...]) + ogg 여러 개
 소리 하나 = 겹 여러 개. 겹 = (파일, 세기, 늦게 시작, 자를 시작, 자를 길이, 빠르기, 1 거꾸로 2 서서히 커짐)
 """
 import sys, os, glob, json, struct, tempfile
 import bpy, aud, numpy as np
-HERE = os.path.dirname(os.path.abspath(__file__)); RAW = HERE + '/raw'; OUT = os.path.join(HERE, '..', '..', 'assets', 'sound.bin'); SR = 44100
+HERE = os.path.dirname(os.path.abspath(__file__)); RAW = HERE + '/raw'; OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', '..', 'assets', 'sound.bin'); SR = 44100
 FILES = {}
 for f in glob.glob(RAW + '/ai/f/*') + glob.glob(RAW + '/sse/f/*') + glob.glob(RAW + '/cc0/repo/*/**/*.*', recursive=True):
     p = f.replace('\\', '/').split('/'); k = os.path.splitext(p[-1])[0]
@@ -92,6 +92,7 @@ S = {  # 이름: (크기 db, [변주...]).  겹은 목록, 변주는 바깥 목�
  'acc4': (-16, [f'{I}Glass_medium_00{i}' for i in (0, 1, 3)]),
  'hurt': (-5, [[f'{I}Punch_medium_00{i}', (f'foley_deep_hit-0{1 + i}', .8), (f'cloth-0{1 + i}', .3)] for i in range(3)]),
  'body': (-9, [[f'foley_thump-0{i}', (f'cloth-0{i}', .3)] for i in (1, 2, 3)]),
+ 'finish': (-2, [['punch_heavy-01', ('rupture-01', .8, .01), ('c:sci-fi-sounds/lowFrequency_explosion_000', .7, .02, None, None, .8)], ['punch_heavy-03', ('rupture-03', .7, .01), ('c:sci-fi-sounds/lowFrequency_explosion_000', .7, .02, None, None, .7)]]),  # 마지막 일격: 깊은 타격에 낮은 울림이 길게 남는다(느린 화면)
  'faint': (-4, [['foley_heavy_drop-01', ('c:sci-fi-sounds/lowFrequency_explosion_001', .6), ('foley_thump-01', .8, .3)]]),
  # ── 기술 ──
  'cast': (-10, [[('boom-01', .8, 0, .02, .7, 1, 1), ('foley_cloth_sweep-03', .5)]]),
@@ -117,6 +118,9 @@ S = {  # 이름: (크기 db, [변주...]).  겹은 목록, 변주는 바깥 목�
  'crash': (-1, [[('s:DESTRCrsh_Big_heavy', 1, 0, 1.55, .9), (f'{I}Plate_heavy_004', .7), ('foley_glass_break-03', .3)]]),
  'rubble': (-9, V('rubble-0%d', 1, 2, 3)),
  'horn': (-9, ['motion_car_horn_out-02']),
+ 'toot': (-9, ['motion_car_horn_out-01']),  # 두 번째 경적: 차마다 'horn' 과 'toot' 가운데 제 소리를 가진다(cars.js)
+ 'spray': (-15, [[(f'c:40-cc0-water-splash-slime-sfx/splash_0{i}', 1, 0, a, n, 1, 2)] for i, a, n in ((7, .03, 1.05), (5, .03, .95), (1, .08, .9))]),  # 젖은 길을 지나는 바퀴: 첫 타격을 잘라 내고 서서히 커지게 한다
+ 'roof': (-8, [['foley_metal_land-01', ('foley_dent-03', .6)], ['foley_metal_land-03', ('foley_dent-01', .6)], ['foley_metal_land-04', ('foley_sheet_flex-02', .5)]]),  # 차 지붕에 내려선다
  'thunder': (0, [('s:THUN_Thunder_claps', 1, 0, 2.4, 8), ('s:THUN_Rolling', 1, 0, 12.6, 8), ('s:THUN_Thunderclap_strong', 1, 0, 2.1, 7.5)]),
  'siren': (-6, [('s:ALRMSirn_Distant', 1, 0, 30, 14, 1, 2)]),
  'foghorn': (-3, [('s:HORNAir_Fog_horn', 1, 0, 0, 8)]),
@@ -124,6 +128,23 @@ S = {  # 이름: (크기 db, [변주...]).  겹은 목록, 변주는 바깥 목�
  'buoy': (-8, [('s:BELLMisc_BOUY', 1, 0, 82, 7)]),
  'train': (-8, [('s:METLMvmt_GIRDERS', 1, 0, 48.5, 5, 1, 2)]),
  'heli': (-7, [('s:AEROHeli', 1, 0, 9, 16, 1, 2)]),
+ # ── 불타는 천막, 문과 사슬, 물가와 배, 전기 ── 이야기 장면과 물가에 쓴다
+ 'crackle': (-13, [['c:100-CC0-wood-metal-SFX/wood_cracking_01', ('foley_crack-02', .6, .09)], ['c:100-CC0-wood-metal-SFX/wood_cracking_03', ('c:75-cc0-breaking-falling-hit-sfx/bfh1_wood_breaking_02', .7, .13)], ['c:100-CC0-wood-metal-SFX/wood_cracking_04'], ['foley_crack-01', ('c:100-CC0-wood-metal-SFX/wood_cracking_02', .8, .07), ('foley_crack-03', .5, .21)], ['c:75-cc0-breaking-falling-hit-sfx/bfh1_wood_breaking_03'], ['foley_break-03', ('foley_crack-02', .5, .05)]]),
+ 'chain': (-7, [[('s:CHAINMvmt_Hitting', 1, 0, 20, 2), ('motion_fine_chain-01', .45), ('chain-03', .6, .04)], [('s:CHAINMvmt_Hitting', 1, 0, 13.25, 2), ('motion_fine_chain-02', .45, .1), ('chain-01', .6)], [('s:CHAINMvmt_Hitting', 1, 0, 20.9, 1.2, .85), ('motion_fine_chain-03', .45, .05), ('chain-02', .6, .08)]]),  # 굵은 쇠사슬을 끌어 감는다: 옛 녹음의 몸통에 깨끗한 쇳소리를 얹는다
+ 'door': (-4, [['c:100-CC0-SFX/slam_03', ('motion_door_slam-02', .7), ('c:100-CC0-wood-metal-SFX/metal_slam_01', .6, .01)], ['c:100-CC0-SFX/slam_02', ('motion_door_slam-03', .8), ('metal_heavy-02', .4, .02)]]),
+ 'lock': (-10, [['c:100-CC0-wood-metal-SFX/lock_open_01', (f'{I}Metal_heavy_002', .5, .47)], ['c:80-CC0-RPG-SFX/lock_03', ('c:80-CC0-RPG-SFX/lock_02', .9, .22), (f'{I}Metal_heavy_004', .5, .24)]]),  # 걸쇠가 돌고 철컥 잠긴다
+ 'creak': (-12, [[('creak-02', 1, 0, None, None, .7)], [('creak-01', 1, 0, None, None, .6), ('creak-03', .6, .4, None, None, .7)], [('creak-03', 1, 0, None, None, .55), ('creak-01', .7, .32, None, None, .75)], [('creak-02', 1, 0, None, None, .5)]]),  # 선체와 부두의 나무: 느리게 돌려 크고 무겁게
+ 'lap': (-14, [[('c:40-cc0-water-splash-slime-sfx/splash_02', 1, 0, None, None, .8), ('water-02', .6, .3)], [('foley_water_land-01', 1, 0, None, None, .75), ('water-03', .5, .3)], [('c:40-cc0-water-splash-slime-sfx/splash_09', 1), ('foley_water_land-05', .7, .12, None, None, .8)]]),  # 둑과 뱃전을 치는 물
+ 'arc': (-3, [[('s:ELECSprk_Loud', 1, 0, 10, 2.4), ('s:ELECArc', .7, 0, 7, 2.2), ('s:ELECSprk_Huge', .6, 0, .1, 1.6), ('arcana_discharge-01', .5)]]),  # 전류가 흐른다: 웅웅거리는 바탕에 튀는 불꽃
+ 'breaker': (-6, [['c:100-CC0-SFX/switch_02', (f'{I}Metal_heavy_001', .7, .015), ('hull-03', .6, .02)], ['c:100-CC0-SFX/switch_01', (f'{I}Metal_heavy_003', .7, .02), ('hull-01', .6, .02)]]),  # 큰 차단기를 내린다
+ 'paper': (-15, ['c:80-CC0-RPG-SFX/book_01', 'c:80-CC0-RPG-SFX/book_02', 'c:80-CC0-RPG-SFX/book_04']),  # 문서를 넘긴다
+ # ── 군중 ── 옛 영화 녹음(SSE CROWDS)이라 잡음이 있다. 멀리서 나거나 바탕에 깔리는 소리로만, 작게 쓴다. 길이를 3초 넘게 잘라 끝이 길게 잦아들게 한다
+ 'cheer': (-11, [[('s:CRWDCheer_Outdoor', 1, 0, 14.3, 3.9)], [('s:CRWDCheer_Outdoor', 1, 0, 23.85, 3.7)], [('s:CRWDCheer_Outdoor', 1, 0, 42.0, 4.0)], [('s:CRWDReac_Large_group', 1, 0, 19.75, 3.6, 1, 2)]]),  # 시민 몇이 보내는 환호
+ 'ovation': (-11, [[('s:CRWDReac_Large_group', 1, 0, 30.25, 7, 1, 2)]]),  # 여럿이 길게 치는 박수와 환호(객석, 큰 무리)
+ 'ooh': (-13, [[('s:CRWDReac_Crowd_reactions', 1, 0, 13.85, 3.5)], [('s:CRWDReac_Crowd_reactions', 1, 0, 51.2, 3.6, 1, 2)], [('s:CRWDReac_Crowd_reactions', 1, 0, 35.0, 3.4)]]),  # 감탄
+ 'giggle': (-15, [[('s:CRWDChld_Children', 1, 0, .1, 3.3, 1, 2)], [('s:CRWDChld_Children', 1, 0, 3.5, 3.3, 1, 2)]]),  # 아이들 웃음
+ 'gasp': (-11, [[('s:CRWDReac_Horrified', 1, 0, 1.2, 3.5)], [('s:CRWDReac_Horrified', 1, 0, 6.75, 3.3, 1, 2)]]),  # 놀라 숨을 삼키는 무리
+ 'scream': (-10, [[('s:CRWDPanic_Medium', 1, 0, 1.65, 3.4)], [('s:CRWDPanic_Medium', 1, 0, 7.5, 3.3, 1, 2)], [('s:CRWDPanic_Medium', 1, 0, 11.25, 3.2, 1, 2)]]),  # 달아나는 무리의 비명
  # ── 레이드 ──
  'warn': (-6, [[('boom-03', 1, 0, .02, 1.1, 1.1, 1)], [('c:sci-fi-sounds/lowFrequency_explosion_001', 1, 0, .05, .9, 1, 1)]]),
  'stomp': (-3, [[f'{I}Mining_00{i}', ('c:sci-fi-sounds/lowFrequency_explosion_001', .7)] for i in (0, 1, 3)]),
@@ -142,9 +163,11 @@ S = {  # 이름: (크기 db, [변주...]).  겹은 목록, 변주는 바깥 목�
  'xp': (-18, ['metal_tap-04']),
 
 }
-TONE = 'throw4 hook4 horn siren foghorn twohorn buoy train heli hover click alert quest win level fail clear deny orb xp cannon thunder heart'.split()  # 음이 있거나 긴 것은 높낮이를 흔들지 않는다
+TONE = 'cheer ovation ooh giggle gasp scream throw4 hook4 horn toot siren foghorn twohorn buoy train heli hover click alert quest win level fail clear deny orb xp cannon thunder heart'.split()  # 음이 있거나 긴 것은 높낮이를 흔들지 않는다
 LOOPS = {  # 이름: 파일, 시작, 길이, 크기 db
  'rain': ('nature_steady_downpour', 20, 14, 0), 'wind': ('nature_winter_wind', 24, 14, 0), 'city': ('city_sf_night', 20, 20, 0), 'traffic': ('city_balcony_traffic', 30, 16, 0), 'sea': ('nature_shore_foam', 6, 14, 0), 'vent': ('city_ventilation', 20, 10, 0), 'jet': ('c:sci-fi-sounds/thrusterFire_003', .3, 3.4, 0, .8), 'flame': ('s:FIREBurn_Fire_burning', 8, 7, 0),
+ 'fair': ('s:AMBAmus', 29, 10, 0), 'house': ('s:CRWDConv_Interior', 3, 10, 0), 'panic': ('s:CRWDPanic_Large', 51.5, 10, 0), 'hush': ('s:CRWDQuiet_Courtroom', 8, 5.5, 0), 'murmur': ('s:CRWDWalla_Crowd', 0, 9, 0), 'chatter': ('s:CRWDWalla-CAFE', 6, 7.5, 0),  # 군중의 바탕: 서커스 터, 객석, 갇힌 객석의 아우성, 실내의 술렁임, 구경꾼, 거리의 말소리
+ 'moor': ('s:BOATMisc_CREAKS', 1, 8, 0), 'blaze': ('s:FIREBrst_Flame_thrower', 40, 8, 0),  # moor: 매어 둔 배가 삐걱거린다(항만의 물가, 갑판 장면의 바탕). blaze: 타는 천막의 불길(flame 은 낮은 울림뿐이라 그 위에 깐다)
 }
 if __name__ == '__main__':
     T = tempfile.mkdtemp(); idx = {}; blob = b''; tot = 0
@@ -155,7 +178,7 @@ if __name__ == '__main__':
     for k, (db, v) in S.items():
         o = []
         for x in v:
-            m = one(x, 0); pk = np.abs(m).max(); assert .05 < pk <= .9 and np.isfinite(m).all(), (k, pk); assert np.argmax(np.abs(m) > .05 * pk) < .06 * SR or k in ('cast', 'warn', 'siren', 'heli', 'thunder', 'train', 'gust', 'buoy', 'foghorn', 'star', 'splash', 'roar', 'flip', 'throw4', 'reel4', 'twohorn'), (k, x, np.argmax(np.abs(m) > .05 * pk) / SR); o.append(put(m, 96000 if len(m) < 3 * SR else 64000))
+            m = one(x, 0); pk = np.abs(m).max(); assert .05 < pk <= .9 and np.isfinite(m).all(), (k, pk); assert np.argmax(np.abs(m) > .05 * pk) < .06 * SR or k in ('cast', 'warn', 'siren', 'heli', 'thunder', 'train', 'gust', 'buoy', 'foghorn', 'star', 'splash', 'roar', 'flip', 'throw4', 'reel4', 'twohorn', 'cheer', 'ovation', 'ooh', 'giggle', 'gasp', 'scream'), (k, x, np.argmax(np.abs(m) > .05 * pk) / SR); o.append(put(m, 96000 if len(m) < 3 * SR else 64000))
         idx[k] = [db, 0 if k in TONE else .06, *o]
     for k, a in LOOPS.items(): idx[k] = [0, 2, put(loop(*a[:4], x=a[4] if len(a) > 4 else 1.5), 72000)]
     h = json.dumps(idx, separators=(',', ':')).encode(); open(OUT, 'wb').write(struct.pack('<I', len(h)) + h + blob)

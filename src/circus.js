@@ -1114,6 +1114,7 @@ let root = null,
 const sets = {},
   SHOW = { ruin: ['ruin'], lit: ['tent', 'lit'], burn: ['tent', 'burn', 'gate'] },
   MAKE = { tent: frame, lit, burn, gate };
+export const ablaze = () => now === 'burn'; // 둘레 소리(ambience.js)가 불길 소리를 깐다
 export function initCircus() {
   root = new THREE.Group();
   root.position.set(LOT.x, 0, LOT.z);

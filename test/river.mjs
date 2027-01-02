@@ -26,9 +26,9 @@ for (const [n, ax, line, a, b] of [['현수교', 1, 22, 240, 376], ['아치교',
   const went = (ax ? S.p.x : S.p.z) - a; ok(`${n}를 걸어서 건넘 ${went.toFixed(0)}m, 최저 ${low.toFixed(2)}`, went > 60 && low > 0.9);
 }
 // 강가에서 40초: 차는 물에 들어가지 않고 다리와 강변로를 달린다. 몇 대는 다리로 가는 길에 세워 둔다
-G.cars.filter((c) => !c.off && !c.evc).slice(0, 3).forEach((c, i) => { Object.assign(c, { axis: 1, dir: 1, lane: 22, home: 22, s: 160 + i * 22, hurt: 0 }); G.mods.carsMod.place(c); });
+const three = G.cars.filter((c) => !c.off && !c.evc).slice(0, 3); three.forEach((c, i) => { c.call([160 + i * 22, 22, 0], { axis: 1, dir: 1, lane: 22 }, true); G.mods.carsMod.place(c); }); // 길을 옮길 때는 게임의 길(c.call → regroup)로: 값만 바꾸면 무리에는 옛 길로 남아, 그 차가 교차로에서 돌 때 무리를 찾다 죽는다
 put(242, 0.98, 100); S.hp = S.hpMax; let wetCar = 0, deck = 0, move = 0, wetMan = 0;
-run(40, (i) => { S.p.set(242, 0.98, 66 + 44 * Math.sin(i / 400)); S.prev.copy(S.p); S.v.set(0, 0, 0); S.hp = S.hpMax; if (i < 240 || i % 6) return;
+run(40, (i) => { S.p.set(242, 0.98, 66 + 44 * Math.sin(i / 400)); S.prev.copy(S.p); S.v.set(0, 0, 0); S.hp = S.hpMax; for (const c of three) if (c.plan?.k && !c.arc) c.plan.k = 0; /* 세워 둔 셋은 교차로 둘(198, 242)에서 돌지 않고 다리로 간다: 셋 다 돌아 나가면 다리 위의 차가 0 이었다 */ if (i < 240 || i % 6) return;
   for (const c of G.cars) if (!c.off && !c.evc) { const t = c.b.translation(), l = C.land(t.x, t.z); if (t.y > -3 && !l) wetCar++; if (l === 2) deck++; if (c.now > 3) move++; }
   for (const p of G.crowd) if (p.st !== 'off' && p.st !== 'doll' && !C.land(p.p.x, p.p.z)) wetMan++; });
 ok(`강가의 차: 물 위 ${wetCar}, 다리 위 ${deck}, 달린 횟수 ${move}`, wetCar === 0 && deck > 0 && move > 300); ok('시민은 물에 들어가지 않는다 ' + wetMan, wetMan === 0);

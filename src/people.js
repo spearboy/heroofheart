@@ -169,6 +169,7 @@ export function initPeople() {
         const d = p.p.distanceTo(at);
         if (d < r * 1.7 + 3) react(p, at, clamp(pow * (1.25 - d / (r * 1.7 + 3)), 0.05, 1.6), pow);
       }
+    if (scare) voice(at);
   });
 }
 /* ───── 이웃: 2m 칸에 나눠 담아 가까운 사람만 살핀다 ───── */
@@ -438,6 +439,19 @@ export function react(p, at, k, pow = k, fix) {
   p.todo = { next, at: at.clone(), k, fix };
   p.delay = 0.03 + rand() * 0.22 + p.p.distanceTo(at) * 0.008; // 소리가 닿고 알아채는 시간
 }
+// 무리의 소리: 한 번의 충격에 여럿이 놀라면 달아나는 비명, 놀란 탄성, 감탄 가운데 하나가 난다. 녹음이 여럿의 목소리라 혼자 놀랄 때는 내지 않는다
+let voiceT = -9;
+function voice(at) {
+  let run = 0,
+    look = 0,
+    top = 0;
+  for (const p of crowd) if (p.todo?.at.equals(at)) (p.todo.next === 'flee' || p.todo.next === 'cower' ? run++ : look++), (top = Math.max(top, p.todo.k));
+  const n = run + look,
+    mild = top <= 0.25; // 가볍게 놀란 것이면 셋은 모여야 하고 자주 내지 않는다
+  if (n < (mild ? 3 : 2) || G.clock - voiceT < (mild ? 9 : 3.5)) return;
+  voiceT = G.clock;
+  sfx(mild ? 'ooh' : top > 0.6 && run > 1 ? 'scream' : 'gasp', at, clamp(0.4 + n * 0.1, 0.6, 1.3));
+}
 function startle(p) {
   const { at, k } = p.todo;
   p.next = p.todo;
@@ -521,7 +535,7 @@ export function knock(p, v, must) {
         .setLinearDamping(0.15)
         .setAngularDamping(1.6)
         .setAdditionalSolverIterations(4)
-        .setCcdEnabled(n === 'hips' || n === 'chest'),
+        .setSoftCcdPrediction(n === 'hips' || n === 'chest' ? 1 : 0), // 빠르게 던져져도 땅과 벽을 뚫지 않게 1m 앞까지 미리 닿음을 본다. 움직임을 잘라 막는 setCcdEnabled 는 쓰지 않는다: 관절로 이어져 겹쳐 있는 제 허벅지와 팔에 걸려 엉덩이와 가슴만 프레임마다 멈춰 서고, 온몸이 공중에서 떨며 관절이 14cm 까지 벌어졌다
     ));
     const top = n === 'chest' || n === 'head' ? 1.15 : 0.85;
     b.setLinvel({ x: v.x * top + p.v.x + rv() * 0.4, y: v.y * top, z: v.z * top + p.v.z + rv() * 0.4 }, true);
@@ -1014,6 +1028,8 @@ export function applaud(at, r = 28) {
     p.stay = 2.6 + rand() * 2.4;
     p.v.set(0, 0, 0);
   }
+  const L = crowd.filter((p) => (p.st === 'cheer' || p.st === 'clap') && p.t <= 0 && Math.hypot(p.p.x - at.x, p.p.z - at.z) <= r); // 방금 손뼉을 치기 시작한 사람들
+  if (L.length > 1) sfx(L.length > 5 ? 'ovation' : 'cheer', at, clamp(0.5 + L.length * 0.08, 0.7, 1.4)), L.some((p) => p.r.gait === 'kid') && sfx('giggle', at, 0.8);
 }
 export const lifeKit = { rest, gather, aside, pair, greet, take, leave, sideOf, shopsAt, seats, intact, CALM }; // 점검용
 function act(p, dt, hero) {

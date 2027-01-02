@@ -70,14 +70,14 @@ if (on('event')) {
   const e = EVM.begin('mug', new V3(59.4, 0.12, 59.4), 0, 1); run(1, () => hold(44, 120, 44));
   const mine = () => F.foes.filter((f) => f.ev === e.id && F.alive(f)), vic = G.crowd.find((p) => p.st === 'cast' && p.fear), n0 = mine().length;
   ok(`골목 강도: 졸개 ${n0}명, 붙잡힌 시민 ${vic ? vic.r.job : '없음'} (${vic ? vic.p.distanceTo(e.p).toFixed(1) : '-'}m)`, n0 === 2 && !!vic && vic.p.distanceTo(new V3(59.4, 0.12, 59.4)) < 0.5);
-  const by = G.crowd.filter((p) => p.st === 'walk' && !p.cross && !p.pal && p !== vic).slice(0, 3); by.forEach((p, i) => p.p.set(59.4 + i * 0.25, 0.12, 55 - i * 1.5)); run(1.8, () => hold(44, 120, 44));
+  const by = G.crowd.filter((p) => p.st === 'walk' && !p.cross && !p.pal && p !== vic).slice(0, 3); const stand = () => by.forEach((p, i) => (p.st === 'walk' || p.st === 'wait') && p.p.set(59.4 + i * 0.25, 0.12, 55 - i * 1.5)); run(1.8, (i) => { hold(44, 120, 44); if (i < 50) stand(); }); /* 셋을 0.8초 동안 강도 곁(4~7m)에 세워 둔다: 알림은 0.8초마다 9.5m 안의 사람에게 가는데, 옮겨 놓은 사람이 제 갈 길로(뛰는 사람은 초속 3.3m) 떠나 첫 알림 전에 10m 밖으로 나간 적이 있다 */
   ok(`강도 옆 행인 셋: ${by.map((p) => p.st)}`, by.every((p) => ['flinch', 'flee', 'cower', 'film'].includes(p.st)));
   for (const f of mine()) f.hp = 0, f.st = 'out'; run(1.5, () => hold(59.4, 40, 66)); ok(`졸개를 쓰러뜨리면 해결: 사건 ${find('mug') ? '남음' : '끝'}, 시민 ${vic.st}`, !find('mug') && vic.st === 'cheer' && !vic.fear);
   run(6, () => hold(59.4, 40, 66)); ok(`풀려난 시민은 제 갈 길로: ${vic.st}`, vic.st === 'walk' || vic.st === 'wait' || K.CALM.has(vic.st));
-  const law0 = EVM.law[0], b = EVM.begin('lost', new V3(59.4, 0.12, 59.4), 0, 1), top = b.pts[0].clone(); run(1, () => hold(44, 120, 44));
+  const kids = () => { for (const p of G.crowd) if (p.r.gait === 'kid' && p.st !== 'off' && p.st !== 'cast') K.leave(p); }; /* 놓친 풍선은 꺼져 있거나 혼자 걷는 아이만 데려온다(어른과 걷는 아이를 떼어 오지 않는다). 아이는 200명 가운데 10명이고 셋에 둘은 짝지어 걸어서 그런 아이가 하나도 없는 때가 있었다(그때는 아이 없이 풍선만 걸려 있다가 나중에 온다). 아이들을 제 갈 길로 보내 놓고 사건을 연다 */ kids(); const law0 = EVM.law[0], b = EVM.begin('lost', new V3(59.4, 0.12, 59.4), 0, 1), top = b.pts[0].clone(); run(1, () => hold(44, 120, 44));
   const kid = G.crowd.find((p) => p.st === 'cast' && p.up); ok(`놓친 풍선: 높이 ${top.y.toFixed(1)}m, 올려다보는 아이 ${kid ? kid.r.job : '없음'}`, top.y >= 7 && top.y <= 13 && !!kid && kid.r.gait === 'kid');
   run(1, () => hold(top.x + 1, top.y + 0.5, top.z)); ok(`풍선에 닿으면 해결: 사건 ${find('lost') ? '남음' : '끝'}, 아이 ${kid.st}, 치안 ${law0}→${EVM.law[0]}`, !find('lost') && kid.st === 'cheer' && EVM.law[0] > law0);
-  const t = EVM.begin('lost', new V3(59.4, 0.12, 59.4), 0, 1); run(1, () => hold(44, 120, 44)); const k2 = G.crowd.find((p) => p.st === 'cast' && p.up); t.t = t.T + 1; run(1, () => hold(44, 120, 44)); ok(`시간이 지나면 실패: 아이 ${k2?.st}`, !find('lost') && !!k2 && k2.st !== 'cast');
+  kids(); const t = EVM.begin('lost', new V3(59.4, 0.12, 59.4), 0, 1); run(1, () => hold(44, 120, 44)); const k2 = G.crowd.find((p) => p.st === 'cast' && p.up); t.t = t.T + 1; run(1, () => hold(44, 120, 44)); ok(`시간이 지나면 실패: 아이 ${k2?.st}`, !find('lost') && !!k2 && k2.st !== 'cast');
   // 레이드를 치르는 동안에는 기지 단말이 열리지 않는다
   const R = G.mods.raid?.RAID, base = G.mods.cityMod.BASES[0]; if (R) { S.p.set(base.x, 0.6, base.z + 9.2); S.ground = true; const open = !!EVM.atBase(); Object.assign(R, { st: 'fight' }); R.who.add(G.net.id); const shut = !EVM.atBase(); R.st = 'lobby'; const lobby = !!EVM.atBase(); R.st = 'off'; R.who.clear(); ok(`기지 단말: 평소 ${open}, 레이드 전투 중 숨김 ${shut}, 대기실에서는 열림 ${lobby}`, open && shut && lobby); }
 }
