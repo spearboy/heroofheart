@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { FA, PI, Q, SH, TH, UA, V, clamp, cos, lerp, sin } from './core.js';
 import { scene } from './view.js';
-import { box, cyl, join, orb, rbox, ringG, turn } from './geo.js';
+import { box, cyl, join, orb, paint, rbox, ringG, turn } from './geo.js';
 import { finish, surf } from './surface.js';
 import { flash } from './fx.js';
 
@@ -28,6 +28,7 @@ const ST = {
   kneel: { h: 0.535, d: 0, pp: 0.04, sb: 0.1, w: 0.1, f: [0.33, -0.36], t: 0.85, heel: [0, 1.15] }, // 오른 무릎을 꿇음
   lie: { h: 0.115, d: 0.5, pp: -PI / 2, sb: 0, w: 0.1, f: [0, 0], t: 1.2, flat: 1 },
   prone: { h: 0.125, d: -0.78, pp: PI / 2, sb: -0.05, w: 0.1, f: [0, 0], t: 1.2, flat: 1 },
+  sag: { h: 0.135, d: 0.58, pp: -0.16, sb: 0.44, w: 0.15, f: [0.17, -0.16], t: 1.5, heel: [-1.1, 0] }, // 기댈 데 없이 바닥에 주저앉아 앞으로 무너진 몸
   slump: { h: 0.135, d: 0.68, pp: -0.42, sb: 0.24, w: 0.14, f: [0.15, -0.2], t: 1.5, heel: [-1.1, 0] }, // 바닥에 주저앉아 뒤에 기댐. 기대는 면은 골반 0.3 뒤
   bound: { seat: 0.9025, lift: 0.48, d: 0.42, pp: -0.02, sb: 0.03, w: 0.13, f: [0.02, 0.02], t: 1 }, // 배의 전기의자(ship.js 의 kchair). 자리는 예전 SEAT 처럼 갑판보다 0.24 낮게 적는다
   knees: { h: 0.5, d: -0.36, pp: 0.05, sb: 0.14, w: 0.11, f: [0, 0], t: 0.8, heel: [1.25, 1.25] }, // 두 무릎이 꺾임('stabbed' 의 가운데)
@@ -88,6 +89,8 @@ const GEST = {
   // 밀려 넘어짐: 가슴이 먼저 밀리고 고개와 두 팔은 뒤에 남는다. 한 발을 헛디딘 다음 뒤로 넘어간다
   fall: [1.3, 0.13, (t, _, L) => { const h = L.low ? 0 : 1 - S5((t - 0.16) / 0.34), u = S5((t - 0.14) / 0.3), from = arm('S', [0.04, -0.22, 0.44], [0, 0.1, 1], [-0.2, -1, 0], { g: [0.25, 0.3] }), o = (x, y) => ({ ...arm('S', [x, y, 0.3], [0.2, 0.7, 0.6], [0, 0, 1], { g: [0.2, 0.25] }), from, u }); return { D: o(0.22, 0.03), O: o(0.26, -0.08), bend: [lerp(0.3, -0.34, h), 0.12, 0], pel: [-0.1 * h, 0, 0], hd: [lerp(0.3, 0.45, h), 0, 0], fw: 0.2 * h, cl: 0.15 }; }],
   pin: [2.2, 0.55, (t) => ({ D: arm('S', [-0.1, 0.2, 0.5 + 0.014 * (bump(t - 0.8) + bump(t - 1.25))], [-0.12, 0.8, 0.55], [0, -0.1, 1], { k: 0.15, m: 0.004, g: [0.12, 0.2], e: [0.6, -0.85, 0] }), hd: [-0.03, 0, 0], bend: [0.03, 0, 0] })],
+  // 검은 돌 조각을 가슴에 대고 누른다(0.42초에 닿는다). 그 힘에 가슴이 들리고 고개가 젖혀지며 다른 손은 주먹을 쥔다. 든 것이 없으면 제 가슴을 짚는다
+  stone: [0, 0.4, (t) => { const u = S5((t - 0.42) / 0.2), j = u * sin(t * 29) * 0.02; return { D: arm('C', [-0.03, -0.13, FRONT + 0.03], [-0.9, 0.42, 0.05], [0, 0, -1], { k: 0.1, m: 0.03, g: [0.7, 0.85], e: [0.75, -0.6, -0.1] }), O: arm('S', [0.24, -0.44, -0.02], [0.35, -0.9, 0.2], [-0.8, 0, 0.3], { w: u, g: [1.35, 1.45], e: [0.9, -0.2, -0.6] }), bend: [lerp(0.12, -0.27, u) + j, 0, 0], hd: [lerp(0.26, -0.42, u) + j, 0, 0], cl: 0.26 * u, fw: -0.12 * u, dip: 0.03 * u }; }],
   // 말에 저절로 붙는 작은 손짓
   t0: [0, 0.55, (t, b, L) => ({ D: arm('S', [0.04 + 0.03 * L.j, -0.365 - 0.035 * b, 0.235 + 0.03 * b], [-0.1, 0.1, 1], [-0.55, 0.85, 0], { g: [0.22, 0.4] }) })],
   t1: [0, 0.5, (t, b, L) => ({ D: arm('S', [-0.01 + 0.03 * L.j, -0.31 - 0.06 * b, 0.26 + 0.02 * b], [-0.28, 0.35 - 0.25 * b, 0.95], [-0.9, 0.2, 0.2], { g: [0.55, 0.85] }) })],
@@ -96,7 +99,7 @@ const GEST = {
 };
 export const MOVES = [...Object.keys(GEST).filter((k) => !/^t\d/.test(k)), 'place'];
 const KEEP = new Set(['cross', 'hips', 'pocket']), // 풀 때까지 이어지는 자세
-  HELD = new Set(['give', 'pin', 'stab']), // 물건을 든 손으로 하는 몸짓
+  HELD = new Set(['give', 'pin', 'stab', 'stone']), // 물건을 든 손으로 하는 몸짓
   HOP = { recoil: [-0.52, 0], stab: [0.95, 0], push: [0.58, 0.1], fall: [-0.75, 0.04], stabbed: [-0.72, 0.84] }, // 반 초 동안 반걸음 움직이는 몸짓 [m/s, 시작하는 때]. 찔린 사람은 무릎이 꺾이며 두 발이 뒤로 끌린다
   HEADY = new Set(['down', 'nod', 'shake', 'sigh', 'laugh', 'away', 'free']); // 손을 쓰지 않는 몸짓: 카메라가 물러설 까닭이 없다
 export const handy = (n) => !!n && !HEADY.has(n);
@@ -146,13 +149,14 @@ const REST = {
   tummy: () => ({ ...REST.belly(), e: [0.75, -0.3, -1] }), // 누워서 배에 얹은 손. 팔꿈치는 바닥에 닿는다
   strap: () => arm('F', [0.265, 1.118, -0.1], [0, 0, 1], [0, -1, 0], { k: 0.06, m: 0.03, g: [0.5, 0.6], e: [0.7, -0.2, -0.8] }), // 팔걸이에 묶인 두 손
 };
-const SEATED = { sit: ['lap', 'lap'], perch: ['edge', 'edge'], crouch: ['knee', 'knee'], kneel: ['knee', ''], prone: ['pillow', 'pillow'], lie: ['tummy', 'floor'], slump: ['slack', 'belly'], bound: ['strap', 'strap'] };
+const SEATED = { sit: ['lap', 'lap'], perch: ['edge', 'edge'], crouch: ['knee', 'knee'], kneel: ['knee', ''], prone: ['pillow', 'pillow'], lie: ['tummy', 'floor'], slump: ['slack', 'belly'], sag: ['slack', 'belly'], bound: ['strap', 'strap'] };
 
 /* ───── 손에 드는 물건. 손목이 원점, 손가락 쪽 -Y, 엄지 쪽 +Z, 손바닥 쪽 +X(오른손. 왼손은 뒤집는다)
    pose 드는 손의 자리, up 이면 늘 곧게 선다(등불, 우산, 가방) ───── */
 const GOLD = '#c8a95a', STEEL = '#c9ccd2', IRON = '#5a5f6a', WOOD = '#6b4630', INK = '#16161b', PAPER = '#f3efe6',
-  MATS = { [GOLD]: [0.3, 1], [STEEL]: [0.26, 1], [IRON]: [0.42, 1], [WOOD]: [0.55, 2], [INK]: [0.42], [PAPER]: [0.85], '#4a2e1f': [0.5], '#e8d3b0': [0.85], '#26324a': [0.7], '#b3122a': [0.6], '#f4f1e6': [0.8], '#3f6b3a': [0.75], '#1d2230': [0.55], '#8f1f2b': [0.7], '#cdb58a': [0.9], '#f4e9cf': [0.85] },
-  lit = new THREE.MeshBasicMaterial({ color: 0xffc46a });
+  MATS = { [GOLD]: [0.3, 1], [STEEL]: [0.26, 1], [IRON]: [0.42, 1], [WOOD]: [0.55, 2], [INK]: [0.42], [PAPER]: [0.85], '#4a2e1f': [0.5], '#e8d3b0': [0.85], '#26324a': [0.7], '#b3122a': [0.6], '#f4f1e6': [0.8], '#3f6b3a': [0.75], '#1d2230': [0.55], '#0e0b15': [0.2], '#8f1f2b': [0.7], '#cdb58a': [0.9], '#f4e9cf': [0.85] },
+  lits = {},
+  lit = (c = 0xffc46a) => (lits[c] ??= new THREE.MeshBasicMaterial({ color: c }));
 const ITEM = {
   phone: { g: () => [rbox(INK, 0.009, 0.15, 0.072, 0.004, 0, 0, 0), box('#1d2230', 0.0015, 0.13, 0.062, 0.005, 0.004, 0)], at: [0.03, -0.1, 0.012], r: [0.25, 0, 0], grip: [0.55, 0.75], pose: () => arm('H', [0.092, 0.095, 0.035], [-0.05, 0.93, -0.3], [-1, 0, 0.12], { k: 0.085, m: 0.03, e: [0.55, -0.8, 0.25] }) },
   radio: { g: () => [rbox(INK, 0.034, 0.058, 0.14, 0.006, 0, 0, 0), box(IRON, 0.002, 0.04, 0.04, 0.018, 0, 0.02), cyl(INK, 0.005, 0.006, 0.13, 0, 0, 0, 7).rotateX(PI / 2).translate(-0.004, 0.018, 0.135), box('#b3122a', 0.003, 0.006, 0.006, 0.018, 0.018, 0.055)], at: [0.036, -0.078, 0.048], grip: [1.4, 1.5], pose: (say) => (say ? arm('H', [-0.01, -0.02, 0.225], [-0.85, 0.42, 0.3], [-0.35, 0.2, -0.91], { k: 0.085, e: [0.6, -0.9, 0] }) : arm('S', [-0.07, -0.16, 0.25], [-0.62, 0.3, 0.72], [-0.75, 0.3, -0.58], {})) }, // 들을 때는 턱 밑에 들고 기다린다
@@ -169,6 +173,8 @@ const ITEM = {
   lantern: { g: () => [ringG(IRON, 0.035, 0.0035, 0, 0, 0), cyl(IRON, 0.035, 0.055, 0.03, 0, -0.06, 0, 12), cyl(IRON, 0.058, 0.058, 0.022, 0, -0.225, 0, 12), ...[0, 1, 2, 3].map((i) => cyl(IRON, 0.0035, 0.0035, 0.14, cos(i * 1.571) * 0.048, -0.145, sin(i * 1.571) * 0.048, 5))], glow: () => cyl('#fff', 0.03, 0.034, 0.1, 0, -0.145, 0, 10), at: [0.03, -0.1, 0], grip: [1.35, 1.45], up: 1, light: [0xffb060, 0.14], pose: () => arm('S', [0.05, -0.36, 0.25], [-0.1, -0.5, 0.9], [-1, 0, 0], {}) },
   knife: { g: () => [rbox(INK, 0.02, 0.026, 0.11, 0.006, 0, 0, -0.005), box(IRON, 0.026, 0.045, 0.008, 0, 0, 0.055), box(STEEL, 0.004, 0.028, 0.17, 0, 0, 0.145), cyl(STEEL, 0.0005, 0.014, 0.04, 0, 0, 0, 4).scale(0.15, 1, 1).rotateX(PI / 2).translate(0, 0, 0.248)], at: [0.03, -0.083, 0.0], grip: [1.3, 1.4], pose: () => arm('S', [0.08, -0.47, 0.1], [0, -1, 0.35], [-1, 0, 0], {}) },
   lighter: { g: () => [rbox(STEEL, 0.014, 0.034, 0.05, 0.004, 0, 0, 0), box(IRON, 0.012, 0.014, 0.012, 0, -0.006, 0.031)], glow: () => orb('#fff', 0.008, 0, 0.004, 0.052, 0.8, 0.8, 1.9, 7, 6), at: [0.028, -0.105, 0.03], grip: [0.85, 1.05], light: [0xffa040, 0.05], pose: () => arm('S', [-0.05, -0.27, 0.25], [-0.45, 0.2, 0.85], [-0.85, 0.15, -0.4], {}) },
+  // 검은 돌 조각: 모난 덩이 셋이 어긋나 붙고 갈라진 틈에서 보랏빛이 샌다. 펼친 손바닥 위에 한 뼘 떠서 곧게 선다
+  shard: { g: () => [[0.056, 0.02, 0.017, 0, 0, 0, 0], [0.031, 0.012, 0.01, 0.5, 0.2, 0.016, -0.004], [0.027, 0.011, 0.01, -0.42, -0.45, 0.02, 0.005]].map(([x, y, z, a, b, d, e]) => paint(new THREE.OctahedronGeometry(1).scale(x, y, z).translate(x, 0, 0).rotateZ(a).rotateY(b).translate(d, e, 0), '#0e0b15')), glow: () => new THREE.OctahedronGeometry(1).rotateX(PI / 4).scale(0.052, 0.0165, 0.014).translate(0.056, 0, 0), lit: 0xb478ff, at: [0.036, -0.09, 0], grip: [0.22, 0.32], light: [0xa060ff, 0.12], pose: () => arm('S', [-0.08, -0.25, 0.32], [-0.3, 0.14, 0.94], [-0.12, 0.99, -0.1], { e: [0.7, -0.75, -0.1] }) },
   // 쇠사슬 뭉치: 쥔 손 아래로 두 겹의 고리가 60cm 늘어지고 그 끝에 자물쇠가 달렸다
   chain: { g: () => [...[[0.3, 0.05, 0.008, 0], [0.235, 0.036, -0.012, 0.9]].flatMap(([h, w, x, yaw]) => Array.from({ length: Math.round(h * 76) }, (_, i) => { const u = ((i + 0.5) / Math.round(h * 76)) * 2 - 1; return ringG(IRON, 0.0165, 0.0046, 0, 0, 0).rotateX(PI / 2).scale(0.72, 1.3, 1).rotateY(i % 2 ? PI / 2 : 0).rotateX(Math.abs(u) < 0.06 ? PI / 2 : 0).translate(0, -h * 2 * (1 - Math.abs(u)) - 0.01, Math.sign(u) * w * Math.sqrt(1 - Math.abs(u)) * 0.5).rotateY(yaw).translate(x, 0, 0); })), ringG(STEEL, 0.019, 0.0048, 0, 0, 0).rotateX(PI / 2).scale(1, 1.35, 1).translate(0.008, -0.62, 0), rbox(GOLD, 0.056, 0.05, 0.022, 0.005, 0.008, -0.662, 0), cyl(INK, 0.005, 0.005, 0.024, 0, 0, 0, 7).rotateX(PI / 2).translate(0.008, -0.662, 0)], at: [0.03, -0.1, 0], grip: [1.4, 1.5], up: 1, pose: () => arm('S', [0.04, -0.4, 0.17], [-0.1, -0.6, 0.8], [-1, 0, 0], {}) },
   case: { g: () => [rbox('#4a2e1f', 0.1, 0.3, 0.42, 0.018, 0, -0.19, 0), box('#3a2418', 0.102, 0.008, 0.424, 0, -0.1, 0), ringG(INK, 0.045, 0.008, 0, 0, 0).rotateZ(PI / 2).scale(1, 0.75, 1.25).translate(0, -0.03, 0), ...[-0.12, 0.12].map((z) => box(GOLD, 0.006, 0.03, 0.03, 0.052, -0.1, z))], at: [0.02, -0.095, 0], grip: [1.4, 1.5], up: 1, pose: () => null },
@@ -186,7 +192,7 @@ function item(n, X) {
     r = new THREE.Group();
   b.castShadow = b.receiveShadow = true;
   r.add(b);
-  if (q.l) r.add(new THREE.Mesh(q.l, lit));
+  if (q.l) r.add(new THREE.Mesh(q.l, lit(I.lit)));
   if (X === 'L') r.scale.x = -1;
   o.add(r);
   o.userData = { n, I, X };
@@ -805,7 +811,8 @@ function legs(A, s, q, ...F) {
 }
 // 이 몸짓에 쓰는 손: 든 것이 없는 손. 둘 다 비었으면 오른손
 function main(A, L) {
-  if (HELD.has(L.n)) return !has(A, 'R', L.t0) && has(A, 'L', L.t0) ? 'L' : 'R';
+  const X = HELD.has(L.n) && ['R', 'L'].find((X) => has(A, X, L.t0));
+  if (X) return X;
   return busy(A, 'R', L.t0) && !busy(A, 'L', L.t0) ? 'L' : 'R';
 }
 const has = (A, X, t) => {

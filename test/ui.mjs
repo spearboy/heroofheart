@@ -29,7 +29,7 @@ ok('기지 안내', E('hint').textContent.startsWith('F')); {
   T.me().won.fill(1); tap('KeyS'); tap('KeyS'); tap('KeyS'); run(2); ok('4장은 네크로스 한 명', html().includes(Q2.BOSS[9].ko) && html().split('class="foe').length === 2);
   tap('Digit1'); run(2); ok('빌런 소개', html().includes(Q2.BOSS[9].text) && html().includes('바로 시작') && !html().includes('함께할 사람 모으기'));
   G.net.live = true; run(1); ok('방에서는 모으기도 보임', html().includes('함께할 사람 모으기')); G.net.live = false; tap('KeyA'); tap('KeyS'); tap('Digit2'); tap('Digit1'); run(3); T.me().won.fill(0); ok('바로 시작', E('panel').hidden && R2.RAID.st === 'intro' && R2.RAID.k === 1);
-  run(60 * 7); ok('빌런 체력 막대', !E('boss').hidden && E('bn').textContent.includes(Q2.BOSS[1].ko)); R2.stopRaid(); run(2); ok('끝나면 막대도 사라짐', E('boss').hidden);
+  for (let i = 0; i < 1200 && R2.RAID.st !== 'fight'; i++) run(1); run(1); ok('빌런 체력 막대', !E('boss').hidden && E('bn').textContent.includes(Q2.BOSS[1].ko)); R2.stopRaid(); run(2); ok('끝나면 막대도 사라짐', E('boss').hidden);
   S.hp = S.hpMax; S.down = 0; S.p.set(b.x, 1.1, b.z + 9.4); S.v.set(0, 0, 0); S.prev.copy(S.p); run(40); tap('KeyF'); tap('KeyA'); tap('KeyF'); tap('KeyF'); while (!html().includes('class="on">임무')) { tap('KeyD'); run(1); } tap('KeyF');
 }
 tap('KeyF'); ok('임무 창', !E('panel').hidden && E('panel').innerHTML.includes('기지') && E('panel').innerHTML.includes('class="goal"')); tap('Digit1');

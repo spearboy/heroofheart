@@ -953,3 +953,102 @@ export const SCENE = {
     { t: 6, set: 'ruin', h: 18.6, black: true, role: ['HEART OF HERO', '그날 불 속으로 들어간 다섯 사람'] },
   ],
 };
+
+/* ───── 레이드의 앞뒤: 싸울 자리에서 간부와 내 영웅이 사람의 몸으로 마주 선다. raid.js 가 그때그때 짜서 튼다 ─────
+   간부마다 { in 첫마디의 [표정, 몸짓], to 영웅마다 다른 첫마디의 것, re 대답하는 영웅 다섯의 표정, st 쓰러진 자세, end 마지막 말마다의 [표정, 몸짓] } */
+const DUEL = [
+  { in: ['anger', 'recoil'], to: { 0: ['shock', 'open'], 1: ['wry', 'shrug'] }, re: ['wry', 'wry', 'anger', 'guilt', 'firm'], st: 'sag', end: [['guilt'], ['sad', 'shake']] },
+  { in: ['wry', 'nod'], to: { 0: ['firm', 'shake'], 4: ['warm', 'chest'] }, re: ['firm', 'anger', 'sad', 'wry', 'broken'], st: 'knees', end: [['shock', 'shake'], ['guilt', 'down']] },
+  { in: ['firm', 'chop'], to: { 0: ['anger', 'open'], 3: ['wry', 'point'] }, re: ['anger', 'firm', 'sad', 'anger', 'firm'], st: 'kneel', end: [['guilt', 'shake'], ['sad', 'nod']] },
+  { in: ['warm', 'open'], to: { 2: ['broken', 'reach'] }, re: ['guilt', 'firm', 'broken', 'wry', 'sad'], st: 'knees', end: [['guilt'], ['sad', 'shake']] },
+  { in: ['firm', 'nod'], to: { 1: ['wry', 'nod'], 3: ['shock', 'chin'] }, re: ['anger', 'guilt', 'firm', 'wry', 'firm'], st: 'kneel', end: [['sad', 'shake']] },
+  { in: ['wry', 'chin'], to: { 0: ['wry', 'shake'], 2: ['guilt', 'nod'] }, re: ['guilt', 'firm', 'anger', 'sad', 'firm'], st: 'sag', end: [['broken', 'shake']] },
+  { in: ['wry', 'open'], to: { 0: ['wry', 'nod'], 2: ['wry', 'shrug'] }, re: ['sad', 'firm', 'shock', 'firm', 'firm'], st: 'knees', end: [['broken', 'down'], ['sad', 'shake']] },
+  { in: ['firm', 'chop'], to: { 1: ['wry', 'shake'], 3: ['shock', 'chin'] }, re: ['anger', 'guilt', 'anger', 'wry', 'firm'], st: 'kneel', end: [['anger', 'shake'], ['guilt', 'down']] },
+  { in: ['warm', 'reach'], to: { 4: ['warm', 'nod'] }, re: ['firm', 'anger', 'anger', 'wry', 'broken'], st: 'sag', end: [['warm'], ['sad', 'nod'], ['warm', 'point']] },
+  { in: ['firm'], to: { 0: ['warm', 'nod'], 1: ['wry', 'shake'], 2: ['warm', 'chest'], 3: ['anger', 'point'], 4: ['warm', 'nod'] }, re: ['firm', 'wry', 'anger', 'wry', 'broken'], st: 'sag', end: [['sad', 'reach']] },
+];
+const SPOT = (p, a) => (f, s, y = 0) => V(p.x + sin(a) * f + cos(a) * s, y, p.z + cos(a) * f - sin(a) * s), // 간부가 선 p 에서 영웅 쪽(a)으로 f, 그 옆으로 s
+  heart = (r, o) => r.acts[0][0].boss.p.J.chest.getWorldPosition(o);
+// 대면: 영웅이 걸어와 마주 서고, 첫마디와 대답 L [[때, 글, 초], …]을 주고받은 뒤, 간부가 검은 돌 조각을 꺼내 h 초에 가슴에 댄다. sd 카메라가 서는 쪽, c 간부의 빛깔
+// 네크로스는 조각이 아니라 돌이 벌써 심장 자리에 있다: 꺼내지 않고 제 가슴을 짚는다
+export function duel(k, ci, p, a, sd, L, h, c) {
+  const D = DUEL[k],
+    [f, g] = D.to[ci] || D.in,
+    at = SPOT(p, a),
+    X = k === 3 || k === 9 ? 'L' : 'R', // 지팡이를 짚은 사람은 왼손으로
+    it = at(0.35, 0, 1.3),
+    e1 = V(),
+    ht = V(),
+    e2 = V();
+  return {
+    t: h + 3,
+    open: L[0][0] + 0.8,
+    cam: [at(5.2, 2.1 * sd, 1.5), at(4.3, 1.7 * sd, 1.45), at(1.3, 0, 1.2), at(1.2, 0, 1.25), 40],
+    cast: [
+      { w: 10 + k, p: at(0, 0), y: a + 1.5 * sd, move: [[0.15, at(0, 0), a]], do: [...(k < 9 ? [[h - 1.35, X > 'L' ? 'hold' : 'holdL', 'shard']] : []), [h - 0.42, 'stone']], look: k < 9 ? [[h - 0.95, it], [h, ci]] : [] },
+      { w: ci, p: at(3.5, 0), y: a + PI, move: [[0.05, at(2.3, 0), a + PI]] },
+    ],
+    say: [
+      [L[0][0], 10 + k, L[0][1], ci, , [f, D.re[ci]], g, , L[0][2]],
+      [L[1][0], ci, L[1][1], 10 + k, , [D.re[ci]], , , L[1][2]],
+    ],
+    cuts: k < 9 ? [[h - 0.9, 0.86, e1, , it, , 26, 0.05], [h - 0.04, 9, e2, , ht, , 38, 0.1]] : [[h - 0.9, 9, e2, , ht, , 38, 0.1]],
+    fx: [
+      [h, (s, r) => {
+        heart(r, ht);
+        r.acts[0][0].fe = ['shock', 1e9, 1];
+        ring(ht, V(sin(a), 0, cos(a)), 2.6, 0.5, c);
+        for (let i = 0; i < 26; i++) emit(ht, V(rv() * 5, 1 + Math.random() * 4, rv() * 5), { k: K.streak, c: i % 3 ? c : 0xe8d8ff, size: 0.05, life: 0.5, drag: 2, add: 1, a: 1 });
+        bend(ht, 5, 0.7, 0.45);
+        sfx('orb', null, 1.3, 0.7);
+        sfx('heart', null, 1.6);
+        G.shake = 0.45;
+      }],
+    ],
+    each: (s, q, dt, r) => {
+      const b = r.acts[0][0];
+      if (q < h - 1) return;
+      // 손에 든 조각, 그다음에는 가슴과 얼굴을 따라간다
+      if (b.kept?.[X]) b.kept[X].getWorldPosition(it).y += 0.05;
+      else heart(r, it);
+      e1.copy(at(0.66, 0.26 * sd)).sub(p).add(it).setY(it.y + 0.2);
+      heart(r, ht).y += 0.25;
+      e2.copy(at(1.65, 0.55 * sd)).sub(p).add(ht).setY(ht.y - 0.3);
+      if (q < h) {
+        flash(it, 0xa060ff, k < 9 ? 0.1 : 0.3 * (1 + q - h), 1);
+        if (k < 9 && Math.random() < dt * 24) emit(it, V(rv() * 0.12, 0.2 + Math.random() * 0.2, rv() * 0.12), { c: 0xa060ff, size: 0.008, life: 0.6, add: 1, a: 0.9 });
+        return;
+      }
+      flash(heart(r, e1), c, 0.25 + 0.35 * Math.exp((h - q) * 5), 1);
+      if (Math.random() < dt * 34) emit(e1, V(rv() * 1.2, 1.5 + Math.random() * 2, rv() * 1.2), { c: Math.random() < 0.3 ? 0xe8d8ff : c, size: 0.09, life: 0.7, drag: 1, add: 1, a: 0.9 });
+    },
+  };
+}
+// 마지막 말: 거인의 몸이 무너진 자리에 사람이 남아 W [[때, 글, 초], …]를 말한다. 말이 끝난 tw 초에 조각(fly 가 지금 자리)이 가슴에서 나와 하늘로 날아가고, 그것을 본 영웅의 혼잣말 see [때, 글, 초]이 있으면 잇는다
+export function farewell(k, ci, p, a, sd, W, tw, see, fly) {
+  const D = DUEL[k],
+    at = SPOT(p, a),
+    lt = Math.max(W[0][0] + 0.3, W.at(-1)[0] - 0.25),
+    [e1, e2, ht] = [V(), V(), V()],
+    far = k === 9 && ci ? at(6, 4 * sd, 2.2) : null; // 네크로스는 마지막에 애셔를 찾는다. 앞에 선 사람이 애셔가 아니면 다른 데를 본다
+  return {
+    t: tw + 12,
+    open: W[0][0] + 0.3,
+    cam: [at(1.1, 4 * sd, 0.95), at(1, 1.2 * sd, 1), at(0.85, 0, 0.8), at(0.8, 0, 0.9), 42],
+    cast: [
+      { w: 10 + k, p: at(0, 0), y: a, st: D.st, look: [...(far ? [[0, far]] : []), ...(k < 9 ? [[tw + 0.15, fly]] : [])] },
+      { w: ci, p: at(3.1, 0), y: a + PI, move: [[0, at(1.95, 0), a + PI]], look: k < 9 ? [[tw + 0.25, fly]] : [] },
+    ],
+    say: [...W.map(([t, x, d], i) => [t, 10 + k, x, far ? -1 : ci, , [D.end[i][0], 'firm'], D.end[i][1], , d]), ...(see ? [[see[0], ci, see[1], -1, , ['shock'], 'chest', , see[2]]] : [])],
+    // 마지막 한마디는 앞에 선 영웅의 몸을 걷어 내고 얼굴만 잡는다
+    cuts: k < 9 ? [[lt, tw - lt, e1, e2, ht, , 30, 0.2], [tw, see ? see[0] - tw : 9, at(1.5, 1.5 * sd, 0.6), , fly, , 46, 0.1]] : [[lt, W[0][2] + 1, at(0.75, 2.1 * sd, 0.85), at(0.7, 1.8 * sd, 0.85), at(0.35, 0, 0.8), at(0.3, 0, 0.82), 34, 0.15]], // 네크로스가 내미는 손이 앞에서 보면 얼굴을 가린다: 옆에서 잡는다
+    each: (s, q, dt, r) => {
+      if (q > lt && ht.y) return; // 컷이 시작될 때의 얼굴 자리에 카메라를 세운다
+      r.acts[0][0].boss.J.head.getWorldPosition(ht);
+      const o = SPOT(ht, a);
+      e1.copy(o(1.45, 0.6 * sd, ht.y - 0.06));
+      e2.copy(o(1.25, 0.5 * sd, ht.y - 0.04));
+    },
+  };
+}

@@ -45,12 +45,12 @@ BOSS[9].all.push(...BOSS.slice(0, 9).map((b) => ({ ...b.last, el: b.el, c: b.c }
 /* 속성 효과 */
 const _p = V(),
   _v = V();
-// 속성별 터짐. k 크기(0.2 아래는 장판 위에 흩날리는 잔결)
-export function elFx(el, p, k = 1) {
+// 속성별 터짐. k 크기(0.2 아래는 장판 위에 흩날리는 잔결), hold 조각이 남는 시간의 배율
+export function elFx(el, p, k = 1, hold = 1) {
   const n = (x) => Math.max(1, (x * k) | 0),
     big = k > 0.5,
     up = (m, c, size, sp, h, o) => {
-      for (let i = 0; i < n(m); i++) emit(p, _v.set(rv() * sp, h * (0.4 + Math.random()), rv() * sp), { c: Array.isArray(c) ? c[i % c.length] : c, size, life: 1, drag: 1, a: 0.95, ...o });
+      for (let i = 0; i < n(m); i++) emit(p, _v.set(rv() * sp, h * (0.4 + Math.random()), rv() * sp), { c: Array.isArray(c) ? c[i % c.length] : c, size, drag: 1, a: 0.95, ...o, life: (o.life || 1) * hold });
     },
     pillar = (h, c, life = 0.55, w = 0.9) => big && surface(K.column, p, { size: w * (0.6 + k * 0.5), x: V(0, h * (0.6 + k * 0.4), 0), c, life, a: 0.9 });
   if (el === 'fire') {
@@ -252,7 +252,7 @@ export async function bossRig(k) {
       if (act && ACT[act]) {
         const [a, z] = ACT[act],
           u = m.down > 0 ? 1 : clamp(m.at / m.w, 0, 1),
-          hit = m.down > 0 ? m.up || 0 : smooth(clamp((m.at - m.w * 0.86) / (m.w * 0.14), 0, 1)),
+          hit = m.down > 0 ? 0 : smooth(clamp((m.at - m.w * 0.86) / (m.w * 0.14), 0, 1)),
           e = m.down > 0 ? 1 : smooth(clamp(u * 1.7, 0, 1)) * (1 - smooth(clamp((m.at - m.w - 0.55) / 0.6, 0, 1)));
         for (const n of KEYS) for (let i = 0; i < T[n].length; i++) T[n][i] = lerp(T[n][i], lerp(a[n][i], z[n][i], hit), e);
         k = hit > 0 && m.at < m.w + 0.3 ? 26 : 10;

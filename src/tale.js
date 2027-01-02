@@ -18,7 +18,7 @@ import { streamCity } from './city.js';
 import { lettering } from './letters.js';
 import { initAudio, sfx } from './audio.js';
 import { me } from './stats.js';
-import { fit, scene } from './view.js';
+import { fit, scene, warm } from './view.js';
 import { U as SURF } from './surface.js';
 import { loadStory, storyProp } from './storyProps.js';
 import { SHIP, loadShip, ship, shipOn } from './ship.js';
@@ -124,7 +124,11 @@ export async function prep(n) {
       R.root.visible = R.scarf.visible = false;
       return [w, { R, s }];
     }),
-  ).then((L) => new Map(L));
+  ).then(async (L) => {
+    // 레이드의 두 배우는 셰이더까지 준비하고 넘긴다: 첫 레이드에서 대면의 첫 화면이 0.7~1.4초 멈췄다. 1.2초 넘게는 기다리지 않는다
+    if (n === 'duel') await Promise.race([Promise.allSettled(L.map(([, a]) => a && warm((a.boss || a.R).root))), new Promise((r) => setTimeout(r, 1200))]);
+    return new Map(L);
+  });
   if (SCENE[n].some((s) => s.props)) await loadStory(); // 소품이 단순한 도형으로 먼저 보였다가 바뀌지 않게
   if (SCENE[n].some((s) => s.set === 'ship')) await loadShip();
   await loadRoom([...new Set(SCENE[n].map((s) => s.set).filter(isRoom))]);
@@ -140,18 +144,26 @@ const stage = (k) => {
   if (!far && G.taleP !== MID) streamCity(MID.x, MID.z, true);
   G.taleP = far || MID;
 };
+// 불러 둔 배우를 치운다
+export const dismiss = (n) => {
+  casts[n]?.then((c) => {
+    for (const a of c.values()) a && (strikeSet(a), (a.boss || a.R).dispose());
+  }, () => {});
+  delete casts[n];
+};
 // n 장면을 튼다. 끝나거나 건너뛰면 done
-export async function play(n, done) {
+// 레이드의 앞뒤 장면은 { here 싸우는 자리, clock 장면의 초를 돌려주는 함수, hint }를 준다: 지금 시각과 날씨 그대로 그 자리에서 레이드의 시계를 따라 돌고, 멈추고 배우를 치우는 일(dismiss)도 raid.js 가 한다
+export async function play(n, done, { here, clock, hint } = {}) {
   stopTale();
-  const me0 = (run = { n, shots: SCENE[n], i: -1, t: 1e9, wait: 0.5, done, was: { rain: T.rain, wet: T.wet, cloud: T.cloud, fog: T.fog, near: SURF.uNear.value } });
+  const me0 = (run = { n, shots: SCENE[n], i: -1, t: 1e9, wait: 0.5, done, clock, was: { rain: T.rain, wet: T.wet, cloud: T.cloud, fog: T.fog, near: SURF.uNear.value } });
   G.tale = film;
-  G.taleP = MID;
+  G.taleP = here || MID;
   G.taleQ = _q;
   for (const k in keys) keys[k] = false;
   G.closePanel?.();
   if (S.mode === 'play') document.body.classList.add('cine');
   $('tale').className = 'on dark';
-  $('skip').textContent = S.mode === 'play' ? 'Enter 키로 건너뛰기' : '아무 키나 누르면 건너뜁니다';
+  $('skip').textContent = hint ?? (S.mode === 'play' ? 'Enter 키로 건너뛰기' : '아무 키나 누르면 건너뜁니다');
   if (navigator.userActivation?.hasBeenActive) initAudio();
   const c = await prep(n).catch(() => new Map());
   if (run !== me0) return;
@@ -159,18 +171,16 @@ export async function play(n, done) {
   run.cast = c;
 }
 export function stopTale(skip) {
-  if (!run) return;
+  if (!run || (skip && run.clock)) return; // 레이드의 장면을 넘기는 키는 raid.js 가 받는다(함께 할 때는 방장의 시계를 따른다)
   const r = run;
   run = null;
   G.tale = G.taleP = G.dof = G.rimAt = null;
   if (r.cut) SURF.uNear.value = r.was.near;
   delete r.was.near;
-  Object.assign(T, r.was);
+  if (!r.clock) Object.assign(T, r.was);
   G.viewH = null;
-  casts[r.n]?.then((c) => {
-    for (const a of c.values()) a && (strikeSet(a), (a.boss || a.R).dispose());
-  });
-  delete casts[r.n];
+  if (!r.clock) dismiss(r.n);
+  else for (const a of r.cast?.values() || []) a && ((a.boss || a.R).root.visible = false), a?.R && (a.R.scarf.visible = false);
   circus('ruin');
   ship(false);
   room(null);
@@ -181,7 +191,7 @@ export function stopTale(skip) {
   $('tale').className = '';
   talk(null, '');
   if (G.me) G.me.scarf.visible = !!G.me.ch.ribbon && !(cam.fp && S.mode === 'play');
-  if (S.mode === 'play') {
+  if (S.mode === 'play' && !r.clock) {
     G.dark = 1;
     streamCity(S.p.x, S.p.z, true);
     streamStatics(true);
@@ -227,7 +237,8 @@ const joint = (x, n) => (x[0].boss ? x[0].boss.J[n] : x[0].R[n]),
   yawOf = (x) => x[0].yaw ?? x[0].s?.yaw ?? x[1].y, // 샷 안에서 몸을 돌렸으면 돌린 방향
   find = (r, w) => (w == null ? null : r.acts.find((x) => x[1].w === w && !x[1].swing) || null), // 번호나 이름으로 배우를 찾는다
   near = (r, a) => r.acts.filter((x) => x !== a).sort((x, y) => x[2].distanceToSquared(a[2]) - y[2].distanceToSquared(a[2]))[0] || null,
-  beats = (text, q) => [q + 0.1, ...[...text].flatMap((ch, j) => (/[.,?!]/.test(ch) && j < text.length - 3 ? [q + 0.125 * (j + 1) + 0.12] : []))]; // 말의 마디: 첫마디와 쉼표, 마침표 뒤
+  spanOf = (L) => L[8] ?? talkT(L[2]), // 줄을 말하는 초. 레이드의 대사(아홉째 값)는 싸움의 시계에 맞춰 조금 빨리 말한다
+  beats = (text, q, D) => [q + 0.1, ...[...text].flatMap((ch, j) => (/[.,?!]/.test(ch) && j < text.length - 3 ? [q + ((D - 1) / text.length) * (j + 1) + 0.12] : []))]; // 말의 마디: 첫마디와 쉼표, 마침표 뒤
 // i 번째 줄을 말할 사람에게 카메라가 간다. 듣는 사람은 바로 앞에 말한 사람, 없으면 가장 가까운 사람
 const STRICT = /^(open|c[5-9])$/, // 이 장면들은 어깨 너머 컷을 더 가려서 쓴다(그렇게 찍어 확인한 장면들)
   HOOD = [0.4, -0.2], // 두건 쓴 얼굴을 혼자 잡을 때: 카메라가 옆으로 비켜서는 거리와 눈높이에서 내려가는 높이(m)
@@ -236,7 +247,7 @@ const STRICT = /^(open|c[5-9])$/, // 이 장면들은 어깨 너머 컷을 더 �
 function cue(r, s, i) {
   const [q, w, text, to] = s.say[i],
     sp = find(r, w),
-    D = talkT(text),
+    D = spanOf(s.say[i]),
     end = q + D + 0.3;
   if (sp && sp !== r.sp) r.ls = r.sp || near(r, sp);
   if (to !== undefined) r.ls = r.acts.find((x) => x[1].w === to) || null; // 줄에 듣는 사람을 적었으면 그 사람을 본다(없는 번호면 혼잣말)
@@ -245,7 +256,7 @@ function cue(r, s, i) {
   r.spD = D;
   r.rev = s.say[i][4];
   r.spE = (s.say[i + 1]?.[0] ?? s.t) - end > 1.3 ? end : 1e9; // 말이 끝나고 틈이 길면 넓은 화면으로 돌아간다
-  r.beat = sp ? beats(text, q) : [];
+  r.beat = sp ? beats(text, q, D) : [];
   // 손이 보여야 하는 줄은 허리까지 담는다: 적어 둔 몸짓은 넉넉히, 저절로 나온 손짓은 조금만
   const lens = (x) => Math.max(1, ...(x?.[0].A?.L || []).filter((L) => handy(L.n) && L.t0 > q - 0.9 && L.t0 < q + D).map((L) => (/^t\d/.test(L.n) ? 1.12 : 1.55)));
   r.med = [lens(sp), lens(r.ls)];
@@ -255,13 +266,14 @@ const HUNG = (c) => c.swing || /^hang/.test(c.st);
 function rehearse(r, s) {
   const L = new Map(r.acts.map((x) => [x, []])),
     last = { sp: null, ls: null };
-  for (const [t, w, text, to, rev, , g, h] of s.say || []) {
-    const sp = find(r, w),
-      D = talkT(text);
+  for (const row of s.say || []) {
+    const [t, w, text, to, rev, , g, h] = row,
+      sp = find(r, w),
+      D = spanOf(row);
     if (sp && sp !== last.sp) last.ls = last.sp || near(r, sp);
     if (to !== undefined) last.ls = find(r, to);
     last.sp = sp;
-    if (sp) L.get(sp).push([t, D, beats(text, t), g, true, text, last.ls, rev]);
+    if (sp) L.get(sp).push([t, D, beats(text, t, D), g, true, text, last.ls, rev]);
     const ls = sp ? last.ls : r.acts[0];
     if (ls) L.get(ls).push([t, D, [], sp ? h : h || g, false, text, sp, rev]);
   }
@@ -407,11 +419,12 @@ function body(x, r, q, dt) {
 }
 // 표정: 카메라가 말하는 사람에게 갈 때 그 줄의 감정을 말하는 얼굴과 듣는 얼굴에 싣는다 [감정, 말이 끝나는 때, 세기]
 function mood(r, s, i) {
-  const [q, , text, , , F] = s.say[i];
+  const [q, , , , , F] = s.say[i],
+    end = q + spanOf(s.say[i]);
   if (!F) return;
   const ls = r.sp ? r.ls : r.acts[0]; // 해설이 흐르는 동안에는 화면의 첫 배우가 듣는 얼굴을 한다
-  if (F[0] && r.sp) r.sp[0].fe = [F[0], q + talkT(text), 1];
-  if (F[1] && ls) ls[0].fe = [F[1], q + talkT(text), 0.8];
+  if (F[0] && r.sp) r.sp[0].fe = [F[0], end, 1];
+  if (F[1] && ls) ls[0].fe = [F[1], end, 0.8];
 }
 // 말하는 동안은 온전히, 말이 끝나면 천천히 풀려 옅게 남는다(같은 자리의 대화가 이어지는 동안). 고개도 감정만큼 숙이거나 든다
 function mien(x, q, dt) {
@@ -461,6 +474,7 @@ function film(eye, dt) {
       if (r.acts?.length && _k.length() < 14) G.dof = [eye.position.distanceTo(_q), 0.0055, 1.2]; // 넓게 찍을 때도 먼 배경은 조금 흐린다
       if (face) close(eye, r, s, e);
     };
+  if (r.clock) r.wait = -r.clock();
   if (!r.cast || r.wait > 0) {
     // 배우와 도시가 준비될 때까지 어둡게 둔다
     if (r.cast) r.wait -= dt;
@@ -498,23 +512,31 @@ function film(eye, dt) {
       $('role').children[1].textContent = s.role[1];
     }
   }
-  const s = r.shots[r.i],
-    q = r.t,
+  const s = r.shots[r.i];
+  if (r.clock) {
+    // 늦게 들어온 사람도, 시계가 다시 맞춰진 사람도 모두와 같은 데를 본다. 벌써 끝난 말은 띄우지 않는다
+    r.t = r.clock();
+    while (r.say < s.say.length && r.t > s.say[r.say][0] + spanOf(s.say[r.say])) r.cue = Math.max(r.cue, ++r.say);
+  }
+  const q = r.t,
     e = CALM ? 0.5 : clamp(q / s.t, 0, 1);
   G.viewH = s.h;
-  T.rain = s.rain || 0;
-  T.wet = s.rain ? 1 : 0.25;
-  T.cloud = s.rain ? 0.6 : 0.2;
-  T.fog = s.fog ?? r.was.fog;
+  if (!r.clock) {
+    T.rain = s.rain || 0;
+    T.wet = s.rain ? 1 : 0.25;
+    T.cloud = s.rain ? 0.6 : 0.2;
+    T.fog = s.fog ?? r.was.fog;
+  }
   while (s.fx && r.fx < s.fx.length && q >= s.fx[r.fx][0]) s.fx[r.fx++][1](s, r);
   s.each?.(s, q, dt, r);
   if (s.set === 'burn' && (r.gawk = (r.gawk || 0) - dt) < 0) (r.gawk = 1), onlook();
   while (s.say && r.say < s.say.length && q >= s.say[r.say][0]) {
-    const [t0, w, text] = s.say[r.say++],
+    const [t0, w, text] = s.say[r.say],
+      D = spanOf(s.say[r.say++]),
       nx = s.say[r.say];
-    talk(w, text, Math.min((nx ? nx[0] - (nx[1] !== w ? LEAD : 0) : s.t - 0.35) - t0, talkT(text) + 0.35)); // 다 읽을 만큼만 띄운다. 말이 없는 동안은 자막도 없다
+    talk(w, text, Math.min((nx ? nx[0] - (nx[1] !== w ? LEAD : 0) : s.t - 0.35) - t0, D + 0.35)); // 다 읽을 만큼만 띄운다. 말이 없는 동안은 자막도 없다
     const who = find(r, w);
-    if (who && faceR(who[0])) faceR(who[0]).say = [text, talkT(text)]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf). 카메라는 먼저 가도 입은 자막과 함께 뗀다
+    if (who && faceR(who[0])) faceR(who[0]).say = [text, D]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf). 카메라는 먼저 가도 입은 자막과 함께 뗀다
   }
   while (s.say && r.cue < s.say.length && q >= s.say[r.cue][0] - (r.cue && s.say[r.cue][1] !== s.say[r.cue - 1][1] ? LEAD : 0)) cue(r, s, r.cue), mood(r, s, r.cue++); // 카메라는 말보다 한 박자 먼저 간다. 표정도 입을 떼기 전에 잡힌다
   for (const [w, a] of r.cast) {
@@ -558,7 +580,7 @@ function act(x, r, q, dt) {
   if (a.boss) {
     const k = (c.w > 9 && c.w < 20 && BOSS[c.w - 10]) || { tall: 1.9 },
       L = a.man && r.shots[r.i]?.say?.findLast((x) => x[0] <= q); // 사람 모습은 제 대사 동안 입과 손이 움직인다
-    a.boss.pose({ p: at, yaw: a.yaw ?? c.y, sp: (v.length() * k.tall) / 1.9, act: c.act && q > c.a ? c.act : null, at: q - (c.a || 0), w: c.wt || 1, down: c.down || 0, air: 0, hurt: c.hurt || 0, say: !!L && L[1] === c.w && q < L[0] + talkT(L[2]) }, dt); // down 무릎 꿇음, hurt 부서진 정도
+    a.boss.pose({ p: at, yaw: a.yaw ?? c.y, sp: (v.length() * k.tall) / 1.9, act: c.act && q > c.a ? c.act : null, at: q - (c.a || 0), w: c.wt || 1, down: c.down || 0, air: 0, hurt: c.hurt || 0, say: !!L && L[1] === c.w && q < L[0] + spanOf(L) }, dt); // down 무릎 꿇음, hurt 부서진 정도
     if (a.man && HUNG(c)) {
       const u = c.swing ? sin(q * 1.75) * 0.75 : 0.03 * sin(q * 1.1); // 아래 영웅의 그네와 같은 흔들림. 막대는 줄 끝(4.7m)에 있다
       if (c.swing) (trapeze.u = -u), v.set(at.x, 13.2 - Math.cos(u) * 4.7, at.z + sin(u) * 4.7);

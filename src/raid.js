@@ -7,7 +7,8 @@ import { cast, floorBelow } from './rays.js';
 import { propList } from './props.js';
 import { scene } from './view.js';
 import { LINE } from './story.js';
-import { next, play, stopTale, talk } from './tale.js';
+import { dismiss, next, peek, play, prep, stopTale, talk } from './tale.js';
+import { SCENE, duel, farewell } from './scenes.js';
 import { BOSS, bossRig, elFx } from './boss.js';
 import { alarm, law, levelUp, resetEvents } from './events.js';
 import { alive, clearFoes, foes, spawnFoe } from './foes.js';
@@ -31,11 +32,12 @@ const MAXN = 5,
   LOBBY = 120,
   INTRO = 6.2,
   FALL = 2.9; // 등장 연출에서 땅에 닿는 순간
-export const RAID = { st: 'off', k: 0, lv: 1, by: 0, who: new Set(), z: 0, p: V(), t: 0, wreck: 0, falls: 0, ok: false };
-export const B = { big: true, fi: -1, r: { type: 3 }, st: 'off', p: V(), v: V(), tp: V(), yaw: 0, ty: 0, hp: 0, max: 1, rad: 2, tall: 6, ph: 1, down: 0, poise: 0, cool: 0, tgt: null, tgtT: 0, seq: 0, turn: 0 };
+export const RAID = { st: 'off', k: 0, lv: 1, by: 0, who: new Set(), z: 0, p: V(), t: 0, h: 0, wreck: 0, falls: 0, ok: false }; // h 는 싸우기 전에 사람의 몸으로 마주 서서 말하는 초. 그동안 t 는 -h 에서 0 으로 간다
+export const B = { big: true, fi: -1, r: { type: 3 }, st: 'off', p: V(), v: V(), tp: V(), yaw: 0, ty: 0, hp: 0, max: 1, rad: 2, tall: 6, ph: 1, down: 0, poise: 0, cool: 0, tgt: null, tgtT: 0, seq: 0, turn: 0, end: V(), fly: V() }; // end 쓰러진 사람의 자리, fly 그 가슴에서 날아가는 조각의 자리
 export const mine = () => RAID.who.has(net.id);
 const nameOf = (i) => (i === net.id ? '나' : net.players.get(i)?.name || '참가자');
 export const body = (i) => (i === net.id ? S : net.players.get(i)?.R.S);
+const heroOf = (i) => (i === net.id ? G.me?.ci : net.players.get(i)?.R.ci) ?? 0;
 const members = () => [...RAID.who].map(body).filter(Boolean);
 export const up = (h) => h && !(h.down > 0) && !(h.gasp > 0) && !(h.sink > 0) && h.hp > 0;
 const col = () => BOSS[RAID.k].c;
@@ -53,7 +55,7 @@ export function request(id, w, k) {
     const p = body(id)?.p;
     if (!p) return;
     const b = BASES.reduce((a, q) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? q : a));
-    Object.assign(RAID, { st: 'lobby', k, by: id, who: new Set([id]), z: b.zone, t: 0, wreck: 0, falls: 0, lv: raidLv(k) });
+    Object.assign(RAID, { st: 'lobby', k, by: id, who: new Set([id]), z: b.zone, t: 0, h: 0, wreck: 0, falls: 0, lv: raidLv(k) });
     RAID.p.copy(plaza(b));
     if (w === 'now' || !net.live) return begin();
     share();
@@ -85,7 +87,8 @@ const maxHp = () => Math.round(400 * (15 + (RAID.lv - 1) * 1.15) * BOSS[RAID.k].
 function begin() {
   resetEvents(true);
   RAID.lv = raidLv(RAID.k);
-  RAID.t = 0;
+  RAID.h = +Math.max(...[...RAID.who].map((i) => speech(heroOf(i)).h)).toFixed(2);
+  RAID.t = -RAID.h - (mine() ? LOAD : 1.5); // 방장이 참가하지 않았으면 배우가 왔는지 모르니 짧게만 기다린다
   RAID.st = 'intro';
   RAID.falls = 0;
   fellAt.clear();
@@ -93,7 +96,7 @@ function begin() {
   enter();
   share();
 }
-const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), wreck: +RAID.wreck.toFixed(1), f: RAID.falls, ok: +RAID.ok, sd: +(B.side || 0).toFixed(3), hp: Math.ceil(B.hp), max: B.max, gm: RAID.st === 'fight' ? snap() : 0 });
+const pack = () => ({ t: 'ra', st: RAID.st, k: RAID.k, lv: RAID.lv, by: RAID.by, who: [...RAID.who], z: RAID.z, p: [RAID.p.x, RAID.p.z], t2: +RAID.t.toFixed(2), h: RAID.h, wreck: +RAID.wreck.toFixed(1), f: RAID.falls, ok: +RAID.ok, sd: +(B.side || 0).toFixed(3), hp: Math.ceil(B.hp), max: B.max, gm: RAID.st === 'fight' ? snap() : 0 });
 const share = () => G.tellAll?.(pack());
 export const raidHi = () => (RAID.st === 'off' ? null : pack());
 const num = (x, m = 1e9) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= m,
@@ -104,7 +107,7 @@ export function gotRaid(m) {
   const was = RAID.st,
     old = RAID.who;
   if (m.st === 'off') return was !== 'off' && clearRaid();
-  Object.assign(RAID, { k: m.k, lv: m.lv, by: m.by, who: new Set(m.who.slice(0, MAXN).filter((i) => int(i, 0, 4))), z: m.z, t: Math.max(0, m.t2), wreck: m.wreck });
+  Object.assign(RAID, { k: m.k, lv: m.lv, by: m.by, who: new Set(m.who.slice(0, MAXN).filter((i) => int(i, 0, 4))), z: m.z, t: Math.max(m.st === 'intro' ? -35 : 0, m.t2), h: num(m.h, 30) ? Math.max(0, m.h) : 0, wreck: m.wreck });
   if (m.f > RAID.falls && was === 'fight' && m.st === 'fight') fellMsg(m.f, m.fi);
   RAID.falls = was === 'fight' && m.st === 'fight' ? Math.max(RAID.falls, m.f) : m.f;
   RAID.p.set(m.p[0], 0, m.p[1]);
@@ -173,8 +176,9 @@ export const ready = () => wait; // 점검용
 function enter() {
   const q = BOSS[RAID.k];
   need(RAID.k);
+  clearDuo(); // 지난 레이드의 배우
   acts.length = burns.length = 0;
-  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false, gate: false, roar: false, said: 0, cut: 0, hold: 0, pow: 0, mid: 0, calm: 0, surge: 0, fall: 0, lastW: 0, won: '', loot: null, tale: null, crit: 1.3, odd: 0, heir: 0, q: [] });
+  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false, gate: false, roar: false, said: 0, cut: 0, hold: 0, pow: 0, mid: 0, calm: 0, surge: 0, fall: 0, duo: 0, dry: 0, man: null, swap: 0, won: '', loot: null, tale: null, crit: 1.3, odd: 0, heir: 0, q: [] });
   B.p.copy(RAID.p);
   B.tp.copy(B.p);
   B.v.set(0, 0, 0);
@@ -185,31 +189,41 @@ function enter() {
   clearCars(B.p, 62);
   B.in = false;
 }
+// 내 영웅을 길 위에 세우고 a 쪽을 보게 한다
+function stand(x, z, a) {
+  releaseAll();
+  S.p.set(x, HH, z);
+  S.prev.copy(S.p);
+  S.v.set(0, 0, 0);
+  Object.assign(S, { ground: true, down: 0, gasp: 0, sink: 0, atk: null, cast: null, tug: 0, hookT: 0 });
+  S.hook.on = false;
+  S.yaw = cam.yaw = a;
+}
 // 참가자는 교차로 네 갈래 길에 모인다. 싸움 도중에 참가한 사람도 이때 옮겨진다
 function join() {
   if (G.tale) return stopTale(); // 이야기 장면이 도는 프레임에는 S.p 가 무대 자리로 바뀌어 있어(loop.js) 옮겨도 제자리였다. 장면을 끄고 다음 프레임에 옮긴다
   B.in = true;
   const i = [...RAID.who].sort().indexOf(net.id),
     a = (i % 4) * (PI / 2);
-  releaseAll();
-  S.p.set(RAID.p.x + sin(a) * 25 + (i > 3 ? 3 : 0), HH, RAID.p.z + cos(a) * 25);
-  S.prev.copy(S.p);
-  S.v.set(0, 0, 0);
-  Object.assign(S, { ground: true, down: 0, gasp: 0, sink: 0, atk: null, cast: null, tug: 0, hookT: 0, swing: false, fight: true, hp: S.hpMax, heat: 0, hot: 0 });
-  S.hook.on = false;
-  S.yaw = cam.yaw = a + PI;
+  stand(RAID.p.x + sin(a) * 25 + (i > 3 ? 3 : 0), RAID.p.z + cos(a) * 25, a + PI);
+  Object.assign(S, { swing: false, fight: true, hp: S.hpMax, heat: 0, hot: 0 });
   B.side = a;
   B.show = speech(G.me?.ci ?? 0);
-  B.cut = RAID.st === 'intro' && RAID.t < SAY ? B.show.end + 0.3 : 0; // 내 화면의 연출이 끝나는 때. 늦게 온 사람에게는 연출이 없다
+  B.cut = RAID.st === 'intro' && RAID.t < SAY ? cutAt() : 0; // 내 화면의 연출이 끝나는 때. 늦게 온 사람에게는 연출이 없다
+  // 대면과 마지막 말에 나올 두 배우를 화면이 어두운 동안 부른다
+  SCENE.duel = [meet()];
+  prep('duel').catch(() => {});
   cam.pitch = 0.1;
   G.dark = 1;
   G.closePanel?.();
-  if (RAID.st === 'intro') alarm('경고: 거대한 생체 반응이 다가옵니다', 0xff4a3a);
+  if (RAID.st === 'intro' && !RAID.h) alarm('경고: 거대한 생체 반응이 다가옵니다', 0xff4a3a);
 }
 function intro(dt) {
   const q = BOSS[RAID.k],
     t = RAID.t,
     p = RAID.p;
+  if (t < 0) return; // 아직 사람의 몸으로 말하는 동안이다
+  if (B.man && t > CINE && t < FALL) change(t, p, q, dt);
   if (t < FALL) {
     if (Math.random() < dt * 5) G.shake = Math.max(G.shake, 0.25 + t * 0.12);
     if (!B.siren || G.clock > B.siren) {
@@ -253,13 +267,13 @@ function intro(dt) {
     B.p.y = lerp(-q.tall - 1, 0, clamp((t - FALL + 0.35) / 0.7, 0, 1) ** 0.6);
     if (t < FALL + 0.5) elFx(q.el, _a.copy(p).setY(0.4), 1.2);
   }
-  if (q.way === 'portal' && t > 1.1 && !B.gate) {
+  if (q.way === 'portal' && t > (B.man ? 1.9 : 1.1) && !B.gate) {
     B.gate = true;
     surface(K.field, p, { size: 8, c: q.c, life: 3, ex: 2.4 });
     surface(K.shell, _a.copy(p).setY(q.tall * 0.55), { size: q.tall * 0.75, c: q.c, life: 2.2 });
     surface(K.column, p, { size: 3, x: V(0, 40, 0), c: q.c, life: 2.4 });
   }
-  if (q.way === 'portal' && t > 1.2 && t < FALL + 0.4)
+  if (q.way === 'portal' && t > (B.man ? 1.9 : 1.2) && t < FALL + 0.4)
     for (let i = 0; i < 6; i++) {
       const a = t * 9 + i * 1.05;
       emit(_a.set(p.x + sin(a) * 5, 0.5 + i * 1.3, p.z + cos(a) * 5), _b.set(cos(a) * 8, 1, -sin(a) * 8), { c: i % 2 ? q.c : 0x1a0a24, size: 0.7, life: 0.8, drag: 1.5, add: i % 2, a: 0.9 });
@@ -287,9 +301,11 @@ function intro(dt) {
 /* ───── 등장 연출: 화면마다 따로 돈다 ─────
    방장의 진행은 그대로다(INTRO 초에 싸움이 시작된다). 카메라만 빌런의 첫마디와 영웅의 대답이 끝날 때까지 이어 가고,
    싸움이 시작된 뒤에는 아무 키나 누르거나 빌런이 공격을 시작하면 조작 화면으로 돌아온다 */
-const CINE = 1.2, // 연출 카메라가 시작되는 때
+const LOAD = 3, // 사람 모습의 배우를 읽는 것을 기다리는 가장 긴 초. 이 안에 못 오면 대면 없이 거인으로 나온다
+  GRIP = 0.9, // 대면의 끝에 조각을 꺼내 가슴에 대기까지. 레이드의 시계가 0 일 때 닿는다
+  CINE = 1.2, // 연출 카메라가 시작되는 때
   ROAR = 3.75, // 일어서며 포효하는 때
-  SAY = 4.6, // 첫마디가 시작되는 때
+  SAY = 4.6, // 대면이 없었을 때 첫마디가 시작되는 때. 대면이 있었으면 여기서 조작 화면으로 돌아온다
   OUT = 0.5, // 조작 화면으로 돌아오는 데 걸리는 초
   ease = (x) => (x = clamp(x, 0, 1)) * x * (3 - 2 * x),
   read = (s, a, b) => clamp(0.8 + s.length * 0.085, a, b),
@@ -316,13 +332,17 @@ const SHOW = [
 ];
 /* 폭주 컷과 처치 연출. 때는 모든 화면에서 같고(대사 길이로만 정해진다) 카메라만 화면마다 따로 돈다 */
 const HALF = 2.5, // 폭주 컷의 길이
-  KO = 1, // 마지막 일격의 느린 화면이 지나고 마지막 말이 시작되는 때
-  DROP = 1.5, // 마지막 말이 끝나고 무너지기까지
-  HOLD = 0.9, // 무너진 자리를 지켜보다가 조작 화면으로 돌아오기까지
-  REST = 4.4, // 무너진 뒤 결과를 보는 시간
+  KO = 1, // 마지막 일격의 느린 화면이 지나고 무너지기 시작하는 때
+  DROP = 1.5, // 거인의 몸이 무너지는 데 걸리는 초
+  WORD = 0.8, // 마지막 말의 장면이 시작되고 입을 떼기까지
+  REST = 3.5, // 장면이 끝난 뒤 결과를 보는 시간
   words = () => [LINE[RAID.k].end].flat().map((s) => [s, read(s, 2.6, 6)]), // 마지막 말의 마디와 읽는 초
   last = () => words().reduce((a, [, s]) => a + s, 0),
-  fallAt = () => KO + last() + DROP;
+  fallAt = () => KO + DROP, // 거인의 몸이 무너진 때
+  talkAt = () => fallAt() + 0.6, // 그 자리에 남은 사람을 보기 시작하는 때
+  flyAt = () => talkAt() + WORD + last(), // 말을 마치고 조각이 날아오르는 때
+  see = () => ((s) => s && [s, read(s, 2.6, 4)])(LINE[RAID.k].see), // 그것을 본 영웅의 혼잣말
+  endAt = () => flyAt() + (see() ? 1.5 + see()[1] : 1.7);
 // 간부마다 다른 최후: [무너지는 방식, 그 직전의 몸짓]. sink 제 속성 속으로 가라앉는다, burst 안에서부터 터진다, fold 한 점으로 오그라든다
 const FALLS = [
   ['sink'], // 볼가: 무릎 꿇은 채 제 밀물 속으로 가라앉는다
@@ -343,7 +363,105 @@ function speech(ci) {
     b = re[ci],
     T = read(a, 2.6, 6),
     U = read(b, 2.2, 4);
-  return { a, b, T, U, end: SAY + T + 0.2 + U };
+  return { a, b, T, U, end: SAY + T + 0.2 + U, h: T + U + 1 + GRIP };
+}
+const cutAt = () => (RAID.h ? SAY : B.show.end + 0.3),
+  alone = () => !net.up && RAID.who.size < 2;
+/* ───── 사람의 몸으로 마주 서는 두 장면: 싸우기 전의 대면과 쓰러진 뒤의 마지막 말 ─────
+   이야기 장면의 장치(tale.js)가 레이드의 시계를 따라 튼다. 배우 둘은 대면 때 불러 레이드가 치워질 때까지 쓰고, 제때 오지 않으면 기다리지 않고 거인의 몸과 자막으로 잇는다(dry) */
+// 대면. 남보다 말이 짧으면 남는 초를 말의 앞과 뒤로 나눈다: 조각은 모두 같은 때에 쓴다
+function meet() {
+  const { a, b, T, U, h } = B.show,
+    t = 0.5 + Math.max(0, RAID.h - h) / 2;
+  return duel(RAID.k, G.me?.ci ?? 0, RAID.p, B.side, RAID.k % 2 ? -1 : 1, [[t, a, T], [t + T + 0.25, b, U]], RAID.h, BOSS[RAID.k].c);
+}
+// 마지막 말. 카메라는 찻길이 넓게 남은 쪽에 선다
+function bye() {
+  const s = see(),
+    a = B.side,
+    deep = (k) => Math.max(midOff(B.end.x + cos(a) * k), midOff(B.end.z - sin(a) * k));
+  let t = WORD;
+  return farewell(RAID.k, G.me.ci, B.end, a, deep(4) < deep(-4) ? -1 : 1, words().map(([x, d]) => [(t += d) - d, x, d]), WORD + last(), s && [WORD + last() + 1.1, ...s], B.fly);
+}
+// 장면 동안 곁에 선 동료의 몸은 감춘다: 싸우던 자리에 그대로 서 있어서 두 배우와 겹친다
+const veil = (p) => {
+  for (const { R } of net.players.values()) {
+    R.root.visible = !(p && R.S.p.distanceTo(p) < 9);
+    R.scarf.visible = R.root.visible && !!R.ch.ribbon;
+  }
+};
+const duoOn = () => mine() && S.mode === 'play' && !B.dry && (RAID.st === 'intro' ? RAID.h > 0 && RAID.t < CINE : RAID.st === 'end' && RAID.ok && RAID.t > talkAt() && RAID.t < B.cut);
+function duo() {
+  const end = RAID.st === 'end',
+    at = end ? B.end : RAID.p;
+  if (!G.tale) {
+    if (end) {
+      // 장면이 끝나면 쓰러진 간부 앞에 그대로 서 있다. 함께 이겼으면 부채꼴로 나눠 선다
+      const a = B.side + ([...RAID.who].sort().indexOf(net.id) - (RAID.who.size - 1) / 2) * 0.55;
+      stand(at.x + sin(a) * 1.95, at.z + cos(a) * 1.95, a + PI);
+      if (!(S.hp > 0)) S.hp = S.hpMax;
+      clearCars(at, 30);
+    }
+    SCENE.duel = [end ? bye() : meet()];
+    play('duel', null, { here: at.clone().setY(HH), clock: end ? () => RAID.t - talkAt() : () => RAID.t + RAID.h, hint: end || alone() ? undefined : '' });
+    Object.assign(B, { duo: 1, duoT: RAID.t });
+  }
+  veil(at);
+  const c = peek().cast,
+    m = c?.get(RAID.k + 10);
+  if (m?.man && c.get(G.me.ci)) {
+    B.man = m.boss;
+    // 배우가 다 왔다. 함께 할 때는 다른 화면도 배우를 부를 틈을 1초 준다
+    if (!end && !net.up && RAID.t < -RAID.h && (alone() || RAID.t > 1 - RAID.h - LOAD)) (RAID.t = -RAID.h), share();
+  } else if (c || RAID.t > Math.max(B.duoT + 1.5, end ? 0 : (net.up ? 1.5 : 0) - RAID.h)) dry();
+}
+function dry() {
+  const t = RAID.t,
+    { a, b, T, U } = B.show;
+  let at = t;
+  B.dry = 1;
+  if (RAID.st === 'end') B.q = [...words().map(([x, d]) => [(at += d) - d, RAID.k + 10, x, d]), ...(see() ? [[flyAt() + 1.1, G.me.ci, ...see()]] : [])];
+  else if (net.up) B.q = [[t, RAID.k + 10, a, T], [t + T + 0.2, G.me.ci, b, U]];
+  else (RAID.h = RAID.t = 0), share();
+  hush();
+}
+function hush() {
+  B.duo = 0;
+  stopTale();
+  veil();
+  if (RAID.st === 'intro') {
+    B.cut = cutAt();
+    if (RAID.h && RAID.t >= CINE) return void (B.man && (B.man.root.visible = true)); // 사람의 몸은 레이드의 카메라 앞에서 사라진다
+  }
+  G.dark = 1;
+}
+function clearDuo() {
+  if (B.duo) hush();
+  if (B.man) B.man.root.visible = false; // 장면이 끝나고 레이드의 카메라 앞에서 사라지던 중일 수도 있다
+  B.man = null;
+  dismiss('duel');
+}
+// 조각을 가슴에 댄 사람의 몸이 사라진다: 제 속성 속으로 가라앉거나, 빛기둥을 타고 솟구치거나, 구체에 삼켜진다
+function change(t, p, q, dt) {
+  const m = B.man.root,
+    sink = q.way === 'rise',
+    fall = q.way === 'fall',
+    u = clamp((t - (fall ? 1.4 : 1.5)) / (sink ? 1 : fall ? 0.8 : 0.6), 0, 1),
+    a = Math.random() * PI * 2;
+  if (!(m.visible &&= u < 1)) return;
+  m.position.y = sink ? -2.3 * u * u : fall ? 1.2 * ease(u * 2.2) + 70 * Math.max(0, (u - 0.45) / 0.55) ** 3 : 0; // 몸이 먼저 떠올랐다가 쏘아 올려진다
+  if (!B.swap) {
+    B.swap = 1;
+    if (sink) surface(K.field, _a.copy(p).setY(0.05), { size: 4, c: q.c, life: 1.8, ex: 0.3 });
+    else if (fall) surface(K.column, p, { size: 1.3, x: V(0, 70, 0), c: q.c, life: 1.1 });
+    else surface(K.shell, _a.copy(p).setY(1.1), { size: 1.9, c: q.c, life: 1.1 });
+    ring(_a.copy(p).setY(0.2), UP, 5, 0.6, q.c);
+    sfx(sink ? 'rubble' : 'warn', p, 1.1);
+  }
+  const y = Math.max(0, m.position.y);
+  flash(_a.copy(p).setY(y + 0.8), q.c, 0.8 + (sink ? 0.5 : 2) * u);
+  for (let i = 0; i < 3; i++) emit(_a.set(p.x + sin(a + i * 2) * 0.9, y + 0.15, p.z + cos(a + i * 2) * 0.9), _b.set(-sin(a + i * 2) * 1.5, 2 + u * 9, -cos(a + i * 2) * 1.5), { c: i ? q.c : 0xffffff, size: 0.14 + y * 0.02, life: 0.7, add: 1, drag: 0.6, a: 0.9 });
+  if (sink && Math.random() < dt * 9) elFx(q.el, _a, 0.3);
 }
 // 빌런의 첫마디와 몸짓, 내 영웅의 대답. 싸움이 시작된 뒤까지 이어진다. 늦게 온 사람은 듣지 않는다
 function lines() {
@@ -360,7 +478,7 @@ function lines() {
     G.shake = Math.max(G.shake, 0.3 * B.pow);
     B.pow = 0;
   }
-  if (B.said > 1 || t < SAY) return;
+  if (RAID.h || B.said > 1 || t < SAY) return; // 사람의 몸으로 벌써 말했다
   const s = speech(G.me?.ci ?? 0);
   if (!B.said) {
     if ((B.said = mine() && t < SAY + 1 ? 1 : 2) > 1) return;
@@ -374,9 +492,10 @@ function lines() {
 }
 // 싸우다 시작하는 컷(폭주, 처치)의 기준 방향: 간부가 선 찻길을 따라 내 영웅에 가까운 쪽(교차로에서는 네 갈래 가운데). 처치 컷은 방장이 고른 것을 모두가 쓴다(finale).
 // 영웅 쪽을 그대로 쓰면 길 건너편에 섰을 때 카메라가 벽 앞 인도에 놓여 상가 차양 천이나 가로수가 화면을 덮었다
+const midOff = (v) => Math.abs(v - Math.round(v / PITCH) * PITCH); // 구역 가운데에서 떨어진 거리. 17 밖이 찻길
 function roadSide() {
   const a0 = Math.atan2(S.p.x - B.p.x, S.p.z - B.p.z),
-    [x, z] = [B.p.x, B.p.z].map((v) => Math.abs(v - Math.round(v / PITCH) * PITCH)), // 구역 가운데에서 떨어진 거리. 17 밖이 찻길
+    [x, z] = [midOff(B.p.x), midOff(B.p.z)],
     q = x > 17 && z > 17 ? PI / 2 : PI,
     o = q < PI || x > z ? 0 : PI / 2, // 남북 길(x 가 크다)은 0 과 π, 동서 길은 ±π/2
     a = o + Math.round((a0 - o) / q) * q,
@@ -384,6 +503,7 @@ function roadSide() {
     leafy = (a) => [...propList()].some((o) => o.fixed && o.t.key === 'tree' && (o.home.x - B.p.x) * sin(a) + (o.home.z - B.p.z) * cos(a) > 0.3 && Math.hypot(o.home.x - B.p.x, o.home.z - B.p.z) < 5.5);
   return leafy(a) && !leafy(a + PI) ? a + PI : a;
 }
+const across = () => (Math.abs(sin(B.side || 0)) > 0.5 ? 'z' : 'x'); // 연출의 기준 방향(B.side)과 직각인 축
 function cine(c, dt) {
   const q = BOSS[RAID.k],
     t = RAID.t,
@@ -392,19 +512,19 @@ function cine(c, dt) {
     P = RAID.st === 'intro' ? RAID.p : B.p,
     dir = RAID.k % 2 ? -1 : 1,
     out = ease((t - B.cut) / OUT), // 0 연출, 1 조작 화면
-    // 0 등장, 1 첫마디, 2 대답, 3 폭주, 4 마지막 일격, 5 마지막 말, 6 최후
-    shot = RAID.st === 'end' ? (t < KO ? 4 : t < KO + last() ? 5 : 6) : B.mid ? 3 : t < SAY ? 0 : t < SAY + s.T + 0.2 ? 1 : 2,
+    // 0 등장, 1 첫마디, 2 대답(대면이 없었을 때만), 3 폭주, 4 마지막 일격, 5 최후
+    shot = RAID.st === 'end' ? (t < KO ? 4 : 5) : B.mid ? 3 : RAID.h || t < SAY ? 0 : t < SAY + s.T + 0.2 ? 1 : 2,
     // 싸우던 자리는 길가일 수 있다: 간부에게서 카메라 자리까지 막힌 것이 있으면 그 앞까지만 물러난다
-    open = (a, d, y, o = P) => Math.min(d, Math.max(d * 0.45, cast(_a.set(o.x, y, o.z), _b.set(sin(a), 0, cos(a)), d + 0.6) - 0.6)),
-    // 찻길로 당길 때는 길의 옆으로만(간부가 보는 쪽과 직각) 민다: 가까운 축으로 밀면 모퉁이에서 컷 도중에 미는 쪽이 바뀌어 카메라가 튀었다(마지막 말 컷이 9.9m 에서 5.9m 로)
-    lat = Math.abs(sin(B.side || 0)) > 0.5 ? 'z' : 'x',
-    // 가까운 화면: o 에서 비낀 각 a, 거리 d, 눈높이 y 인 자리에서 머리를 잡는다. 뒤에서 윤곽 빛이 몸을 떼어 낸다
-    tight = (a, d, y, fv, sk, rl, o = P, hold = 0.6, drop = 0.3) => {
-      c.position.set(o.x + sin(a) * d, y, o.z + cos(a) * d);
+    open = (a, d, y) => Math.min(d, Math.max(d * 0.45, cast(_a.set(P.x, y, P.z), _b.set(sin(a), 0, cos(a)), d + 0.6) - 0.6)),
+    // 찻길로 당길 때는 길의 옆으로만(간부가 보는 쪽과 직각) 민다: 가까운 축으로 밀면 모퉁이에서 컷 도중에 미는 쪽이 바뀌어 카메라가 튀었다
+    lat = across(),
+    // 가까운 화면: 비낀 각 a, 거리 d, 눈높이 y 인 자리에서 머리를 잡는다. 뒤에서 윤곽 빛이 몸을 떼어 낸다
+    tight = (a, d, y, fv, sk, rl, hold = 0.6) => {
+      c.position.set(P.x + sin(a) * d, y, P.z + cos(a) * d);
       if (shot > 2) road(c.position, 19, lat); // 싸우다 시작한 컷: 비껴 선 카메라가 인도(차양 밑, 가로수와 가로등 뒤)에 놓이면 찻길 가운데 띠로 당긴다
       if (rig) rig.J.head.getWorldPosition(_l);
       else _l.set(P.x, q.tall * 0.88, P.z);
-      _l.y -= Math.tan((fv * PI) / 360) * d * drop; // 목을 화면 가운데보다 조금 위에 둔다: 얼굴과 가슴이 함께 든다
+      _l.y -= Math.tan((fv * PI) / 360) * d * 0.3; // 목을 화면 가운데보다 조금 위에 둔다: 얼굴과 가슴이 함께 든다
       if (B.shot !== shot) EYE.copy(HEAD.copy(_l));
       c.lookAt(EYE.lerp(_l.lerp(HEAD, hold), 1 - Math.exp((-3 / hold) * dt))); // 몸짓은 화면 안에서 보이게 머리를 조금만 따라간다(hold 가 클수록 덜, 느리게)
       c.rotateY(-Math.sign(sk) * 0.1); // 비껴 선 쪽을 비운다. 왼쪽 아래에는 이름이 뜬다
@@ -420,7 +540,7 @@ function cine(c, dt) {
     wide = (a, k, d, fv, y = 2.6) => {
       // 간부가 길가에 섰으면 한쪽 대각선은 건물에 막혀 카메라가 바짝 붙는다(같은 장면이 화면마다 가깝고 멀었다). 컷이 바뀔 때 트인 쪽을 고른다
       // 둘 다 트였으면(네거리 모퉁이) 찻길 안쪽에 서는 쪽을 고른다: 모퉁이 인도를 가로질러 보면 신호등, 가로등이 간부 앞에 끼었다
-      const fit = (s, e = open(a + s * k, d, y)) => e + 0.1 * Math.max(...[P.x + sin(a + s * k) * e, P.z + cos(a + s * k) * e].map((v) => Math.abs(v - Math.round(v / PITCH) * PITCH)));
+      const fit = (s, e = open(a + s * k, d, y)) => e + 0.1 * Math.max(midOff(P.x + sin(a + s * k) * e), midOff(P.z + cos(a + s * k) * e));
       if (B.shot !== shot) B.lean = fit(-1) > fit(1) ? -1 : 1;
       a += k * B.lean;
       d = open(a, d, y);
@@ -434,12 +554,15 @@ function cine(c, dt) {
   _r.copy(c.quaternion);
   G.rimAt = null;
   if (!shot) {
-    // 등장: 찻길 안에서 낮게 돌며 올려다본다(더 크게 돌면 가로수에 묻힌다). 솟는 간부는 가까이에서 물러나며 키를 보여 주고, 떨어지는 간부는 하늘에서부터 따라간다
+    // 등장: 찻길 안에서 낮게 돌며 올려다본다(더 크게 돌면 가로수에 묻힌다). 솟는 간부는 가까이에서 물러나며 키를 보여 주고, 떨어지는 간부는 하늘에서부터 따라간다.
+    // 대면이 있었으면 사람의 몸이 사라지는 것을 곁에서 본 다음(w 0) 거인이 설 만큼 물러난다(w 1)
     const u = (t - CINE) / (SAY - CINE),
+      w = B.man ? ease((t - 1.9) / 0.9) : 1,
       a = B.side + dir * (u - 0.45) * 0.55,
-      d = q.tall * (q.way === 'rise' ? 1.7 + 0.55 * ease((t - FALL + 0.3) / 1.3) : 2.2 - 0.3 * u),
-      y = q.tall * (t < FALL ? 0.42 : 0.6);
-    B.look = damp(B.look, t < FALL && q.way === 'fall' ? clamp(B.p.y * 0.85, y, 60) : y, 14, dt);
+      d = lerp(4.4, q.tall * (q.way === 'rise' ? 1.7 + 0.55 * ease((t - FALL + 0.3) / 1.3) : 2.2 - 0.3 * u), w),
+      y = lerp(1.2, q.tall * (t < FALL ? 0.42 : 0.6), w),
+      up = t < 2.2 && B.man ? B.man.root.position.y + 1.1 : B.p.y * 0.85;
+    B.look = damp(B.look, t < FALL && q.way === 'fall' ? clamp(up, y, 60) : y, 14, dt);
     c.position.set(P.x + sin(a) * d, (q.way === 'portal' ? 1.3 : 0.7) + u * q.tall * 0.24, P.z + cos(a) * d);
     if (t > FALL) flash(_a.set(P.x + sin(a + 0.5 * dir) * d * 0.55, q.tall * 0.95, P.z + cos(a + 0.5 * dir) * d * 0.55), 0xfff0e0, 2.2);
     c.lookAt(P.x, B.look, P.z);
@@ -472,25 +595,16 @@ function cine(c, dt) {
     const u = ease(((t - B.mid) / HALF) * 1.5),
       sk = -(skew || 0.45 * dir) * 1.1,
       y = Math.max(0.45, q.tall * Math.min(high, 0.3));
-    tight(B.side + sk, open(B.side + sk, q.tall * far * (0.95 - 0.15 * u), y), y, fov + 2, sk, -roll, P, 0.2); // 포효로 젖혀지는 머리를 놓치지 않게 바짝 따라간다
+    tight(B.side + sk, open(B.side + sk, q.tall * far * (0.95 - 0.15 * u), y), y, fov + 2, sk, -roll, 0.2); // 포효로 젖혀지는 머리를 놓치지 않게 바짝 따라간다
   } else if (shot === 4) {
     // 마지막 일격: 조작 화면에서 곧바로 간부 앞으로 빨려 들어가 젖혀지는 몸을 올려다본다
     wide(B.side, 0.35, q.tall * 1.5, 44 - 4 * ease(t / KO));
     const w = 1 - ease(t / 0.3);
     c.position.lerp(_p, w);
     c.quaternion.slerp(_r, w);
-  } else if (shot === 5) {
-    // 마지막 말: 무릎 꿇은 간부가 고개를 든다. 무릎을 세우지 않은 쪽 앞에서 얼굴을 조금 올려다보며 천천히 다가간다
-    const u = clamp((t - KO) / last(), 0, 1),
-      a = B.side - 0.45 * (1 - 0.25 * u);
-    if (rig) rig.J.head.getWorldPosition(_c);
-    else _c.set(P.x, q.tall * 0.6, P.z);
-    const y = Math.max(0.5, _c.y - q.tall * 0.07);
-    tight(a, open(a, q.tall * 0.72 * (1 - 0.1 * u), y, _c), y, 34, -0.45, roll * 0.5, _c, 0.15, 0); // 뿔과 모자가 띠에 잘리지 않게 머리를 가운데에 둔다
   } else {
     // 최후: 반대쪽으로 물러나 무너지는 몸 전체를 본다
-    const u = clamp((t - KO - last()) / (DROP + HOLD), 0, 1);
-    wide(B.side, 0.5, q.tall * (1.55 + 0.3 * u), 42);
+    wide(B.side, 0.5, q.tall * (1.55 + 0.3 * clamp((t - KO) / (DROP + 0.9), 0, 1)), 42);
   }
   B.shot = shot;
   if (out > 0) {
@@ -500,6 +614,7 @@ function cine(c, dt) {
     DOF[1] *= 1 - out;
   }
 }
+cine.clear = true; // 카메라 앞을 지나는 행인을 그리지 않는다(people.js 의 draw)
 // on 연출 카메라, bars 위아래 검은 띠. 조작 화면으로 섞여 돌아오는 동안에는 띠가 먼저 걷힌다
 function setCine(on, bars = on) {
   if (!!B.bars !== bars) document.body.classList.toggle('cine', (B.bars = bars));
@@ -507,7 +622,7 @@ function setCine(on, bars = on) {
   if (on) {
     B.fp = cam.fp; // 1인칭이어도 어깨 너머 화면에는 영웅의 몸이 보여야 한다
     cam.fp = false;
-    B.look = 12;
+    B.look = B.man ? 1.2 : 12;
     B.shot = -1;
     G.cine = cine;
   } else {
@@ -517,8 +632,21 @@ function setCine(on, bars = on) {
 }
 // 싸움이 시작된 뒤에는 무엇이든 누르면 곧바로 조작 화면으로 돌아온다
 // 폭주 컷과 처치 연출은 한창 두드리는 중에 시작되므로 처음 잠깐은 받지 않는다
-const skip = () => (RAID.st === 'fight' ? RAID.t > B.mid + 1.2 : RAID.st === 'end' && RAID.t > KO + 1) && B.cut > RAID.t && (B.cut = RAID.t);
-addEventListener('keydown', (e) => e.repeat || skip());
+// 대면과 마지막 말은 이야기 장면처럼 Enter 로만 넘긴다: 싸우며 두드리던 키에 말이 사라지지 않게.
+// 대면은 혼자일 때만 넘긴다: 남은 말을 건너뛰고 조각을 쓰는 순간으로 간다. 혼자면 시계를 옮기고, 함께면 마지막 말은 제 화면에서만 걷는다
+const skip = (e) => {
+  const t = RAID.t;
+  if (RAID.st !== 'fight' && !/^(Enter|NumpadEnter|Escape)$/.test(e.code)) return;
+  if (RAID.st === 'intro') {
+    const r = B.duo && alone() && t > 1 - RAID.h && t < -GRIP && peek();
+    if (!r?.acts) return;
+    r.sp = null;
+    talk(null, '');
+    RAID.t = 0.01 - GRIP;
+    share();
+  } else if (B.cut > t && (RAID.st === 'fight' ? t > B.mid + 1.2 : RAID.st === 'end' && t > talkAt() + 0.6)) RAID.st === 'end' && alone() ? ((RAID.t = B.cut), share()) : (B.cut = t);
+};
+addEventListener('keydown', (e) => e.repeat || skip(e));
 addEventListener('mousedown', skip);
 function banner(on) {
   const q = BOSS[RAID.k],
@@ -538,10 +666,10 @@ function fight() {
   B.roar = B.gate = false;
   banner(false);
   if (net.up) return;
-  // 첫마디와 대답이 끝날 때까지 빌런은 서서 말한다. 그 전에 맞으면 곧바로 덤빈다 (takeHit)
+  // 대면이 없었으면 첫마디와 대답이 끝날 때까지 빌런은 서서 말한다. 그 전에 맞으면 곧바로 덤빈다 (takeHit)
   const h = members().sort((a, b) => a.p.distanceTo(B.p) - b.p.distanceTo(B.p))[0];
   if (h) B.yaw = Math.atan2(h.p.x - B.p.x, h.p.z - B.p.z);
-  B.hold = Math.max(0, ...[...RAID.who].map((i) => speech(i === net.id ? (G.me?.ci ?? 0) : (net.players.get(i)?.R.ci ?? 0)).end)) + 0.5;
+  B.hold = RAID.h ? 0 : Math.max(0, ...[...RAID.who].map((i) => speech(heroOf(i)).end)) + 0.5;
   share();
 }
 
@@ -1030,9 +1158,10 @@ function finale(ok, side) {
   clearFoes(EVID);
   const q = BOSS[RAID.k];
   if (ok) {
-    // 처치 연출: 젖혀졌다가 무릎을 꿇고(ending), 마지막 말을 남긴 뒤 무너진다. 알림과 재료는 화면이 돌아올 때 보여 준다
-    Object.assign(B, { down: 0, act: 'reel', at: 0, w: 0.5, air: null, mid: 0, cut: 0, fall: 0, lastW: 0, won: `${q.ko} 격파!`, side: side ?? roadSide() });
+    // 처치 연출: 거인의 몸이 젖혀졌다가 무너지고(ending), 그 자리에 남은 사람이 마지막 말을 한다. 알림과 재료는 화면이 돌아올 때 보여 준다
+    Object.assign(B, { down: 0, act: 'reel', at: 0, w: 0.5, air: null, mid: 0, cut: 0, fall: 0, dry: 0, won: `${q.ko} 격파!`, side: side ?? roadSide() });
     B.p.y = 0;
+    road(B.end.copy(B.p), 19, across()); // 사람은 찻길 가운데 띠에 쓰러진다: 거인이 벽이나 인도 곁에서 무너졌어도 차양과 가로수가 얼굴을 가리지 않는다
     shock(B.p.clone(), UP, 1.5, false); // 마지막 일격의 충격: 간부 곁(6미터 안)의 가로등, 신호등이 뽑혀 나간다. 서 있으면 컷의 카메라와 간부 사이에 기둥이 끼었다
     if (mine()) {
       if (RAID.k === next()) B.tale = 'c' + RAID.k; // 이야기 순서대로 처음 쓰러뜨렸다. 마무리가 끝나면 장면을 튼다
@@ -1044,10 +1173,10 @@ function finale(ok, side) {
         lvUp = gain(xp);
       B.won += `  경험치 +${xp}`;
       B.xp = xp;
-      if (lvUp) setTimeout(levelUp, (fallAt() + HOLD + 1) * 1000);
+      B.lvUp = lvUp;
       save();
       if (S.mode === 'play') {
-        B.cut = fallAt() + HOLD;
+        B.cut = endAt();
         G.slow = 0.8;
       }
     }
@@ -1063,19 +1192,14 @@ function ending(dt) {
   if (RAID.ok) {
     const f = fallAt(),
       [way, pose] = FALLS[RAID.k],
-      u = clamp((t - f) / DROP + 1, 0, 1), // 마지막 말이 끝나고 무너지기까지 0 → 1
+      u = clamp((t - f) / DROP + 1, 0, 1), // 무너지는 동안 0 → 1
       boom = way === 'burst',
       pw = boom ? 1 : way === 'fold' ? 0.7 : 0.45;
-    if (t > KO * 0.6 && !u && !B.down) B.down = 99; // 젖혀졌던 몸이 무릎을 꿇는다
-    // 마지막 말. 여러 마디면 이어서 한다. lastW 는 꺼낸 마디 수
-    const W = words();
-    let i = 0;
-    for (let at = KO; i < W.length && t > at; ) at += W[i++][1];
-    if (i > B.lastW) voice(RAID.k + 10, W[(B.lastW = i) - 1][0], W[i - 1][1] + 0.4);
+    if (t > KO * 0.6 && !u && !B.down && !pose) B.down = 99; // 가라앉을 간부는 젖혀졌던 몸이 무릎을 꿇는다
     if (!B.death && Math.random() < dt * (t < KO ? 6 : 2.5 + u * 9)) {
-      // 몸 곳곳에서 조각의 힘이 샌다. 말하는 동안에는 잦아들었다가 끝이 가까울수록 잦아진다
+      // 몸 곳곳에서 조각의 힘이 샌다. 끝이 가까울수록 잦아진다
       _a.set(B.p.x + rv() * q.rad, B.p.y + Math.random() * q.tall * 0.6 + 0.5, B.p.z + rv() * q.rad);
-      elFx(q.el, _a, t < KO ? 0.45 : 0.35 + u * 0.4); // 젖혀지는 몸을 가리지 않게 작게
+      elFx(q.el, _a, t < KO ? 0.45 : 0.35 + u * 0.4, 0.5); // 젖혀지는 몸을 가리지 않게 작게. 거인의 꽃잎과 얼음이 사람이 나오는 컷까지 남아 카메라 앞을 막지 않게 짧게
       if (t < KO || u > 0) flash(_a, q.c, 1.6);
       sfx('boom', _a, t < KO ? 0.5 : 0.25);
       G.shake = Math.max(G.shake, t < KO ? 0.35 : 0.1 + u * 0.22);
@@ -1095,7 +1219,7 @@ function ending(dt) {
         B.p.y = -q.tall * 1.02 * u * u;
         const a = Math.random() * PI * 2;
         emit(_a.set(B.p.x + sin(a) * q.rad * 1.3, 0.2, B.p.z + cos(a) * q.rad * 1.3), _b.set(sin(a) * 2, 2 + u * 4, cos(a) * 2), { c: q.c, size: 0.3, life: 0.9, add: 1, drag: 0.8, a: 0.85 });
-        if (Math.random() < dt * 9) elFx(q.el, _a, 0.45);
+        if (Math.random() < dt * 9) elFx(q.el, _a, 0.45, 0.5);
       } else if (way === 'fold') {
         // 둘레의 빛이 가슴으로 빨려 들며 몸이 한 점으로 오그라든다
         const k = 1 - 0.94 * u ** 3;
@@ -1111,30 +1235,29 @@ function ending(dt) {
         flash(_c, q.c, 1.5 + u * 5);
       }
     }
-    // 입막음으로 받은 조각은 주인에게 돌아간다: 무너진 자리에서 떠올랐다가 하늘로 날아간다
-    if (t > f && t < f + 3.4 && RAID.k < 9) {
-      const u = t - f,
-        h = Math.max(0, u - 0.8) ** 2;
-      _a.set(B.p.x + h * 4, 1.8 + u * 1.6 + h * 9, B.p.z - h * 14);
-      emit(_a, _b.set(rv() * 0.8, rv() * 0.8, rv() * 0.8), { c: 0x8a4dff, size: 0.55, life: 1.2, add: 1, a: 0.9 });
-      emit(_a, _b.set(0, 0, 0), { c: 0xffffff, size: 0.28, life: 0.2, add: 1 });
+    // 입막음으로 받은 조각은 주인에게 돌아간다: 말을 마친 사람의 가슴에서 떠올라 지붕 위로 솟은 다음 멀리 날아간다
+    const y = t - flyAt(),
+      h = Math.max(0, y - 0.5) ** 2,
+      g = Math.max(0, y - 1.4) ** 2;
+    B.fly.set(B.end.x + sin(B.side) * 0.4 + g * 4, 0.8 + Math.max(0, y) * 1.1 + h * 12, B.end.z + cos(B.side) * 0.4 - g * 14);
+    if (y > 0 && y < 3.4 && RAID.k < 9) {
+      emit(B.fly, _b.set(rv() * 0.5, rv() * 0.5, rv() * 0.5), { c: 0x8a4dff, size: 0.2 + h * 0.3, life: 1.2, add: 1, a: 0.9 });
+      emit(B.fly, _b.set(0, 0, 0), { c: 0xffffff, size: 0.1 + h * 0.16, life: 0.2, add: 1 });
     }
     if (t > f && !B.death) {
       B.death = 1;
-      const see = LINE[RAID.k].see;
-      if (see) B.q = [[f + 0.5, G.me.ci, see, read(see, 2.6, 4)]];
       _a.copy(B.p).setY(way === 'sink' ? 0.6 : _c.y);
       for (let i = 0; i < 160 * pw; i++) emit(_b.set(_a.x + rv() * q.rad, _a.y + rv() * q.tall * 0.4 * pw, _a.z + rv() * q.rad), _c.set(rv() * 9, 4 + Math.random() * 12, rv() * 9).multiplyScalar(0.5 + pw * 0.5), { c: i % 3 ? q.c : 0xffffff, size: 0.5, life: 2, add: 1, drag: 1, a: 1 });
       flash(_a, q.c, 7 * pw);
       if (way !== 'sink') star(_a, 7 * pw, q.c, 0.35);
       if (boom) surface(K.column, B.p, { size: 3.4, x: V(0, 44, 0), c: q.c, life: 2.2 });
       if (way !== 'sink') surface(K.shell, _a, { size: q.tall * 1.3 * pw, c: q.c, life: 1 });
-      else for (let i = 0; i < 6; i++) elFx(q.el, _b.set(B.p.x + sin(i * 1.05) * q.rad * 1.5, 0.4, B.p.z + cos(i * 1.05) * q.rad * 1.5), 1.4);
+      else for (let i = 0; i < 6; i++) elFx(q.el, _b.set(B.p.x + sin(i * 1.05) * q.rad * 1.5, 0.4, B.p.z + cos(i * 1.05) * q.rad * 1.5), 1.4, 0.5);
       _b.copy(B.p).setY(0);
       mark(_b, 9 * pw, q.c, UP, 9);
       bend(_a, 34, 1.8 * pw, 1);
       if (boom) pound(_b, 10, 1.6);
-      for (let i = 0; i < 3; i++) ring(_c.copy(_b).setY(0.4 + i * 2 * pw), UP, (18 + i * 9) * (0.5 + pw * 0.5), 1.2, i ? q.c : 0xffffff);
+      for (let i = 0; i < 3; i++) ring(_c.copy(_b).setY(0.4 + i * 2 * pw), UP, (18 + i * 9) * (0.5 + pw * 0.5), 0.7, i ? q.c : 0xffffff); // 사람이 나오는 컷에 옆으로 누운 줄로 남지 않게 짧게
       G.shake = Math.max(G.shake, 0.5 + pw);
       sfx(boom ? 'bigboom' : 'collapse', _b, 1.2);
       sfx('clear');
@@ -1153,13 +1276,14 @@ function ending(dt) {
     elFx(q.el, _a.copy(B.p).setY(1), 2);
     if (rig) rig.root.visible = false;
   } else if (t > 4.2 && B.lose) (B.lose = false), raidResult(); // 마지막으로 쓰러진 사람도 기지에서 눈을 뜬 뒤다
-  if (t > (RAID.ok ? fallAt() + REST : 7)) net.up ? clearRaid() : stopRaid();
+  if (t > (RAID.ok ? endAt() + REST : 7)) net.up ? clearRaid() : stopRaid();
 }
 // 미뤄 둔 재료를 준다. 연출 도중에 레이드가 치워지거나 놀이를 멈추거나 창을 닫아도 잃지 않는다
 function pay() {
   if (!B.loot) return;
   loot(B.loot);
   B.loot = null;
+  if (B.lvUp) setTimeout(levelUp, 1000);
   save();
 }
 addEventListener('pagehide', pay);
@@ -1169,6 +1293,7 @@ export function stopRaid() {
   if (!net.up) G.tellAll?.({ ...pack(), st: 'off' });
 }
 export function clearRaid() {
+  clearDuo();
   RAID.st = 'off';
   RAID.who = new Set();
   B.st = 'off';
@@ -1364,7 +1489,7 @@ const chunk = (i, p, s) => {
 let beat = 0;
 export function updateRaid(dt) {
   burn(dt);
-  G.doom = damp(G.doom || 0, /intro|fight/.test(RAID.st) && S.p.distanceTo(B.p) < 400 ? 1 : 0, 1.1, dt);
+  G.doom = damp(G.doom || 0, /intro|fight/.test(RAID.st) && RAID.t > 0 && S.p.distanceTo(B.p) < 400 ? 1 : 0, 1.1, dt);
   if (RAID.st === 'off' && holes.length && !burns.length && holes.some(Boolean)) {
     // 불이 모두 꺼지면 외벽도 복구된 것으로 친다
     holes.fill(0);
@@ -1382,14 +1507,17 @@ export function updateRaid(dt) {
     if (RAID.st === 'off') return;
     if (RAID.st === 'lobby' && RAID.t > LOBBY) begin();
     if (RAID.st === 'intro' && RAID.t > INTRO) fight();
-    if (RAID.st === 'intro' && RAID.t > 1 && RAID.t - dt <= 1) share(); // 참가자는 간부를 불러오느라 첫 프레임이 길어 시계가 0.1~0.3초 뒤처진다. 연출이 시작되기(1.2초) 전에 한 번 더 맞춘다
+    if (RAID.st === 'intro' && [1, 1 - RAID.h].some((x) => RAID.t > x && RAID.t - dt <= x)) share(); // 참가자는 간부를 불러오느라 첫 프레임이 길어 시계가 0.1~0.3초 뒤처진다. 대면이 시작되고 1초 뒤에, 그리고 연출이 시작되기(1.2초) 전에 한 번 더 맞춘다
   }
   if (RAID.st === 'lobby') return;
-  const film = mine() && S.mode === 'play' && (RAID.st === 'end' ? RAID.ok : /intro|fight/.test(RAID.st) && RAID.t > CINE);
+  const talking = duoOn();
+  if (B.duo && !talking) hush(); // 아래의 setCine 보다 먼저: 장면을 끄면 검은 띠도 걷힌다
+  const film = mine() && S.mode === 'play' && !talking && (RAID.st === 'end' ? RAID.ok && (B.dry || RAID.t <= talkAt()) : RAID.t > CINE);
   setCine(film && RAID.t < B.cut + OUT, film && RAID.t < B.cut);
   if (B.mid && RAID.t > B.cut + OUT) B.mid = 0; // 폭주 컷이 끝났다
-  G.raidP = /intro|fight/.test(RAID.st) ? B.p : null;
+  G.raidP = /intro|fight/.test(RAID.st) || talking ? B.p : null; // 차가 멀찍이 선다
   if (/intro|fight/.test(RAID.st) && mine() !== B.in) mine() ? join() : (B.in = false);
+  if (talking && B.in) duo();
   if (RAID.st === 'intro') intro(dt);
   if (B.q?.length && RAID.t > B.q[0][0]) voice(...B.q.shift().slice(1)); // 차례를 기다리는 말 [때, 사람, 글, 초]
   if (/intro|fight/.test(RAID.st)) lines();
@@ -1444,7 +1572,7 @@ export function updateRaid(dt) {
     if (!rig.root.visible) return;
     const landing = RAID.st === 'intro' && RAID.t < ROAR,
       yaw = G.cine === cine ? B.yaw + wrap(B.side - B.yaw) * (1 - ease((RAID.t - B.cut) / OUT)) : B.yaw; // 연출 동안에는 카메라가 있는 쪽을 보고 말한다: 등장과 폭주는 화면마다 그 영웅 쪽, 처치는 모두 같은 쪽
-    rig.pose({ p: B.p, yaw, sp: B.air ? 0 : Math.hypot(B.v.x, B.v.z), act: landing ? 'jump' : B.act, at: landing ? (RAID.t < FALL ? 0.3 : 0.62 + Math.max(0, RAID.t - 3.4) * 0.7) : B.at, w: landing ? 0.6 : B.w, down: B.down, up: +(B.lastW && !B.fall), hurt: RAID.st === 'end' ? (RAID.ok ? 0.75 + 0.25 * clamp((RAID.t - fallAt()) / DROP + 1, 0, 1) : 0.75) : B.ph > 1 ? 0.75 : 0.25 * (1 - B.hp / B.max) }, dt);
+    rig.pose({ p: B.p, yaw, sp: B.air ? 0 : Math.hypot(B.v.x, B.v.z), act: landing ? 'jump' : B.act, at: landing ? (RAID.t < FALL ? 0.3 : 0.62 + Math.max(0, RAID.t - 3.4) * 0.7) : B.at, w: landing ? 0.6 : B.w, down: B.down, hurt: RAID.st === 'end' ? (RAID.ok ? 0.75 + 0.25 * clamp((RAID.t - fallAt()) / DROP + 1, 0, 1) : 0.75) : B.ph > 1 ? 0.75 : 0.25 * (1 - B.hp / B.max) }, dt);
     if (rig.step && RAID.st === 'fight') {
       _a.copy(B.p);
       dust(_a, 5, 2, 0.6);

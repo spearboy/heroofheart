@@ -1637,7 +1637,7 @@ const _s2 = V();
 const frus = new THREE.Frustum(),
   ball = new THREE.Sphere(V(), 1.7);
 function draw(p, dt, dist = 0) {
-  if (G.tale && (camera.position.distanceToSquared(p.p) < 90 || G.taleQ.distanceToSquared(p.p) < 40)) return; // 이야기 장면의 배우를 가로막지 않는다
+  if ((G.tale || G.cine?.clear) && (camera.position.distanceToSquared(p.p) < 90 || (G.tale && G.taleQ.distanceToSquared(p.p) < 40))) return; // 이야기 장면과 레이드 연출의 배우를 가로막지 않는다
   if (G.chat && p.st !== 'cast' && camera.position.distanceToSquared(p.p) < 14) return;
   p.mark = Math.max(0, p.mark - dt * 1.1);
   p.scared = Math.max(0, p.scared - dt * 0.3);

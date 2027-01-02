@@ -475,7 +475,8 @@ export function skinLook(m) {
 void RE_Direct_Skin(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   IncidentLight l = directLight;
 #ifdef USE_AOMAP
-  l.color *= mix(1.0, texture2D(aoMap, vAoMapUv).r, 0.5);
+  float ao = texture2D(aoMap, vAoMapUv).r;
+  l.color *= mix(1.0, ao, 0.5) * mix(smoothstep(-0.2, 0.5, dot(l.direction, geometryViewDir)), 1.0, smoothstep(0.25, 0.6, ao)); // 그림자 없는 윤곽 빛은 뒤에서 온다. 벌린 입 안, 콧구멍, 귓속처럼 움푹한 곳에는 들지 않는다(이와 혀가 푸르게 빛났다)
 #endif
   RE_Direct_Physical(l, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   float d = dot(geometryNormal, l.direction);

@@ -135,7 +135,7 @@ const MEN = [
     talk: { 1: [0.04, 0.03, 2.4] },
     gear: () => [
       ['head', made(peaked('#1b2a4a', GOLD, join(box(GOLD, 0.011, 0.026, 0.004).rotateZ(0.35).translate(0.004, 0.247, 0.138), box(GOLD, 0.011, 0.026, 0.004).rotateZ(0.35).translate(-0.004, 0.229, 0.13))))],
-      ['chest', made([-1, 1].map((s) => [rbox(GOLD, 0.085, 0.012, 0.06, 0.005, 0, 0, 0).rotateZ(-s * 0.5).translate(s * 0.185, 0.384, 0), orb(GOLD, 0.009, s * 0.155, 0.404, 0, 1, 0.6, 1, 7, 5)]), [0, 1, 2].map((i) => box(['#b3122a', '#e9e6de', GOLD][i], 0.015, 0.02, 0.004, 0.058 + i * 0.016, 0.255, 0.1615)), [0.1, 0.03].map((y) => orb(GOLD, 0.008, 0, y, 0.164, 1, 1, 0.5, 8, 6)))],
+      ['chest', made([-1, 1].map((s) => [join(rbox('#a8822f', 0.085, 0.012, 0.06, 0.005, 0, 0, 0), rbox('#1b2a4a', 0.081, 0.032, 0.056, 0.005, 0, -0.02, 0)).rotateZ(-s * 0.5).translate(s * 0.185, 0.382, 0), orb(GOLD, 0.009, s * 0.155, 0.402, 0, 1, 0.6, 1, 7, 5)]), [0, 1, 2].map((i) => box(['#b3122a', '#e9e6de', GOLD][i], 0.015, 0.02, 0.004, 0.058 + i * 0.016, 0.255, 0.1615)), [0.1, 0.03].map((y) => orb(GOLD, 0.008, 0, y, 0.164, 1, 1, 0.5, 8, 6)))],
     ],
   },
   {
@@ -266,7 +266,8 @@ function stick(me, o, s, stride, mv) {
   _k.set(x, CANE - 0.004 + Math.abs(sw) * 0.02, z + sw * 0.16);
   _v.set(x - 0.02 * (1 - sit), Math.max(0, Math.abs(sw) * 0.05 * mv), z + sw * 0.42);
   _v.subVectors(_k, _v).normalize();
-  const lay = Math.max(flat, clamp(((s.d - 0.41) / 0.2) * (s.n === 'slump' || s.was === 'slump'), 0, 1)); // 눕거나 주저앉으면 곁의 바닥에 놓인다
+  const low = (n) => +/slump|sag|knees/.test(n),
+    lay = Math.max(flat, low(s.was) + (low(s.n) - low(s.was)) * s.e); // 눕거나 주저앉거나 두 무릎을 꿇으면 곁의 바닥에 놓인다
   if (lay > 0) _v.lerp(_side, lay).normalize(), _k.lerp(_side.clone().multiplyScalar(0.45).add(new THREE.Vector3(-0.62, 0.005, 0.1)), lay);
   o.position.copy(_k);
   o.quaternion.setFromUnitVectors(_u, _v);
