@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { $, CALM, DT, G, PI, S, UP, cam, clamp, cos, damp, sin, wrap } from './core.js';
+import { $, CALM, DT, G, HH, PI, S, UP, cam, clamp, cos, damp, sin, wrap } from './core.js';
+import { rollAwnings } from './toys.js';
 import { net, netTick, updateRemote } from './net.js';
 import { step } from './moves.js';
 import { _t, pose, updateRope, updateScarf, updateWind } from './motion.js';
@@ -142,6 +143,7 @@ export function frame(dt) {
     }
   camera.position.copy(_a).addScaledVector(_c, Math.min(D, free));
   camera.position.y = Math.max(camera.position.y, 0.35);
+  rollAwnings(real, first || menu || cam.dist || G.cine || G.tale ? null : camera.position, _a, H.p.y - HH); // 카메라를 가리는 차양은 말아 올린다
   if (first && !menu && !cam.dist) {
     if (spy) spy.J.head.localToWorld(camera.position.set(0, 0.09, 0)).add(_e.set(sin(yaw) * 0.16, 0, cos(yaw) * 0.16));
     else fpEye(camera.position);

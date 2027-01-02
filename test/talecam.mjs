@@ -67,10 +67,12 @@ for (const n of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(A.
     if (F) for (const [who, mood] of [[r.sp, F[0]], [r.sp ? r.ls : r.acts[0], F[1]]]) if (mood && who && faceR(who[0])) { faces++; if (!Object.values(faceR(who[0]).feel || {}).some((v) => Math.abs(v) > 0.05)) W.push(`${name(who[1].w)}의 얼굴에 ${mood} 표정이 실리지 않음`); if (who[0].R && !who[1].swing && !(who[0].s?.down > 0)) { Object.assign(who[0].R.in, { see: { st: 'on', hp: 1, p: rootOf(who).position.clone().add(V().set(3, 0, 0)) }, scan: 9 }); bait.push([who[0], name(who[1].w)]); } }
     for (const o of rows) { const [d] = segDist(cam.position, cam.position, o.ft, o.h); if (d < o.big + 0.12) W.push(`카메라가 ${name(o.x[1].w)}의 몸에 붙음(${d.toFixed(2)}m)`); }
     for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) if (rows[i].ft.distanceTo(rows[j].ft) < rows[i].big + rows[j].big - 0.05) W.push(`${name(rows[i].x[1].w)}와 ${name(rows[j].x[1].w)}가 겹침`);
+    if (A.shipOn() !== (sh.set === 'ship')) W.push(`무대가 샷과 다름(샷은 ${sh.set}, 감옥선 갑판은 ${A.shipOn() ? '켜짐' : '꺼짐'})`); // 감옥선 샷에서만 갑판이 선다
     warn += W.length;
     if (W.length || process.env.ALL) console.log(`${n} 샷${r.i} ${r.t.toFixed(1)}초 ${cu ? '클로즈업' : '넓게'} 화각${cam.fov.toFixed(0)} ${cu && re ? '(듣는 얼굴) ' : ''}[${m[1] === 'M' ? '자리' : name(m[1])}] ${m[2].slice(0, 18)}… | ${rows.map(fmt).join(' ')}${W.length ? '\n   경고: ' + W.join(' / ') : ''}`);
   }
   A.stopTale();
+  if (A.shipOn()) { warn++; console.log(`${n}\n   경고: 장면이 끝났는데 감옥선 갑판이 남음`); }
 }
 if (men.n && !process.argv[2] && !(men.blink > 0.8 && men.talk > 0.15 && men.feel > 0.15)) { warn++; console.log(`사람 모습의 간부 얼굴\n   경고: 감은 눈, 말하는 입, 표정 가운데 나오지 않은 것이 있음(눈 ${men.blink.toFixed(2)}, 입 ${men.talk.toFixed(2)}, 표정 ${men.feel.toFixed(2)})`); }
 if (hood.length) console.log(`애셔의 클로즈업 ${hood.length}번: 두건 각도 값 가장 크게 ${Math.max(...hood).toFixed(0)} (한도 ${HOOD})`);

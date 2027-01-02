@@ -79,6 +79,9 @@ if (on('toys')) {
   // 차양
   let A; for (const L of Y.detailPlans ?? G.plans ?? X.plans()) if ((A = (L || []).find((q) => q[0] === 'awning'))) break;
   put(A[1] + Math.sin(A[4]) * 0.7, A[3] + Math.cos(A[4]) * 0.7, 14); S.ground = false; S.swing = false; let vy = 0; run(1.6, () => (vy = Math.max(vy, S.v.y))); ok('차양에서 튀어 오름 ' + vy.toFixed(1), vy > 9); S.swing = true;
+  { const AW = G.mods.cityDetail.detailTypes.awning.slots, tall = () => { for (const i of AW.used) if (Math.abs(AW.src[i * 16 + 12] - A[1]) + Math.abs(AW.src[i * 16 + 14] - A[3]) < 0.01) return AW.src[i * 16 + 5]; return -1; }, yaw0 = G.cam.yaw, fp0 = G.cam.fp;
+    put(A[1] + Math.sin(A[4]) * 1.0, A[3] + Math.cos(A[4]) * 1.0); S.swing = false; G.cam.fp = false; G.cam.yaw = A[4]; run(0.6, () => put(A[1] + Math.sin(A[4]) * 1.0, A[3] + Math.cos(A[4]) * 1.0)); const up = tall(); G.cam.fp = true; run(0.6, () => put(A[1] + Math.sin(A[4]) * 1.0, A[3] + Math.cos(A[4]) * 1.0)); const fp = tall(); G.cam.fp = false; G.cam.yaw = A[4] + Math.PI; run(0.6, () => put(A[1] + Math.sin(A[4]) * 6, A[3] + Math.cos(A[4]) * 6)); const out = tall();
+    ok(`카메라가 차양 밑에 들면 말려 올라감: 밑에서 세로 크기 ${up}, 1인칭 ${fp}, 길에서 벽을 보면 ${out}`, up === 0 && fp === 1 && out === 1); G.cam.yaw = yaw0; G.cam.fp = fp0; S.swing = true; }
   // 물기둥
   put(22, 100); X.jets().push({ p: S.p.clone().setY(0.1), t: 14 }); let hi = 0; run(3, () => (hi = Math.max(hi, S.p.y))); ok('물기둥이 떠받침 ' + hi.toFixed(1) + 'm', hi > 3.5 && hi < 9); X.jets().length = 0; put(60, 100); run(1);
   // 종

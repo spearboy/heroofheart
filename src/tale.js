@@ -21,6 +21,7 @@ import { initAudio, sfx } from './audio.js';
 import { me } from './stats.js';
 import { fit, scene } from './view.js';
 import { loadStory, storyProp } from './storyProps.js';
+import { DK, SHIP, lever, loadShip, ship, shipOn } from './ship.js';
 import { T } from './time.js';
 
 /* ───── 진행: 앞에서부터 이어서 쓰러뜨린 간부 수. 조각 셋을 모으면 다음 간부의 레이드가 열린다 ───── */
@@ -96,6 +97,22 @@ const bolt = (p) => {
   }
   flash(p, 0x9fcfff, 5);
   T.flash = 1;
+  sfx('zap', null, 1.2);
+};
+// 전기의자(ship.js 의 갑판 좌표 p 가 의자 자리): 하늘에서 내리치는 bolt 와 달리 머리 전극에서 팔걸이와 발목으로 불꽃이 튄다
+const jolt = (p) => {
+  for (const [x, y] of [[-0.28, 0.9], [0.28, 0.9], [-0.26, 0.32], [0.26, 0.32]]) {
+    let a = V(p.x, p.y + 1.7, p.z);
+    for (let i = 1; i <= 4; i++) {
+      const b = V(p.x + x, p.y + y, p.z - 0.3);
+      if (i < 4) b.lerpVectors(a, b, 1 / (5 - i)).add(V(rv() * 0.16, rv() * 0.1, rv() * 0.16));
+      line(a, b, 0.085, 0xbfe0ff, 0.26);
+      a = b;
+    }
+  }
+  flash(V(p.x, p.y + 0.6, p.z - 0.5), 0x9fcfff, 3.4);
+  T.flash = 0.6;
+  G.shake = Math.max(G.shake, 0.3);
   sfx('zap', null, 1.2);
 };
 const blast = () => {
@@ -190,6 +207,8 @@ const ROOF = (o, a, b) => pair({ cam: [F(1.9, 1.75, 0.2), F(1.6, 1.7, -0.3), F(-
 const paint = (L) => (a, k = 1) => L.forEach(([j, ax, v]) => a.R.J[j]['rotate' + ax](v * k)),
   PHONE = paint([['shR', 'X', -1.15], ['shR', 'Z', 0.4], ['shR', 'Y', 0.2], ['elR', 'X', -2.5], ['head', 'Z', 0.1]]), // 전화기를 귀에 댄 오른손, 그쪽으로 기운 고개
   HEART = paint([['shR', 'X', -0.7], ['shR', 'Y', 0.9], ['elR', 'X', -1.6], ['head', 'X', 0.22]]), // 쥔 오른손을 가슴에 대고 고개를 숙인다
+  SIT = paint([['hipL', 'X', -1.5], ['hipR', 'X', -1.5], ['knL', 'X', 1.5], ['knR', 'X', 1.5], ['shL', 'X', -0.25], ['shR', 'X', -0.25], ['elL', 'X', -1.2], ['elR', 'X', -1.2]]), // 전기의자에 묶여 앉았다: 허벅지는 앞으로, 정강이는 아래로, 팔은 팔걸이에
+  SEAT = { w: 3, p: DK(0, -0.24, 1), y: PI, f: (a) => SIT(a) }, // 의자(ship.js 의 CHAIR)에 앉은 카젠. 골반이 앉는 판 높이로 내려간다
   ease = (x) => x * x * (3 - 2 * x);
 // 뒷문 옆에 부려 놓은 '얼음' 상자
 const CRATES = [[3.5, 0, -14.4, 0.5], [4.45, 0, -14.75, 0.42], [5.4, 0, -15.1, 0.5], [3.95, 0.6, -14.55, 0.38], [4.95, 0.6, -14.9, 0.55], [4.4, 1.2, -14.75, 0.3], [2.6, 0, -15.5, -0.5], [6, 0, -13.9, 1.3]].map(([x, y, z, a]) => ['scrate', C(x, 0.14 + y, z), a]);
@@ -283,7 +302,7 @@ export const SCENE = {
     GATE(shot({ h: 11.2, empty: true, role: ['카젠', '헬의 배선공'] }, [12, '얼음 창고다. 선 여섯 가닥. 정오에 잇고, 돈 받고, 잊어라.'], [3, '시계에 맞물리는 배선인데요. 뭘 태우는 겁니까.'], [12, '빈 창고.'], [3, '위에는 뭐가 있습니까.'], [12, '네가 신경 쓸 위는 없다.']), 3, 12, 0.2),
     shot({ set: 'burn', h: 21.13, cu: false, t: 5.6, cam: [C(5.4, 1.1, 27.8), C(4.6, 1.3, 26.2), C(0.5, 4.2, 12), C(0.5, 4.8, 11), 54] }, [N, '그날 저녁, 그는 길모퉁이에서 포스터를 보았다.']),
     { ...shot({ set: 'burn', h: 21.13, t: 10.6, cam: [C(-3.87, 1.25, 19), C(-3.6, 1.3, 19.02), C(34.9, 1.2, 21.5), C(34.9, 1.2, 21.5), 22] }, [N, '달무리 서커스 마지막 공연, 오늘 밤. 빈 창고가 아니었다.'], [3, '아니야. 아니야, 아니야.', 0.7]), cast: [{ w: 3, p: C(34.9, 0, 21.5), y: PI, go: (q) => [-5.75, -0.37].map((v) => v * clamp((6 - q) / 0.6, 0, 1)), s: (q) => ({ yaw: -1.635 - 1.507 * clamp((q - 5.3) / 0.8, 0, 1) ** 2, flin: q > 6 && q < 6.5 ? 0.3 : 0 }) }], fx: [[0, () => clearCars(C(16, 0, 21), 42)]] }, // 길의 차를 치우고, 길을 따라 달려와 천막 앞에서 멈춰 선다. 카메라는 그 길의 끝에서 긴 렌즈로 마주 본다
-    { ...shot({ set: 'ruin', h: 2, rain: 0.9, fog: 1.3, cu: false, cam: [F(-4.4, 0.9, -3.2), F(-4.1, 1.1, -2.4), F(-2, 1, 0.4), F(-2, 1, 0.4), 42] }, [N, '그는 팔 분 늦었다. 그리고 범인이 되었다.'], [N, '감옥선의 전기의자는 재판보다 이레 빨랐다.']), cast: [{ w: 3, p: F(-2, 0, 0.4), y: 0.6 + PI, s: (q) => (q > 5.6 ? { flin: 0.3 } : {}) }], fx: [5.6, 6.1, 6.8, 7.2, 7.8].map((q) => [q, () => bolt(F(-2, 1.2, 0.4))]) },
+    { ...shot({ set: 'ship', h: 2, rain: 0.9, fog: 1.3, cu: false, cam: [DK(2.7, 0.75, -3), DK(2.3, 0.95, -2.4), DK(0, 1.2, 0.9), DK(0, 1.2, 0.9), 42] }, [N, '그는 팔 분 늦었다. 그리고 범인이 되었다.'], [N, '감옥선의 전기의자는 재판보다 이레 빨랐다.']), cast: [{ ...SEAT, s: (q) => (q > 5.6 ? { flin: 0.3 } : {}) }], fx: [[5.5, () => lever(1)], ...[5.6, 6.1, 6.8, 7.2, 7.8].map((q) => [q, () => jolt(DK(0, 0, 1))])] },
     { ...shot({ set: 'ruin', h: 2.4, rain: 0.4, cam: [F(0.9, 0.7, 2.9), F(0.5, 0.9, 2.6), F(-2, 1.25, 0.4), F(-2, 1.3, 0.4), 40] }, [3, '전기는 나를 죽이지 못했어.', 0.4], [3, '이제 어느 선을 끊을지는 내가 골라.']), cast: [{ w: 3, p: F(-2, 0, 0.4), y: 0.6, s: () => ({ over: 1 }) }] },
   ],
   /* 셀레인. 초대권 세 장 */
@@ -312,7 +331,7 @@ export const SCENE = {
   ],
   /* 그라흐를 쓰러뜨린 뒤: 재판보다 이레 먼저 */
   c4: [
-    pair({ ...shot({ set: 'ruin', h: 1.5, rain: 0.9, fog: 1.3, t: 19.5, cam: [F(0.7, 1.5, 3.4), F(0.4, 1.5, 2.8), F(-2, 1.2, 0.2), F(-2, 1.2, 0.2), 42] }, [N, '감옥선 빙하호. 삼월 이일 새벽.'], [14, '413번. 마지막으로 할 말은.'], [3, '재판은 언제 합니까.'], [14, '이레 뒤다.'], [3, '그럼 저는 그때 뭘 합니까.', 0.4], [14, '유죄를 받지.']), fx: [[2.6, () => (T.flash = 1)], [18.6, () => bolt(F(-1.3, 1.2, 0.6))]] }, { w: 14, p: F(-3, 0, -0.4), y: 1.1 }, { w: 3, p: F(-1.3, 0, 0.6), y: -2 }),
+    pair({ ...shot({ set: 'ship', h: 1.5, rain: 0.9, fog: 1.3, t: 19.5, cam: [DK(4.3, 1.5, -3.8), DK(3.9, 1.5, -3.3), DK(-0.55, 1.2, -0.3), DK(-0.55, 1.2, -0.3), 42] }, [N, '감옥선 빙하호. 삼월 이일 새벽.'], [14, '413번. 마지막으로 할 말은.'], [3, '재판은 언제 합니까.'], [14, '이레 뒤다.'], [3, '그럼 저는 그때 뭘 합니까.', 0.4], [14, '유죄를 받지.']), fx: [[2.6, () => (T.flash = 1)], [18.5, () => lever(1)], [18.6, () => jolt(DK(0, 0, 1))]] }, { w: 14, p: DK(-1.15, 0, -1.5), y: 0.43 }, { ...SEAT, s: (q) => (q > 18.6 ? { flin: 0.3 } : {}) }),
     LOT2(shot({ h: 4.6, rain: 0.6 }, [2, '그 배에 탄 증인이 열아홉이었대. 우리 관객의 가족들.'], [3, '한 명도 못 내렸습니다. 나는 자루에 담겨 내렸고.'], [2, '신문에는 당신이 범인이라고 났어. 선을 이은 손이라고.', 0.5, undefined, 1], [3, '이은 건 맞습니다. 빈 창고라는 말을 믿었고요. 그 말은 신문에 안 났습니다.'], [2, '그 말을 한 입부터 찾자. 당신 손은 그다음이야.', 0.6]), 2, 3),
   ],
   /* 로젤린을 쓰러뜨린 뒤: 땅 밑을 다오 */
@@ -488,9 +507,18 @@ export async function prep(n) {
     }),
   ).then((L) => new Map(L));
   if (SCENE[n].some((s) => s.props)) await loadStory(); // 소품이 단순한 도형으로 먼저 보였다가 바뀌지 않게
+  if (SCENE[n].some((s) => s.set === 'ship')) await loadShip();
   return casts[n];
 }
 const MID = V(6, 1, -30); // 도시를 채우는 가운데: 천막과 옥상 사이
+// 무대를 바꾼다: 서커스 터의 세 모습, 또는 먼 바다의 감옥선 갑판('ship'). 갑판에서는 세계의 중심을 배로 옮겨 비와 그림자와 바다가 따라오게 하고, 돌아올 때는 화면이 검은 사이에 도시를 한 번에 다시 채운다
+const stage = (k) => {
+  const sea = k === 'ship';
+  ship(sea);
+  circus(sea ? 'ruin' : k);
+  if (!sea && G.taleP === SHIP) streamCity(MID.x, MID.z, true);
+  G.taleP = sea ? SHIP : MID;
+};
 // n 장면을 튼다. 끝나거나 건너뛰면 done
 export async function play(n, done) {
   stopTale();
@@ -506,7 +534,7 @@ export async function play(n, done) {
   if (navigator.userActivation?.hasBeenActive) initAudio();
   const c = await prep(n).catch(() => new Map());
   if (run !== me0) return;
-  for (const k of new Set(SCENE[n].map((q) => q.set))) k && circus(k); // 화면이 검은 동안 무대를 미리 만들어 둔다
+  for (const k of new Set(SCENE[n].map((q) => q.set))) k && k !== 'ship' && circus(k); // 화면이 검은 동안 무대를 미리 만들어 둔다(갑판은 prep 이 만든다)
   run.cast = c;
 }
 export function stopTale(skip) {
@@ -521,6 +549,7 @@ export function stopTale(skip) {
   });
   delete casts[r.n];
   circus('ruin');
+  ship(false);
   house(true);
   dress();
   trapeze.u = null;
@@ -751,7 +780,7 @@ function film(eye, dt) {
     // 배우와 도시가 준비될 때까지 어둡게 둔다
     if (r.cast) r.wait -= dt;
     G.viewH = s0.h;
-    if (r.i < 0 && r.set !== s0.set) circus((r.set = s0.set));
+    if (r.i < 0 && r.set !== s0.set) stage((r.set = s0.set));
     return view(s0, 0);
   }
   r.t += dt;
@@ -764,7 +793,7 @@ function film(eye, dt) {
     r.beat = [];
     const s = r.shots[r.i];
     s.shards = null;
-    if (r.set !== s.set) circus((r.set = s.set));
+    if (r.set !== s.set) stage((r.set = s.set));
     house(!s.empty);
     dress(s.props);
     r.acts = (s.cast || []).map((c) => {
@@ -858,4 +887,4 @@ export const sceneName = (n) => (n === 'open' ? '서막. 아홉 시' : n[0] === 
 // 다시 볼 수 있는 장면: 서막과 영웅의 과거, 쓰러뜨린 간부까지
 export const seen = (n, won) => ALL || n[0] !== 'c' || +n[1] < won;
 export const part = () => PART[Math.max(0, partOf(Math.min(9, next())))];
-export { manRig }; // 점검과 촬영에서 쓴다
+export { manRig, shipOn }; // 점검과 촬영에서 쓴다

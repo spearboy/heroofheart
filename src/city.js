@@ -469,7 +469,8 @@ export function layTrees(x, z) {
     });
   }
   trunkM.count = leafM.count = n;
-  trunkM.instanceMatrix.needsUpdate = leafM.instanceMatrix.needsUpdate = leafM.instanceColor.needsUpdate = true;
+  trunkM.instanceMatrix.needsUpdate = leafM.instanceMatrix.needsUpdate = true;
+  if (leafM.instanceColor) leafM.instanceColor.needsUpdate = true; // 나무가 한 그루도 없는 먼 바다(감옥선 장면)에서 처음 불리면 색 버퍼가 아직 없다
 }
 export const TR = 6,
   CAP = 13 * 13 * 4 + 160;

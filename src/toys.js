@@ -54,6 +54,7 @@ function awnings(h, y0) {
     if (Math.abs(u) > 1.85 * sx + 0.2 || d < 0 || d > 1.5) continue;
     const top = cloth(Math.min(d, 1.2));
     if (y0 < top - 0.1 || y > top + 0.05) continue;
+    if (rolled(x, z)) continue; // 말려 올라간 차양은 받아 주지 않는다
     const s = detailTypes.awning.slots,
       A = s.src;
     for (const n of s.used)
@@ -82,21 +83,57 @@ function undent(dt) {
   });
 }
 
-/* 대화 장면이 도는 동안 p 둘레 r 안의 차양을 걷어 둔다: 보도에 선 사람을 가게 쪽으로 찍으면 차양의 어두운 밑면이 화면 위쪽을 덮는데,
-   차양에는 충돌체가 없어 카메라 자리를 고를 때(mission.js 의 stage) 보이지도 않는다. p 없이 부르면 도로 편다. 대화는 컷으로 들어가고 나오므로 걷히는 순간은 보이지 않는다 */
-let furled = []; // [자리 번호, 원래 행렬]
-export function furl(p, r = 7) {
+/* 차양 걷기. 차양에는 충돌체가 없어 카메라 자리를 고를 때(loop.js 의 카메라, mission.js 의 stage) 보이지 않는다. 카메라가 그 밑에 들면 어두운 밑면이 화면 위쪽을 덮으므로
+   ① 대화 장면이 도는 동안 p 둘레 r 안의 차양(furl) ② 어깨 너머로 볼 때 카메라가 밑에 든 차양과, 카메라에서 주인공까지를 가로막는 차양을 벽 위 이음매 쪽으로 말아 올린다.
+   다 말리면 크기 0 이라 그려지지 않는다(pool.js 의 cullSlots). 컷으로 바뀔 때는 한 번에 말고 편다. 1인칭에서는 머리 위 차양이 제대로 보여야 하므로 걷지 않는다 */
+const rolls = new Map(); // 자리 번호 → { m 원래 행렬, f 말린 정도, x z 마지막에 써 둔 자리 }
+let furlAt = null,
+  seen = null, // 지난 프레임의 카메라 자리
+  snap = false;
+export const furl = (p, r = 7) => (undent(9), (snap = true), (furlAt = p ? { x: p.x, z: p.z, r } : null)); // 눌려서 출렁이던 차양은 먼저 제 모양으로
+const rolled = (x, z) => [...rolls.values()].some((q) => q.f > 0.5 && Math.abs(q.m.elements[12] - x) + Math.abs(q.m.elements[14] - z) < 0.01);
+// C 카메라 자리(어깨 너머로 볼 때만. 아니면 null), H 보는 사람의 머리 자리, feet 그 사람의 발 높이
+export function rollAwnings(dt, C, H, feet) {
   const s = detailTypes.awning.slots,
     A = s.src;
-  undent(9); // 눌려서 출렁이던 차양은 먼저 제 모양으로
-  for (const [n, m] of furled) if (s.used.has(n) && Math.abs(A[n * 16 + 12] - m.elements[12]) + Math.abs(A[n * 16 + 14] - m.elements[14]) < 0.01) s.set(n, m); // 그 사이 다른 차양이 쓰는 자리가 됐으면 둔다
-  furled = [];
-  if (p)
-    for (const n of s.used) {
-      if (Math.hypot(A[n * 16 + 12] - p.x, A[n * 16 + 14] - p.z) > r) continue;
-      furled.push([n, new THREE.Matrix4().fromArray(A, n * 16)]);
-      s.set(n, _m.makeScale(0, 0, 0).setPosition(A[n * 16 + 12], A[n * 16 + 13], A[n * 16 + 14])); // 크기 0 인 자리는 그리지 않는다(pool.js 의 cullSlots)
+  if (snap || !C !== !seen || (C && C.distanceTo(seen) > 4)) dt = 9;
+  snap = false;
+  seen = C ? (seen ?? new THREE.Vector3()).copy(C) : null;
+  for (const n of s.used) {
+    const o = n * 16;
+    let q = rolls.get(n);
+    if (q && Math.abs(A[o + 12] - q.x) + Math.abs(A[o + 14] - q.z) > 0.01) rolls.delete(n), (q = null); // 그 사이 다른 차양이 쓰는 자리가 됐다
+    const E = q ? q.m.elements : A,
+      b = q ? 0 : o,
+      ox = E[b + 12],
+      oy = E[b + 13],
+      oz = E[b + 14];
+    let on = !!furlAt && Math.hypot(ox - furlAt.x, oz - furlAt.z) <= furlAt.r;
+    if (!on && C && Math.abs(ox - C.x) + Math.abs(oz - C.z) < 14 && feet - oy < 2.2) {
+      // 차양 위에 선 사람을 밑에서 올려다볼 때는 두어야 그 위로 떨어져 튀어 오르는 것이 보인다
+      const sx = Math.hypot(E[b], E[b + 2]),
+        hit = (x, y, z, pad, d0, d1, y0, y1) => {
+          const dx = x - ox,
+            dz = z - oz,
+            d = dx * E[b + 8] + dz * E[b + 10]; // 벽에서 나온 거리
+          return Math.abs(dx * E[b] + dz * E[b + 2]) / sx < 1.85 * sx + pad && d > d0 && d < d1 && y - oy > y0 && y - oy < y1;
+        };
+      on = hit(C.x, C.y, C.z, 0.5, -0.4, 1.7, -9, 3.2); // 카메라가 차양 밑에 들었다
+      for (let i = 1; i < 8 && !on; i++) on = hit(C.x + ((H.x - C.x) * i) / 8, C.y + ((H.y - C.y) * i) / 8, C.z + ((H.z - C.z) * i) / 8, 0, 0, 1.4, 2.1, 3.1); // 천이 카메라와 주인공 사이를 가로막는다
     }
+    if (!q) {
+      if (!on || dents.some((d) => d.n === n)) continue; // 출렁이는 동안에는 기다린다
+      rolls.set(n, (q = { m: new THREE.Matrix4().fromArray(A, o), f: 0 }));
+    }
+    q.f = clamp(q.f + (on ? dt / 0.15 : -dt / 0.3), 0, 1);
+    const k = 1 - q.f * q.f * (3 - 2 * q.f);
+    if (k === 1) _m.copy(q.m), rolls.delete(n);
+    else if (k) _m.copy(q.m).multiply(_w.makeScale(1, k, k).setPosition(0, 2.97 * (1 - k), 0.12 * (1 - k))); // 벽 위 이음매(높이 2.97, 벽에서 0.12)를 붙든 채 줄인다
+    else _m.makeScale(0, 0, 0).setPosition(ox, oy, oz);
+    s.set(n, _m);
+    q.x = _m.elements[12];
+    q.z = _m.elements[14];
+  }
 }
 /* ───── 부서진 소화전의 물기둥: 밟으면 떠받친다 ───── */
 function geysers(dt) {

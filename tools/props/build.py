@@ -2,15 +2,16 @@
   build.py bake lamp bench …   물건을 굽는다(이름이 없으면 바뀐 것 모두) → .cache/<이름>.npz
   build.py view 그림.jpg lamp …  구운 것을 블렌더로 미리 본다
   build.py pack                거리 물건과 구조물을 한 장에 모아 assets/props.glb 로 낸다. --out 다른이름.glb
-  build.py story               이야기 소품(tale.py)을 모아 assets/story.glb 로 낸다. --out 다른이름.glb"""
+  build.py story               이야기 소품(tale.py)을 모아 assets/story.glb 로 낸다. --out 다른이름.glb
+  build.py ship                감옥선 갑판 무대(ship.py)를 모아 assets/ship.glb 로 낸다. --out 다른이름.glb, 그림 크기는 환경변수 SW, SH"""
 import os, sys, time
 os.environ.setdefault('OMP_NUM_THREADS', '6'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hashlib, inspect, io, struct
 from oven import *
-import street, tower, tale
+import street, tower, tale, ship
 from PIL import Image
 CACHE = os.path.join(HERE, '.cache'); os.makedirs(CACHE, exist_ok=True); open(os.path.join(CACHE, '.gitignore'), 'w').write('*'); SIZE = 2048; G = float(os.environ.get('G', .93)); T0 = time.time()
-ALL = {**street.ALL, **tower.ALL, **tale.ALL}; path = lambda n: os.path.join(CACHE, n + '.npz')
+ALL = {**street.ALL, **tower.ALL, **tale.ALL, **ship.ALL}; SOLO = {**tale.ALL, **ship.ALL}; path = lambda n: os.path.join(CACHE, n + '.npz')
 stamp = lambda n: hashlib.md5((inspect.getsource(ALL[n]) + inspect.getsource(bake) + str(G)).encode()).hexdigest()
 def fine(d):
     """굽기 자료의 자리(c_pos)는 16비트라 1.5cm 씩 뭉개져 얼룩이 네모나게 깨진다. 가까이 보는 이야기 소품은 가까운 모델에서 다시 잰다"""
@@ -43,7 +44,7 @@ def pack_all(out, names, W=SIZE, H=SIZE, Q=(90, 90, 80)):
     for n, d in D.items():
         for tag in ('low', 'far'):
             if tag + '_P' not in d: continue
-            o = np.array([at[n, i] for i in range(len(d['px']))])[d[tag + '_i']][:, None]; P, N, U, F = weld(d[tag + '_P'], d[tag + '_N'], (d[tag + '_T'] + o) / [W, H]); s = float(abs(P).max()) * 1.0001; q = np.round(P / s * 32767).astype('<i2'); k = len(P); nm = n + ('' if tag == 'low' else '_glow' if n in tale.ALL else '_far')
+            o = np.array([at[n, i] for i in range(len(d['px']))])[d[tag + '_i']][:, None]; P, N, U, F = weld(d[tag + '_P'], d[tag + '_N'], (d[tag + '_T'] + o) / [W, H]); s = float(abs(P).max()) * 1.0001; q = np.round(P / s * 32767).astype('<i2'); k = len(P); nm = n + ('' if tag == 'low' else '_glow' if n in SOLO else '_far')
             pad = lambda a, t: np.pad(a, ((0, 0), (0, 1))).astype(t).tobytes(); at_ = dict(POSITION=ac(0, 5122, 'VEC3', k, normalized=True, min=q.min(0).tolist(), max=q.max(0).tolist(), v=put(pad(q, '<i2'), target=34962, byteStride=8)), NORMAL=ac(0, 5120, 'VEC3', k, normalized=True, v=put(pad(np.round(N * 127), 'i1'), target=34962, byteStride=4)), TEXCOORD_0=ac(0, 5123, 'VEC2', k, normalized=True, v=put(np.round(np.clip(U, 0, 1) * 65535).astype('<u2').tobytes(), target=34962)))
             meshes.append(dict(name=nm, primitives=[dict(attributes=at_, indices=ac(0, 5123, 'SCALAR', len(F), v=put(F.astype('<u2').tobytes(), target=34963)), material=0)])); nodes.append(dict(name=nm, mesh=len(meshes) - 1, scale=[s] * 3)); tally.append((nm, len(F) // 3, k))
     geo = len(B); img = []; Q = dict(zip(('color', 'normal', 'orm'), Q))
@@ -79,4 +80,4 @@ if __name__ == '__main__':
     cmd, *a = sys.argv[1:] or ['bake']
     if cmd == 'bake': bake_all(a)
     elif cmd == 'view': view(a[0], a[1:])
-    elif cmd in ('pack', 'story'): out = os.path.join(ROOT, a[1] if a[:1] == ['--out'] else f"assets/{'props' if cmd == 'pack' else cmd}.glb"); pack_all(out, *([n for n in ALL if n not in tale.ALL],) if cmd == 'pack' else (tale.ALL, 1536, 1424, (82, 80, 74)))
+    elif cmd in ('pack', 'story', 'ship'): out = os.path.join(ROOT, a[1] if a[:1] == ['--out'] else f"assets/{'props' if cmd == 'pack' else cmd}.glb"); pack_all(out, *([n for n in ALL if n not in SOLO],) if cmd == 'pack' else (tale.ALL, 1536, 1424, (82, 80, 74)) if cmd == 'story' else (ship.ALL, int(os.environ.get('SW', 1536)), int(os.environ.get('SH', 1088)), (82, 80, 74)))

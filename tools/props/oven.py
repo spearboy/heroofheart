@@ -74,7 +74,7 @@ def shade(d):
     c = {k[2:]: v.astype(float) for k, v in d.items() if k[:2] == 'c_'}; dens = float(d['dens']); floor = int(d['floor'])
     sh = c['ao'].shape; P = c['pos'].reshape(-1, 3) - 20.; N = unit(c['nor'].reshape(-1, 3) * 2 - 1); E = clamp((1 - c['edge'][..., 0].ravel()) / .2); occ = (c['ao'] * (.25 + .75 * c['sc'])).ravel(); k = np.round(c['prm'][..., 2].ravel() * 32).astype(int); col = c['col'].reshape(-1, 3).copy(); r = c['prm'][..., 0].ravel().copy(); mt = c['prm'][..., 1].ravel().copy(); h = np.zeros(len(P)); O = clamp(.12 + .88 * occ)
     is_ = lambda *n: np.isin(k, [KIND[x] for x in n]); side = 1 - abs(N[:, 1]); up = ss(.4, .9, N[:, 1]); cav = clamp((.72 - occ) * 1.7)
-    n1, n2, n3 = fbm(P, 7, 3, 1), fbm(P, 34, 3, 3), fbm(P, min(190, dens * .35), 2, 5); streak = fbm(P * [1, .06, 1], 42, 3, 7); low = ss(min(.32, .22 * np.ptp(P[:, 1])), .0, P[:, 1]) * floor
+    n1, n2, n3 = fbm(P, 7, 3, 1), fbm(P, 34, 3, 3), fbm(P, min(190, dens * .35), 2, 5); streak = fbm(P * [1, .06, 1], 42, 3, 7); low = ss(max(1e-6, min(.32, .22 * np.ptp(P[:, 1]))), .0, P[:, 1]) * floor   # 평평한 판(갑판)은 높이가 0 이라 나눗셈이 깨진다
     rust = lerp(rgb(.150, .052, .017), rgb(.048, .020, .011), clamp(n3 * 1.6 - .3)[:, None]); grime = rgb(.017, .0145, .012); mud = rgb(.070, .058, .046)
     q = is_('paint', 'cast', 'zinc')                                             # 칠한 쇠, 주물, 아연판: 모서리부터 벗겨져 녹이 슨다
     if q.any():

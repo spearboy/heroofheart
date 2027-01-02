@@ -21,7 +21,7 @@ function solve(e, lim = 90) {
     else if (q.do === 'find') { const p = e.pts.find((_, k) => !(e.c >> k & 1)) || e.pts[0]; if (i % 30 === 0) put(p); }
     else if (q.do === 'tail') { const t = K.evCar().b.translation(); put({ x: t.x + 12, y: 34, z: t.z + 20 }); }
     else if (q.do === 'chase' && e.st === 'run') { const t = K.evCar().b.translation(); put({ x: t.x + 5, y: 0, z: t.z }); S.tug = 1; if (i % 7 === 0) V.yank(); }
-    else if (q.do === 'run') { if (i < 540) { put({ x: e.p.x + 42, y: 70, z: e.p.z }); far = Math.max(far, e.p.distanceTo(e.pts[0])); in_ += inside(e.p); } else put(e.p.clone().setX(e.p.x + 1.5)); if (i === 540) ok(`  옥상 ${e.pts.length}곳을 뛰어 ${far.toFixed(0)}m 달아남, 건물 속 ${in_}번`, far > 12 /* 경로는 무작위라 짧게는 19m 도 나온다. 제자리에 서거나 갇히는 것만 잡는다 */ && !in_ && e.pts.length > 3); }
+    else if (q.do === 'run') { if (i < 540) { put({ x: e.p.x + 42, y: 70, z: e.p.z }); far = Math.max(far, e.p.distanceTo(e.pts[0])); in_ += inside(e.p); } else put(e.p.clone().setX(e.p.x + 1.5)); if (i === 540) ok(`  옥상 ${e.pts.length}곳을 뛰어 ${far.toFixed(0)}m 달아남, 건물 속 ${in_}번`, far > 12 /* 옥상 자리는 서로 14m 넘게 떨어져 있고(mission.js roofs 의 gap) 첫 뜀은 늦어도 8.1초(처음 쉼 2.5초 + 78m / 초속 14m)에 끝나므로, 움직이기만 하면 14m 는 멀어진다. 그보다 큰 기준은 우연에 기댄다: 가까운 옥상부터 잇는 길이라 첫 옥상 둘레를 맴돌면 19m 쯤에 그친다 */ && !in_ && e.pts.length > 3); }
     else if (q.do === 'escape') put({ x: e.p.x + 60, y: 0, z: e.p.z });
     else if (i % 15 === 0) for (const f of F.foes) if (f.ev === e.id && F.alive(f) && (q.do !== 'guard' || i > 120)) F.harm(f, 9999, 1, 3, 1, 1, 0.3);
   });
@@ -49,7 +49,7 @@ if (on('fail')) {
   const was = e.pts[0].clone(), txt = (id) => document.getElementById(id).textContent; put(was.clone().setX(was.x + 3)); step(0.4);
   ok('실패하면 그 자리에서 다시 할 수 있음: ' + txt('hint'), !!M.canRetry() && txt('hint').includes('다시 하기') && txt('alert').includes('다시 합니다'));
   key('KeyF'); step(0.2); e = V.EV.find((x) => x.k === 'story');
-  ok(`다시 하면 실패한 대목부터, 실패한 자리에서 ${e ? e.p.distanceTo(was).toFixed(0) : '-'}m`, e?.n === 2 && e.cl.join() === '0,2' && e.p.distanceTo(was) < 130 && !M.canRetry());
+  ok(`다시 하면 실패한 대목부터, 실패한 자리에서 ${e ? e.p.distanceTo(was).toFixed(0) : '-'}m`, e?.n === 2 && e.cl.join() === '0,2' && e.p.distanceTo(was) < 165 /* 다시 벌어지는 곳은 실패한 자리(영웅이 60m 안에 있을 때)에서 시작하고, 지킬 사람은 거기서 두 칸 안의 모퉁이에 새로 선다(mission.js enter 의 curb(site(at, 0.5, 1.8))). 가로 88 + 30.8, 세로 88 + 18.8 이라 가장 멀면 160m 다. 예전 기준 130 은 그 안쪽이어서, 두 칸씩 어긋나는 2% 쯤에서 138m 같은 값으로 깨졌다 */ && !M.canRetry());
   V.resetEvents(); step(0.1); M.mark({ cl: [0, 2], n: 2, p: was, z: 0, lv: 1 }, false); G.net.up = { open: true, send() {} }; const guest = M.canRetry(); G.net.up = null;
   ok('참가자는 다시 맡지 못하고 방장만', !guest && !!M.canRetry()); G.net.up = { open: true, send() {} }; V.note('end', { k: 'story', cl: [0, 2], z: 0, lv: 1 }, false); G.net.up = null; ok('참가자의 실패 알림은 방장이 다시 맡는다고 알림: ' + txt('alert'), txt('alert').includes('방장이 다시 맡으면')); step(26); ok('25초가 지나면 다시 하기가 사라짐', !M.canRetry());
   // 놓친 차나 달아난 사람을 따라 멀리 와 있으면 내가 선 곳 둘레에서 다시 벌어진다
@@ -139,7 +139,7 @@ if (on('shot')) {
   }
   V.resetEvents(); ok(`대화 장면 ${N}번: 인물 앞에 선 것 ${moved}번${bad.length ? ' 문제 ' + bad.join(' / ') : ''}`, N === 24 && !bad.length);
   // 차양: 가게 쪽을 찍으면 화면 위쪽을 덮으므로 대화 동안에는 인물 둘레의 것을 걷고, 끝나면 도로 편다(toys.js 의 furl)
-  step(0.1); ok(`대화 동안 인물 둘레 7m 의 차양: 걷힌 것 ${furl}장, 남은 것 ${kept}장, 대화가 끝난 뒤에도 걷혀 있는 것 ${awn(S.p, 1e9)[1]}장`, furl > 0 && !kept && !awn(S.p, 1e9)[1]);
+  { const fp = G.cam.fp; G.cam.fp = true; step(0.1); ok(`대화 동안 인물 둘레 7m 의 차양: 걷힌 것 ${furl}장, 남은 것 ${kept}장, 대화가 끝난 뒤에도 걷혀 있는 것 ${awn(S.p, 1e9)[1]}장`, furl > 0 && !kept && !awn(S.p, 1e9)[1]); G.cam.fp = fp; } /* 어깨 너머 카메라로 돌아오면 그 카메라가 밑에 든 차양은 말려 있는 것이 맞다(toys.js 의 rollAwnings). 대화 때문에 걷힌 것이 남았는지만 보려고 1인칭으로 센다 */
   // 옥상에서 붙잡은 사람을 지킬 때: 바로 아래 보도로 함께 내려온다
   const bad2 = []; let far = 0, R = 0;
   for (const [k, s] of [[5, 1], [8, 1]]) for (let r = 0; r < 5; r++) {
