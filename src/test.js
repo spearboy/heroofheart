@@ -14,6 +14,7 @@ import * as foes from './foes.js';
 import * as combat from './combat.js';
 import * as stats from './stats.js';
 import * as tag from './tag.js';
+import * as rooms from './rooms.js';
 import * as tale from './tale.js';
 import * as flyer from './flyer.js';
 import * as audio from './audio.js';
@@ -106,7 +107,7 @@ export function selfTest(n = 9000) {
   return { bad, stat };
 }
 window.__game = {
-  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, mission, jobs, foes, combat, flyer, audio, stats, tag, tale, time, input, game, cityMod, carsMod, orbsMod, circus, ride, toys, pool },
+  mods: { ui: uiMod, netMod, raid, craft, boss: bossMod, viewMod, peopleMod, events, mission, jobs, foes, combat, flyer, audio, stats, tag, tale, time, input, game, cityMod, carsMod, orbsMod, circus, ride, toys, pool, rooms },
   conf: events.conf,
   classic: (v) => (G.classic = v), // 예전 도형 모델과 비교
   G, // 촬영과 점검에서 연출 카메라(G.cine)와 상태를 직접 쓴다

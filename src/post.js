@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CALM, G } from './core.js';
 import { SUN, sun } from './view.js';
-import { NOISE, U as SURF } from './surface.js';
+import { NOISE, PUD, U as SURF } from './surface.js';
 import { SEA } from './land.js';
 
 const VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
@@ -25,7 +25,7 @@ const SMOOTH = `${COMMON}
 uniform sampler2D tAO;void main(){float z=vz(vUv),s=0.,w=0.;for(int y=-1;y<=2;y++)for(int x=-1;x<=2;x++){vec2 q=vUv+(vec2(x,y)-.5)*px;float k=exp(-abs(vz(q)-z)*(3./max(1.,-z*.12)));s+=textureLod(tAO,q,0.).r*k;w+=k;}
 gl_FragColor=vec4(w>.001?s/w:1.);}`;
 const LOOK = (shaft, ssr) => `${COMMON}
-${NOISE}
+${NOISE}${PUD}
 uniform mat4 cw,pm;uniform float wet;uniform sampler2D tScene,tAO,tBloom,tHeat;uniform float t0,ex,uT;uniform vec2 apx,sp,fxk;uniform vec3 sc,sv,dof;uniform float sk,haze,sat;uniform vec4 wv;
 float coc(float m){return clamp((abs(m-dof.x)-dof.z)/max(dof.x*.55,.8),0.,1.)*dof.y;}
 void main(){vec2 v0=vUv;float d=textureLod(tDepth,vUv,0.).r,z=vz(vUv);if(wv.w!=0.){vec2 a=(vUv-wv.xy)*vec2(px.y/px.x,1.);float l=length(a),k=(l-wv.z)/(.03+wv.z*.3);v0-=a/max(l,1e-3)*vec2(px.x/px.y,1.)*exp(-k*k)*wv.w;}
@@ -42,13 +42,13 @@ float ao=w>.001?s/w:1.;vec3 col=c.rgb*mix(vec3(1.),mix(vec3(.16,.13,.22),vec3(1.
 ${
   ssr
     ? `if(d<1.&&z>-260.){vec3 p=vp(vUv),W=(cw*vec4(p,1.)).xyz,up=(vec4(0.,1.,0.,0.)*cw).xyz;
-bool sea=abs(W.y-(${SEA.toFixed(1)}))<.12-z*.004;if(sea||wet>.03&&z>-70.&&abs(W.y-.0365)<.0965){float pud=sea?1.:smoothstep(.62-wet*.12,.72-wet*.1,fb(vec3(W.xz*.17,9.)));vec3 I=normalize(p),R=reflect(I,normalize(up+(n3(vec3(W.xz*3.,1.))-.5)*.05*(1.-pud)
+bool sea=abs(W.y-(${SEA.toFixed(1)}))<.12-z*.004;if(sea||wet>.03&&z>-70.&&abs(W.y-.0365)<.0965){float dry=uPd[0].z>0.?0.:.12,pud=sea?1.:uPd[0].z>0.?(1.-smoothstep(.94,1.02,pudAt(W.xz))):smoothstep(.62-wet*.12,.72-wet*.1,fb(vec3(W.xz*.17,9.)));vec3 I=normalize(p),R=reflect(I,normalize(up+(n3(vec3(W.xz*3.,1.))-.5)*.05*(1.-pud) // dry: 방 안의 마른 바닥은 비추지 않는다(등불이 알알이 박혀 보인다)
 +(sea?(vec4((n3(vec3(W.xz*vec2(.5,1.1),uT*.35))-.5)*.07,0.,(n3(vec3(W.zx*vec2(.6,1.3),uT*.35+9.))-.5)*.07,0.)*cw).xyz:vec3(0.))));
 float f=pow(1.-max(0.,dot(-I,up)),sea?2.:3.),t=(sea?1.6:.25)+ign(gl_FragCoord.xy)*(sea?1.5:.3),st=sea?1.6:.35;vec3 hit=vec3(0.);float ok=0.;
-for(int i=0;i<${ssr};i++){vec3 q=p+R*t;vec4 cl=pm*vec4(q,1.);vec2 u=cl.xy/cl.w*.5+.5;if(cl.w<=0.||u.x<0.||u.x>1.||u.y<0.||u.y>1.)break;float zz=vz(u);
+for(int i=dry+pud>0.?0:${ssr};i<${ssr};i++){vec3 q=p+R*t;vec4 cl=pm*vec4(q,1.);vec2 u=cl.xy/cl.w*.5+.5;if(cl.w<=0.||u.x<0.||u.x>1.||u.y<0.||u.y>1.)break;float zz=vz(u);
 if(zz>q.z&&zz-q.z<st*2.5+.3){float a=t-st/1.22,b=t;for(int j=0;j<5;j++){float mt=(a+b)*.5;vec3 q2=p+R*mt;vec4 c2=pm*vec4(q2,1.);vec2 u2=c2.xy/c2.w*.5+.5;if(vz(u2)>q2.z){b=mt;u=u2;}else a=mt;}hit=min(textureLod(tScene,u,0.).rgb,vec3(6.));ok=smoothstep(0.,.12,min(min(u.x,1.-u.x),min(u.y,1.-u.y)));break;}
 t+=st;st*=1.22;}
-col=mix(col,hit,ok*(sea?.9:wet)*(.12+.88*pud)*(.1+.8*f));}}`
+col=mix(col,hit,ok*(sea?.9:wet)*mix(dry,1.,pud)*(.1+.8*f));}}`
     : ''
 }
 vec4 r=ip*vec4(vUv*2.-1.,.5,1.);float m=max(0.,dot(normalize(r.xyz),sv));
@@ -110,6 +110,7 @@ export function makePost(renderer, scene, camera, Q) {
       pm: { value: camera.projectionMatrix },
       wet: SURF.uWet,
       uN: SURF.uN,
+      uPd: SURF.uPd,
       tBloom: { value: null },
       tHeat: { value: heat.texture },
       fxk: { value: new THREE.Vector2() }, // 아지랑이 세기(화면 높이의 비율, 0 이면 끔), 충격의 색 갈라짐

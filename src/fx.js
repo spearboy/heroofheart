@@ -653,9 +653,9 @@ export function spark(p, n, sp, dir, c = 0xffb45a) {
   }
 }
 /* 순간 조명. 약한 빛은 가까이만 비춰 길 전체가 물들지 않게 한다 */
-export function flash(p, c, k) {
-  // 1인칭에서 손이 하얗게 타지 않게 눈앞의 빛은 줄인다
-  const I = k * 60 * Math.min(1, 0.3 + k * 0.15) * (camera.position.distanceToSquared(p) < 4 ? 0.15 : 1);
+export function flash(p, c, k, near = 0.15) {
+  // 1인칭에서 손이 하얗게 타지 않게 눈앞의 빛은 near 배로 줄인다
+  const I = k * 60 * Math.min(1, 0.3 + k * 0.15) * (camera.position.distanceToSquared(p) < 4 ? near : 1);
   spot.hit = true;
   if (I < spot.I) return;
   spot.p.copy(p).y += 0.8;

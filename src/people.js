@@ -730,7 +730,7 @@ function stepLeg(i, ph, half, run, k, h) {
     up = sin(q * PI) * (0.1 + run * 0.26) * (1.15 - 0.4 * q);
   }
   z *= k;
-  const y = (TH + SH) * (0.975 - run * 0.05) - up * k,
+  const y = (TH + SH) * (0.975 + 0.019 * (1 - k) - run * 0.05) - up * k, // 서 있을 때는 무릎을 거의 편다
     d = clamp(Math.hypot(z, y), 0.3, (TH + SH) * 0.995),
     a = Math.acos(clamp((TH * TH + d * d - SH * SH) / (2 * TH * d), -1, 1)),
     b = Math.acos(clamp((TH * TH + SH * SH - d * d) / (2 * TH * SH), -1, 1));
@@ -748,6 +748,7 @@ function gait(p, sp, dt) {
   p.ph += ((sp * dt) / half) * PI;
   const s = sin(p.ph),
     c = cos(p.ph),
+    late = sin(p.ph - 0.8), // 팔꿈치는 어깨보다 늦게 굽었다 펴진다
     sw = arm * (0.75 + run * 0.8) * k * (0.7 + va * 0.6),
     acc = clamp((sp - (p.osp ?? sp)) / Math.max(dt, 0.008), -6, 6);
   p.osp = sp;
@@ -762,16 +763,16 @@ function gait(p, sp, dt) {
     k > 0.5 ? clamp(sin(p.ph * 0.11 + p.i) * 1.6 - 1, 0, 0.5) * (p.i % 2 ? 1 : -1) : 0, // 가끔 옆을 둘러본다
     s * sw - va * 0.05,
     0.1 + run * 0.08 + vb * 0.04,
-    -(0.18 + run * 1.3) - Math.max(0, -s) * 0.22 * k,
+    -(0.16 + run * 1.3) - (1 - late) * 0.2 * k,
     -s * sw - va * 0.05,
     -0.1 - run * 0.08 - vb * 0.04,
-    -(0.18 + run * 1.3) - Math.max(0, s) * 0.22 * k,
+    -(0.16 + run * 1.3) - (1 + late) * 0.2 * k,
     LEGS[0],
     LEGS[2],
     LEGS[1],
     LEGS[3],
     s * (0.09 + vb * 0.07) * k,
-    c * (hip + 0.02 + va * 0.03) * k,
+    -c * (hip + 0.035 + va * 0.03) * k, // 디딘 쪽 골반이 올라가고 들린 다리 쪽이 처진다
     abd + 0.02,
   );
   if (p.r.gait === 'old') {
@@ -1587,10 +1588,13 @@ function pose(p, dt) {
   const T = p.T,
     C = p.C,
     J = p.J,
-    k = 1 - Math.exp(-p.kr * dt);
+    k = 1 - Math.exp(-p.kr * dt),
+    late = p.kr > 17 ? 1 : 0.75, // 팔은 몸통보다, 팔뚝과 고개는 팔보다 늦게 따라온다. 때리거나 움찔할 때는 함께 나간다
+    ka = 1 - Math.exp(-p.kr * late * dt),
+    ke = 1 - Math.exp(-p.kr * late * late * dt);
   const kl = p.lk > 0.05 ? 1 - Math.exp(-(p.kr + 34 * p.lk) * dt) : k; // 걷는 다리는 바짝 따라가야 발이 미끄러지지 않는다
   p.lk = 0;
-  for (let i = 0; i < 17; i++) C[i] += (T[i] - C[i]) * (i > 8 && i < 13 ? kl : k);
+  for (let i = 0; i < 17; i++) C[i] += (T[i] - C[i]) * (i > 8 && i < 13 ? kl : i === 1 || i === 2 || i === 5 || i === 8 ? ke : i > 2 && i < 8 ? ka : k);
   if (p.hv || p.hop > 0) {
     p.hop += p.hv * dt;
     p.hv -= 14 * dt;
@@ -1604,9 +1608,11 @@ function pose(p, dt) {
   r(J.elL, C[5], 0, 0);
   r(J.shR, C[6] - C[0] * 0.5, 0, C[7]);
   r(J.elR, C[8], 0, 0);
-  r(J.hipL, C[9], 0, C[15]);
+  const side = C[14] * 1.47; // 골반이 기울고 옆으로 옮겨 가도 발은 그 자리를 디딘다
+  J.hips.position.x = C[14] * 0.4;
+  r(J.hipL, C[9], 0, C[15] - side);
   r(J.knL, C[11], 0, 0);
-  r(J.hipR, C[10], 0, -C[15]);
+  r(J.hipR, C[10], 0, -C[15] - side);
   r(J.knR, C[12], 0, 0);
   r(J.anL, -(C[9] + C[11]) * 0.75, 0, 0);
   r(J.anR, -(C[10] + C[12]) * 0.75, 0, 0);

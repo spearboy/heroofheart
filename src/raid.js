@@ -174,7 +174,7 @@ function enter() {
   const q = BOSS[RAID.k];
   need(RAID.k);
   acts.length = burns.length = 0;
-  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false, gate: false, roar: false, said: 0, cut: 0, hold: 0, pow: 0, mid: 0, calm: 0, surge: 0, fall: 0, lastW: 0, won: '', loot: null, tale: null, crit: 1.3, odd: 0, heir: 0 });
+  Object.assign(B, { st: 'off', rad: q.rad, tall: q.tall, yaw: 0, ph: 1, down: 0, act: null, at: 9, w: 1, air: null, cool: 2, tgt: null, bossT: 0, death: 0, landed: false, gate: false, roar: false, said: 0, cut: 0, hold: 0, pow: 0, mid: 0, calm: 0, surge: 0, fall: 0, lastW: 0, won: '', loot: null, tale: null, crit: 1.3, odd: 0, heir: 0, q: [] });
   B.p.copy(RAID.p);
   B.tp.copy(B.p);
   B.v.set(0, 0, 0);
@@ -320,7 +320,8 @@ const HALF = 2.5, // 폭주 컷의 길이
   DROP = 1.5, // 마지막 말이 끝나고 무너지기까지
   HOLD = 0.9, // 무너진 자리를 지켜보다가 조작 화면으로 돌아오기까지
   REST = 4.4, // 무너진 뒤 결과를 보는 시간
-  last = () => read(LINE[RAID.k].end, 2.6, 6),
+  words = () => [LINE[RAID.k].end].flat().map((s) => [s, read(s, 2.6, 6)]), // 마지막 말의 마디와 읽는 초
+  last = () => words().reduce((a, [, s]) => a + s, 0),
   fallAt = () => KO + last() + DROP;
 // 간부마다 다른 최후: [무너지는 방식, 그 직전의 몸짓]. sink 제 속성 속으로 가라앉는다, burst 안에서부터 터진다, fold 한 점으로 오그라든다
 const FALLS = [
@@ -335,13 +336,13 @@ const FALLS = [
   ['fold', 'gather'], // 오르비아: 제 중력에 한 점으로 무너진다
   ['fold', 'open'], // 네크로스: 가슴을 연 채 심장이 멎는다
 ];
-// 그 영웅이 듣는 첫마디와 대답, 읽는 초, 모두 끝나는 때. 대답이 없는 영웅은 말없이 마주 본다
+// 그 영웅이 듣는 첫마디와 대답, 읽는 초, 모두 끝나는 때
 function speech(ci) {
   const { in: any, to, re } = LINE[RAID.k],
     a = to[ci] || any,
-    b = re[ci] || '',
+    b = re[ci],
     T = read(a, 2.6, 6),
-    U = b ? read(b, 2.2, 4) : 1.3;
+    U = read(b, 2.2, 4);
   return { a, b, T, U, end: SAY + T + 0.2 + U };
 }
 // 빌런의 첫마디와 몸짓, 내 영웅의 대답. 싸움이 시작된 뒤까지 이어진다. 늦게 온 사람은 듣지 않는다
@@ -368,7 +369,7 @@ function lines() {
     Object.assign(B, { act, at: -0.5, w: clamp(s.T - 1.5, 1.2, 2.6), pow });
   } else if (t > SAY + s.T + 0.2) {
     B.said = 2;
-    if (s.b) voice(G.me.ci, s.b, s.U);
+    voice(G.me.ci, s.b, s.U);
   }
 }
 // 싸우다 시작하는 컷(폭주, 처치)의 기준 방향: 간부가 선 찻길을 따라 내 영웅에 가까운 쪽(교차로에서는 네 갈래 가운데). 처치 컷은 방장이 고른 것을 모두가 쓴다(finale).
@@ -1066,10 +1067,11 @@ function ending(dt) {
       boom = way === 'burst',
       pw = boom ? 1 : way === 'fold' ? 0.7 : 0.45;
     if (t > KO * 0.6 && !u && !B.down) B.down = 99; // 젖혀졌던 몸이 무릎을 꿇는다
-    if (t > KO && !B.lastW) {
-      B.lastW = 1;
-      voice(RAID.k + 10, LINE[RAID.k].end, last() + 0.4);
-    }
+    // 마지막 말. 여러 마디면 이어서 한다. lastW 는 꺼낸 마디 수
+    const W = words();
+    let i = 0;
+    for (let at = KO; i < W.length && t > at; ) at += W[i++][1];
+    if (i > B.lastW) voice(RAID.k + 10, W[(B.lastW = i) - 1][0], W[i - 1][1] + 0.4);
     if (!B.death && Math.random() < dt * (t < KO ? 6 : 2.5 + u * 9)) {
       // 몸 곳곳에서 조각의 힘이 샌다. 말하는 동안에는 잦아들었다가 끝이 가까울수록 잦아진다
       _a.set(B.p.x + rv() * q.rad, B.p.y + Math.random() * q.tall * 0.6 + 0.5, B.p.z + rv() * q.rad);
@@ -1109,8 +1111,18 @@ function ending(dt) {
         flash(_c, q.c, 1.5 + u * 5);
       }
     }
+    // 입막음으로 받은 조각은 주인에게 돌아간다: 무너진 자리에서 떠올랐다가 하늘로 날아간다
+    if (t > f && t < f + 3.4 && RAID.k < 9) {
+      const u = t - f,
+        h = Math.max(0, u - 0.8) ** 2;
+      _a.set(B.p.x + h * 4, 1.8 + u * 1.6 + h * 9, B.p.z - h * 14);
+      emit(_a, _b.set(rv() * 0.8, rv() * 0.8, rv() * 0.8), { c: 0x8a4dff, size: 0.55, life: 1.2, add: 1, a: 0.9 });
+      emit(_a, _b.set(0, 0, 0), { c: 0xffffff, size: 0.28, life: 0.2, add: 1 });
+    }
     if (t > f && !B.death) {
       B.death = 1;
+      const see = LINE[RAID.k].see;
+      if (see) B.q = [[f + 0.5, G.me.ci, see, read(see, 2.6, 4)]];
       _a.copy(B.p).setY(way === 'sink' ? 0.6 : _c.y);
       for (let i = 0; i < 160 * pw; i++) emit(_b.set(_a.x + rv() * q.rad, _a.y + rv() * q.tall * 0.4 * pw, _a.z + rv() * q.rad), _c.set(rv() * 9, 4 + Math.random() * 12, rv() * 9).multiplyScalar(0.5 + pw * 0.5), { c: i % 3 ? q.c : 0xffffff, size: 0.5, life: 2, add: 1, drag: 1, a: 1 });
       flash(_a, q.c, 7 * pw);
@@ -1379,6 +1391,7 @@ export function updateRaid(dt) {
   G.raidP = /intro|fight/.test(RAID.st) ? B.p : null;
   if (/intro|fight/.test(RAID.st) && mine() !== B.in) mine() ? join() : (B.in = false);
   if (RAID.st === 'intro') intro(dt);
+  if (B.q?.length && RAID.t > B.q[0][0]) voice(...B.q.shift().slice(1)); // 차례를 기다리는 말 [때, 사람, 글, 초]
   if (/intro|fight/.test(RAID.st)) lines();
   if (RAID.st === 'fight') {
     B.st = 'on';
@@ -1458,7 +1471,14 @@ export function rage() {
     Object.assign(B, { mid: RAID.t, cut: RAID.t + HALF, side: roadSide() });
     S.iv = Math.max(S.iv, HALF + OUT);
   }
-  voice(RAID.k + 10, LINE[RAID.k].half, 3.4);
+  const { half, back, radio } = LINE[RAID.k],
+    h = read(half, 3.4, 6);
+  voice(RAID.k + 10, half, h);
+  if (back) {
+    const b = back[G.me.ci],
+      u = read(b, 2.6, 6);
+    B.q = [[RAID.t + h + 0.3, G.me.ci, b, u], [RAID.t + h + u + 0.9, ...radio, 4.5]];
+  }
   alarm(`${BOSS[RAID.k].ko}의 심장이 폭주합니다`, col());
   sfx('warn', B.p, 1.2);
 }

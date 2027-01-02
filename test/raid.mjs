@@ -33,7 +33,7 @@ for (let k = 0; k < 10; k++) {
   const st = R.RAID.st, on1 = G.mods.raid.B.st, seq = R.B.seq;
   for (const h of [0, 1]) { if (h) R.takeHit(R.B.max * 0.55); run(h ? 34 : 26, () => { S.hp = 1e6; S.p.set(R.RAID.p.x + 9, 0.98, R.RAID.p.z); S.v.set(0, 0, 0); if (R.B.at < 0.05 && R.B.act) used.add(R.B.act); if (![R.B.p.x, R.B.p.y, R.B.p.z, R.B.yaw, S.hp].every(Number.isFinite)) nan++; const x = R.B.p.x - Math.round(R.B.p.x / 44) * 44, z = R.B.p.z - Math.round(R.B.p.z / 44) * 44; if (!R.B.air && Math.max(Math.abs(x), Math.abs(z)) < 14.6) out++; R.RAID.wreck = 5; }, 1 / 20); }
   const ph = R.B.ph; for (let i = 0; i < 40 && R.RAID.st === 'fight'; i++) R.takeHit(R.B.max / 20); run(0.3);
-  const end = R.RAID.st; run(15); // 처치 연출(마지막 말의 길이만큼)과 결과를 보는 시간
+  const end = R.RAID.st; for (let i = 0; i < 60 && R.RAID.st === 'end'; i++) run(0.5); // 처치 연출(마지막 말의 길이만큼)과 결과를 보는 시간. 길어도 30초
   ok(`${nm}: 등장, 공격 ${R.B.seq}번, 폭주, 격파, 보상`, st === 'fight' && on1 === 'on' && R.B.seq - seq > 6 && ph === 2 && end === 'end' && R.RAID.st === 'off' && X.me().won[k] === won + 1 && X.me().mat[8] > core && !nan && !out && !G.boss, `${st} ${end} ${R.RAID.st} 이상값 ${nan} 건물 속 ${out}`);
 }
 // 기믹: 빌런마다 풀면 큰 빈틈, 놓치면 벌, 가만히 있어도 끝남. 다른 공격은 막아 두고 기믹만 본다

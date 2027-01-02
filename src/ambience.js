@@ -30,7 +30,8 @@ export function ambience(dt, sp) {
     n = night(),
     kind = kindAt(p.x, p.z),
     r = peek(),
-    amb = (r && r.shots[r.i]?.amb) || NONE, // 이 샷의 바탕
+    amb = (r && r.shots[r.i]?.amb) || G.room?.amb || NONE, // 이 샷의 바탕. 적지 않았으면 실내 무대(rooms.js)의 것
+    wall = G.room ? 0 : 1, // 방 안에서는 도시와 바다가 들리지 않고 빗소리만 벽 너머로 낮게 남는다
     deck = amb.deck || 0,
     inland = deck ? 0.15 : 1, // 갑판에서는 뭍의 소리가 멀다
     ear = G.tale ? camera.position : p, // 이야기 장면에서는 카메라가 귀다
@@ -45,19 +46,19 @@ export function ambience(dt, sp) {
           z = p.z + Math.cos(i * 0.785) * r;
         if (!land(x, z)) k += (r < 50 ? 2 : 1) * (Math.max(Math.abs(x), Math.abs(z)) < EDGE ? 0.6 : 1); // land 는 물이면 0 (wet 은 칸 번호를 받으므로 여기에 좌표를 넘기면 물가를 알아보지 못한다)
       }
-    sea = clamp(k / 12, 0, 1);
+    sea = clamp(k / 12, 0, 1) * wall;
     folk = gawk = 0; // 둘레 26m 안에 나와 있는 시민과 그 가운데 구경하거나 찍는 사람. 장면의 군중은 샷의 amb 가 정한다
     if (!G.tale) for (const c of crowd) if (!MUTE.has(c.st) && Math.hypot(c.p.x - p.x, c.p.z - p.z) < 26) folk++, (c.st === 'gawk' || c.st === 'film') && gawk++;
   }
   const want = {
-    rain: T.rain * 0.75 * (1 - up * 0.3),
-    wind: 0.1 + up * 0.5 + (S.mode === 'play' ? clamp((sp - 9) / 40, 0, 1) * 0.9 : 0),
-    city: 0.5 * (1 - up * 0.6) * (0.35 + n * 0.65) * (1 - sea * 0.5) * inland,
-    traffic: [0.55, 0.3, 0.3, 0.2][kind] * (1 - up * 0.7) * (1 - n * 0.55) * (1 - sea * 0.6) * inland,
-    vent: kind === 3 ? 0.35 * (1 - up) : 0,
+    rain: T.rain * (wall ? 0.75 : 0.3) * (1 - up * 0.3),
+    wind: 0.1 * wall + up * 0.5 + (S.mode === 'play' ? clamp((sp - 9) / 40, 0, 1) * 0.9 : 0),
+    city: 0.5 * (1 - up * 0.6) * (0.35 + n * 0.65) * (1 - sea * 0.5) * inland * wall,
+    traffic: [0.55, 0.3, 0.3, 0.2][kind] * (1 - up * 0.7) * (1 - n * 0.55) * (1 - sea * 0.6) * inland * wall,
+    vent: amb.vent ?? (kind === 3 ? 0.35 * (1 - up) * wall : 0),
     sea: Math.max(sea, deck) * 0.55 * (1 - up * 0.8),
     moor: Math.max(deck, kind === 3 ? sea * 0.3 * (1 - up) : 0),
-    blaze: blaze * 0.8, // 천막을 삼키는 불길
+    blaze: Math.max(blaze * 0.8, amb.fire || 0), // 천막을 삼키는 불길, 벽난로와 난로
     fair: amb.fair || 0,
     house: amb.house || 0,
     panic: amb.panic || 0,

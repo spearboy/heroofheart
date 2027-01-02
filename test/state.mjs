@@ -1,7 +1,7 @@
 // 상태에 따른 몸짓과 발 붙임: 회피와 던진 뒤의 발, 싸울 자세의 뒷발, 지침, 눈, 높은 곳, 1인칭 손, 상대 화면
 import { G, H, key, THREE } from './env.mjs';
 const S = G.S, F = 1 / 60, P = G.mods.cityMod.PITCH, { foes: FO, time: TM } = G.mods, _v = new THREE.Vector3();
-localStorage.heartTale = 'open hero0 hero1 hero2 hero3 hero4';
+localStorage.heartTale2 = 'open hero0 hero1 hero2 hero3 hero4';
 G.pause(true);
 const ok = (n, c) => { console.log(c ? '통과' : '실패', n); if (!c) process.exitCode = 1; };
 for (const q of G.cars) { q.off = true; q.nap = 1e9; q.b.setEnabled(false); }

@@ -37,7 +37,18 @@ for (let c = 0; c < 5; c++) {
   for (let i = 0; i < 240; i++) { G.frame(F); track(nm + '버릇'); if (i === 175) shot(c, 8, 0.5); }
 }
 worst.sort((a, b) => b[0] - a[0]); console.log('가장 큰 각속도 변화', worst.filter((x, i) => i < 400 && worst.findIndex((y) => y[1] === x[1]) === i).slice(0, 8).map((x) => `${x[1]} ${x[0].toFixed(0)}`).join(' / '));
-ok('관절 각속도 튐 ' + worst[0][0].toFixed(0) + ' rad/s', worst[0][0] < 45); ok('비정상 값 없음', !n0);
+ok('관절 각속도 튐 ' + worst[0][0].toFixed(0) + ' rad/s', worst[0][0] < 45); { const m = worst.reduce((a, b) => (b[2] > a[2] ? b : a)); ok(`한 프레임에 가장 빨리 돈 관절 ${m[1]} ${((m[2] * F * 180) / Math.PI).toFixed(0)}도`, m[2] * F < 0.85); } ok('비정상 값 없음', !n0);
+// 한 덩어리로 돌거나 움직이지 않는지: 돌아설 때 고개, 가슴, 골반, 손이 반을 지나는 때가 차례로 늦고, 걸을 때 디딘 쪽 골반이 들린 쪽보다 높다
+for (let c = 0; c < 5; c++) {
+  G.setChar(c); G.start(); off(); G.setSwing(false); put(); G.frame(F); Object.assign(G.me.in, { scan: 9, see: null, eye: null }); for (let i = 0; i < 60; i++) G.frame(F); // 지나가는 사람을 쳐다보지 않게 한다
+  const J = G.me.J, v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), yaw = (o) => (v.set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(q)), Math.atan2(v.x, v.z)), hand = (X) => (J['wr' + X].getWorldPosition(v).sub(J.pelvis.getWorldPosition(w)), Math.atan2(v.x, v.z));
+  const get = [() => yaw(J.head), () => yaw(J.chest), () => yaw(J.pelvis), () => hand('L'), () => hand('R')], a = get.map((f) => f()), sum = a.map(() => 0), t = a.map(() => 0);
+  key('KeyA'); for (let i = 1; i <= 40; i++) { G.frame(F); get.forEach((f, k) => { const b = f(), d = Math.atan2(Math.sin(b - a[k]), Math.cos(b - a[k])); a[k] = b; if (!t[k] && sum[k] + d > Math.PI / 4) t[k] = ((i - 1 + (Math.PI / 4 - sum[k]) / d) / 60) * 1000; sum[k] += d; }); }
+  let up = 0, n = 0; for (let i = 0; i < 150; i++) { G.frame(F); const s = Math.cos(S.phase); if (Math.abs(s) > 0.8) { up += (J.hipL.getWorldPosition(v).y - J.hipR.getWorldPosition(w).y) * -Math.sign(s); n++; } } off();
+  const [h, b, p, l, r] = t; ok(`${G.CHARS[c].name} 옆으로 돌아설 때 반을 지나는 때: 고개 ${h.toFixed(0)}, 가슴 ${b.toFixed(0)}, 골반 ${p.toFixed(0)}, 손 ${l.toFixed(0)}/${r.toFixed(0)}ms(가슴보다 ${(Math.max(l, r) - b).toFixed(0)} 늦음). 걸을 때 디딘 쪽 골반이 ${((up / n) * 100).toFixed(1)}cm 높다`, h && b > h + 2 && p > b + 5 && Math.max(l, r) > b + 3 && up / n > 0.003);
+}
+// 높은 데서 내려서면 앞발이 곧 땅에 닿고 떠 있지 않다(카르돈은 떠서 내려온다)
+for (const c of [0, 2, 3, 4]) { G.setChar(c); G.start(); off(); G.setSwing(false); put(); for (let i = 0; i < 40; i++) G.frame(F); const y = () => G.me.J.toL.getWorldPosition(new THREE.Vector3()).y, y0 = y(); S.p.y = 16; S.prev.copy(S.p); S.ground = false; for (let i = 0; i < 300 && !S.ground; i++) G.frame(F); let m = 0; for (let i = 0; i < 24; i++) { G.frame(F); if (i > 7) m = Math.max(m, y() - y0); } ok(`${G.CHARS[c].name} 내려선 뒤 앞발이 땅에서 뜬 높이 ${(m * 100).toFixed(1)}cm`, m < 0.05); }
 // 빠른 전진 착지, 연석, 스윙 무게
 for (let c = 0; c < 5; c++) { G.setChar(c); G.start(); G.setSwing(true); put(); S.p.y = 7; S.prev.copy(S.p); S.ground = false; S.air = 1; S.v.set(0, -10, 15); key('KeyW'); let roll = 0, lo = 99; for (let i = 0; i < 70; i++) { G.frame(F); roll += S.roll > 0; if (i > 25) lo = Math.min(lo, Math.hypot(S.v.x, S.v.z)); } off(); ok(`${G.CHARS[c].name} 달리며 착지: 구르기 ${roll}프레임, 속도 최저 ${lo.toFixed(1)}`, c === 1 || c === 2 ? !roll : roll > 15 && lo > 7); }
 { G.setChar(0); G.start(); G.setSwing(false); S.p.set(P / 2, 0.98, 0); S.prev.copy(S.p); S.ground = true; S.yaw = G.cam.yaw = Math.PI / 2; for (let i = 0; i < 30; i++) G.frame(F); key('KeyW'); let y = null, j = 0, h = 0; for (let i = 0; i < 200; i++) { G.frame(F); const q = G.me.J.pelvis.getWorldPosition(new THREE.Vector3()).y; if (y !== null) j = Math.max(j, Math.abs(q - y)); y = q; h = Math.max(h, S.p.y); } off(); ok(`연석 오르기: 높이 ${(h - 0.98).toFixed(2)}m, 골반 프레임당 최대 ${(j * 100).toFixed(1)}cm`, h > 1.05 && j < 0.035); }

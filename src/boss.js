@@ -22,16 +22,16 @@ const circle = (ko, r, d, o) => A('circle', ko, { r, d, max: 16, ...o }),
   call = (ko, n) => A('call', ko, { n, w: 1.2, ps: 'roar', max: 90, r: 3 });
 // el 속성, tall 키(m), rad 몸 반경, sp 걷는 속도, way 등장 방식, st 서 있는 자세, fav 주로 주는 재료, last 는 체력 절반부터 쓰는 공격
 export const BOSS = [
-  { id: 'volga', ko: '볼가', sub: '헬의 뱃사공', lv: 1, el: 'sea', c: 0x4fc3d9, tall: 6.5, rad: 1.9, sp: 3.4, hp: 0.9, way: 'rise', st: 'brute', fav: [0, 3], text: '폭약 서른 상자를 얼음이라 적어 바다로 들여온 밀수선장. 무게는 달았어도 속은 보지 않았다고 말합니다. 조각을 받은 뒤로는 가라앉은 배의 닻을 한 손으로 휘두릅니다.', atk: [cone('닻 휘두르기', 10, 2.5, 22), circle('닻 내려찍기', 5.5, 26), line('갑판 가르기', 3, 36, 20)], last: rain('폭뢰 투하', 5, 3.8, 18) },
-  { id: 'morten', ko: '모르텐', sub: '헬의 검시관', lv: 3, el: 'poison', c: 0x9fd84a, tall: 6.6, rad: 1.5, sp: 3.8, hp: 0.85, way: 'portal', st: 'stoop', fav: [4, 1], text: '폭발 하루 전에 사망자 명단을 인쇄한 의사. 그날 밤 구급차 열두 대를 미리 세워 두고 아무도 싣지 않았습니다. 숨 쉬는 공기부터 의심하세요.', atk: [pool('역병 웅덩이', 3, 4, 5), cone('독 안개 분무', 13, 1.1, 20), toss('약병 투척', 3, 3.6, 18)], last: call('감염된 하수인', 3) },
-  { id: 'vargon', ko: '바르곤', sub: '시계를 만든 제련장', lv: 5, el: 'fire', c: 0xff7a2a, tall: 6.8, rad: 2.1, sp: 3, hp: 1.1, way: 'fall', st: 'brute', fav: [0, 5], text: '밤 아홉 시에 맞춘 기폭 장치를 만든 제련소의 주인. 주문대로 만들었을 뿐이라고 말합니다. 가슴의 용광로는 꺼진 적이 없습니다.', atk: [circle('용광 망치', 6.2, 30, { w: 1.3 }), rain('쇳물 비', 6, 3.4, 17), nova('모루 지진', 12, 28)], last: beam('불길 가르기', 26, 10) },
-  { id: 'belador', ko: '벨라도르', sub: '달무리 서커스 단장', lv: 8, el: 'string', c: 0xff5f8a, tall: 6.4, rad: 1.3, sp: 4.4, hp: 0.9, way: 'portal', st: 'royal', fav: [1, 6], text: '막이 오르자 모든 문에 쇠사슬을 건 단장. 단원과 관객을 판 값으로, 빈 객석 앞에서 아직도 공연을 이어 갑니다.', atk: [line('실 칼날', 1.5, 34, 19, { n: 3, fan: 0.42, ps: 'sweep' }), pull('실타래', 17, 26), call('인형 소환', 3)], last: beam('단두대의 실', 30, 11, { turn: 2.5 }) },
-  { id: 'grach', ko: '그라흐', sub: '감옥선 빙하호 선장', lv: 10, el: 'ice', c: 0x9fe4ff, tall: 7.2, rad: 2.2, sp: 2.9, hp: 1.15, way: 'fall', st: 'brute', fav: [3, 7], text: '증언하겠다던 유가족 열아홉 명을 싣고 떠난 감옥선의 선장. 그 배에서 내린 사람은 자루에 담긴 한 명뿐입니다.', atk: [line('빙하 균열', 2.6, 40, 24), cone('서리 숨', 14, 1.2, 24, { w: 1.2, ps: 'roar' }), rain('고드름 낙하', 7, 3.2, 18)], last: leap('빙산 낙하', 9.5, 34) },
-  { id: 'roselin', ko: '로젤린', sub: '가시회의 여왕', lv: 13, el: 'thorn', c: 0xff3f6a, tall: 6.6, rad: 1.6, sp: 3.8, hp: 0.95, way: 'rise', st: 'royal', fav: [4, 5], text: '천막 자리와 자기 조직원 마흔 명을 헬에 팔아넘긴 가시회의 두목. 가지를 쳐야 뿌리가 산다고 믿습니다.', atk: [line('가시 뿌리', 1.8, 32, 21, { n: 4, fan: 0.5, ps: 'raise' }), pool('가시밭', 3, 4.6, 8), cone('덩굴 채찍', 13, 1.5, 24)], last: rain('장미 창', 9, 3, 20) },
-  { id: 'azar', ko: '아자르', sub: '헬의 새 넘버 2', lv: 16, el: 'sand', c: 0xffc862, tall: 6.4, rad: 1.5, sp: 5.4, hp: 0.95, way: 'rise', st: 'lean', fav: [1, 0], text: '애셔에게 칼을 배우고, 애셔의 등을 베어 두 번째 자리에 앉은 칼잡이. 발자국이 보이면 이미 늦었습니다.', atk: [cone('모래칼 난무', 8.5, 2.8, 22, { w: 0.7 }), leap('모래 도약', 6.5, 26, { w: 1.1 }), pool('모래 늪', 2, 5.5, 7, { suck: 5 })], last: line('모래바람 가르기', 1.6, 26, 22, { n: 6, fan: 1.047, w: 1.35, ps: 'sweep' }) },
-  { id: 'kairon', ko: '카이론', sub: '경찰청장', lv: 20, el: 'bolt', c: 0xffe95a, tall: 7, rad: 1.8, sp: 3.8, hp: 0.9, way: 'fall', st: 'royal', fav: [2, 6], text: '보고서를 금고에 넣고 배선공을 범인으로 발표한 경찰청장. 참사 이튿날 비상 치안령을 내렸고, 판결은 언제나 벼락으로 내려옵니다.', atk: [rain('심판의 벼락', 8, 3.2, 22, { w: 0.95 }), line('뇌창', 2, 44, 27, { ps: 'toss' }), nova('방전', 13, 30)], last: beam('전류 채찍', 30, 13, { turn: -2.6 }) },
-  { id: 'orbia', ko: '오르비아', sub: '천문대장', lv: 25, el: 'star', c: 0xb08aff, tall: 6.8, rad: 1.6, sp: 4, hp: 1, way: 'portal', st: 'royal', float: 0.9, fav: [6, 3], text: '땅 밑의 별을 찾아내고 깨우는 데 필요한 숫자를 계산한 천문대장이자 셀레인의 스승. 객석을 채울 초대권을 돌린 사람입니다.', atk: [pull('중력 붕괴', 20, 32), toss('건물 잔해 투척', 4, 4.4, 24), rain('별똥별', 8, 3.4, 22)], last: line('별자리 가르기', 1.7, 34, 28, { n: 8, fan: 0.785, w: 1.7, ps: 'raise' }) },
-  { id: 'necros', ko: '네크로스', sub: '헬의 주인', lv: 30, el: 'void', c: 0xa02cff, tall: 7.8, rad: 2, sp: 4.2, hp: 1.3, way: 'portal', st: 'royal', fav: [9, 8], text: '심장이 세 번 멎고도 돌아와 죽은 자라 불리는 헬의 주인. 검은 심장의 가장 큰 조각을 가슴에 심었지만, 달아난 다섯 박자가 없으면 오래 버티지 못합니다.', atk: [cone('수확의 낫', 11, 2.7, 30), line('그림자 균열', 1.7, 38, 24, { n: 5, fan: 0.42 }), pull('심장 박동', 18, 34), rain('검은 비', 9, 3.4, 22)], last: beam('종말의 시선', 34, 15, { turn: 3 }) },
+  { id: 'volga', ko: '볼가', sub: '부두의 밀수선장', lv: 1, el: 'sea', c: 0x4fc3d9, tall: 6.5, rad: 1.9, sp: 3.4, hp: 0.9, way: 'rise', st: 'brute', fav: [0, 3], text: '일 년 전 서커스 밑으로 폭약 서른 상자를 실어 나른 밀수선장. 가라앉은 배의 닻을 한 손으로 휘두릅니다.', atk: [cone('닻 휘두르기', 10, 2.5, 22), circle('닻 내려찍기', 5.5, 26), line('갑판 가르기', 3, 36, 20)], last: rain('폭뢰 투하', 5, 3.8, 18) },
+  { id: 'morten', ko: '모르텐', sub: '네크로스의 주치의', lv: 3, el: 'poison', c: 0x9fd84a, tall: 6.6, rad: 1.5, sp: 3.8, hp: 0.85, way: 'portal', st: 'stoop', fav: [4, 1], text: '불이 나기 하루 전에 사망 진단서를 미리 써 둔 의사. 구급차로 골목을 막아 소방차가 들어오지 못하게 했습니다. 싸울 때는 독이 섞인 공기를 조심하세요.', atk: [pool('역병 웅덩이', 3, 4, 5), cone('독 안개 분무', 13, 1.1, 20), toss('약병 투척', 3, 3.6, 18)], last: call('감염된 하수인', 3) },
+  { id: 'vargon', ko: '바르곤', sub: '제련소 주인', lv: 5, el: 'fire', c: 0xff7a2a, tall: 6.8, rad: 2.1, sp: 3, hp: 1.1, way: 'fall', st: 'brute', fav: [0, 5], text: '천막 기둥이 안쪽으로 쓰러지도록 폭탄을 만든 기술자. 지금은 세 배로 큰 폭탄을 새로 만들고 있습니다. 가슴에 용광로를 달고 싸웁니다.', atk: [circle('용광 망치', 6.2, 30, { w: 1.3 }), rain('쇳물 비', 6, 3.4, 17), nova('모루 지진', 12, 28)], last: beam('불길 가르기', 26, 10) },
+  { id: 'belador', ko: '벨라도르', sub: '달무리 서커스 단장', lv: 8, el: 'string', c: 0xff5f8a, tall: 6.4, rad: 1.3, sp: 4.4, hp: 0.9, way: 'portal', st: 'royal', fav: [1, 6], text: '빚을 갚고 새 극장을 받는 대가로 천막 문 여섯 개를 밖에서 잠근 단장. 하나 남은 곡예사 제피라를 일곱 살 때부터 키운 사람이기도 합니다.', atk: [line('실 칼날', 1.5, 34, 19, { n: 3, fan: 0.42, ps: 'sweep' }), pull('실타래', 17, 26), call('인형 소환', 3)], last: beam('단두대의 실', 30, 11, { turn: 2.5 }) },
+  { id: 'grach', ko: '그라흐', sub: '감옥선 빙하호 선장', lv: 10, el: 'ice', c: 0x9fe4ff, tall: 7.2, rad: 2.2, sp: 2.9, hp: 1.15, way: 'fall', st: 'brute', fav: [3, 7], text: '증언하려던 유가족 열아홉 명과 가시회 조직원 마흔 명을 태우고 나가 빈 배로 돌아온 선장. 재판도 받지 않은 카젠을 전기의자에 앉힌 사람입니다.', atk: [line('빙하 균열', 2.6, 40, 24), cone('서리 숨', 14, 1.2, 24, { w: 1.2, ps: 'roar' }), rain('고드름 낙하', 7, 3.2, 18)], last: leap('빙산 낙하', 9.5, 34) },
+  { id: 'roselin', ko: '로젤린', sub: '가시회의 두목', lv: 13, el: 'thorn', c: 0xff3f6a, tall: 6.6, rad: 1.6, sp: 3.8, hp: 0.95, way: 'rise', st: 'royal', fav: [4, 5], text: '빚을 없애 준다는 말에 서커스 자리와 부하 마흔 명을 헬에 넘긴 두목. 온실의 가시덩굴을 손발처럼 부립니다.', atk: [line('가시 뿌리', 1.8, 32, 21, { n: 4, fan: 0.5, ps: 'raise' }), pool('가시밭', 3, 4.6, 8), cone('덩굴 채찍', 13, 1.5, 24)], last: rain('장미 창', 9, 3, 20) },
+  { id: 'azar', ko: '아자르', sub: '헬의 새 넘버 2', lv: 16, el: 'sand', c: 0xffc862, tall: 6.4, rad: 1.5, sp: 5.4, hp: 0.95, way: 'rise', st: 'lean', fav: [1, 0], text: '애셔가 동생처럼 가르친 칼잡이. 그날 밤 애셔의 등을 찌르고 다음 날 그 자리에 앉았습니다. 모래 속에서 튀어나오니 발밑을 보세요.', atk: [cone('모래칼 난무', 8.5, 2.8, 22, { w: 0.7 }), leap('모래 도약', 6.5, 26, { w: 1.1 }), pool('모래 늪', 2, 5.5, 7, { suck: 5 })], last: line('모래바람 가르기', 1.6, 26, 22, { n: 6, fan: 1.047, w: 1.35, ps: 'sweep' }) },
+  { id: 'kairon', ko: '카이론', sub: '경찰청장', lv: 20, el: 'bolt', c: 0xffe95a, tall: 7, rad: 1.8, sp: 3.8, hp: 0.9, way: 'fall', st: 'royal', fav: [2, 6], text: '카르돈의 지원 요청을 묵살하고 카젠을 범인으로 만든 경찰청장. 헬에서 돈을 받으면서 헬의 약점도 금고에 모아 두었습니다. 벼락을 부립니다.', atk: [rain('심판의 벼락', 8, 3.2, 22, { w: 0.95 }), line('뇌창', 2, 44, 27, { ps: 'toss' }), nova('방전', 13, 30)], last: beam('전류 채찍', 30, 13, { turn: -2.6 }) },
+  { id: 'orbia', ko: '오르비아', sub: '천문대장', lv: 25, el: 'star', c: 0xb08aff, tall: 6.8, rad: 1.6, sp: 4, hp: 1, way: 'portal', st: 'royal', float: 0.9, fav: [6, 3], text: '땅 밑의 검은 돌을 찾아 네크로스에게 알려 준 천문대장이자 셀레인의 스승. 모자란 스무 명을 채우려고 제자에게 서커스 표를 주었습니다.', atk: [pull('중력 붕괴', 20, 32), toss('건물 잔해 투척', 4, 4.4, 24), rain('별똥별', 8, 3.4, 22)], last: line('별자리 가르기', 1.7, 34, 28, { n: 8, fan: 0.785, w: 1.7, ps: 'raise' }) },
+  { id: 'necros', ko: '네크로스', sub: '헬의 보스', lv: 30, el: 'void', c: 0xa02cff, tall: 7.8, rad: 2, sp: 4.2, hp: 1.3, way: 'portal', st: 'royal', fav: [9, 8], text: '죽는 것이 무서워 이백열두 명을 죽인 헬의 보스. 검은 돌을 심장 자리에 넣었지만 다섯 조각이 빠져 자꾸 멎습니다. 애셔를 아들처럼 키운 사람입니다.', atk: [cone('수확의 낫', 11, 2.7, 30), line('그림자 균열', 1.7, 38, 24, { n: 5, fan: 0.42 }), pull('심장 박동', 18, 34), rain('검은 비', 9, 3.4, 22)], last: beam('종말의 시선', 34, 15, { turn: 3 }) },
 ];
 // 멀거나 높은 상대를 뛰어서 쫓는 도약. 누구나 쓴다
 export const HOP = { k: 'leap', ko: '추격', r: 5, d: 20, w: 1.3, n: 1, sp: 0, ps: 'jump' };
@@ -204,7 +204,8 @@ export async function bossRig(k) {
   let ph = 0,
     off = 0,
     clock = 0,
-    last = 0;
+    last = 0,
+    sway = 0;
   return {
     root,
     J,
@@ -231,9 +232,14 @@ export async function bossRig(k) {
       T.L[0] += s * 0.4 * g;
       T.R[0] -= (s * 0.22 + 0.12) * g; // 무기를 든 팔은 덜 흔들고 조금 벌려 다리에 걸리지 않게 한다
       T.R[1] += 0.16 * g;
-      T.p[1] += s * 0.1 * g;
-      T.c[1] -= s * 0.16 * g;
-      T.s[0] += br * 0.025 + g * 0.05;
+      // 나간 다리 쪽 골반이 앞으로, 가슴은 나간 팔 쪽으로 돈다. 디딜 때마다 윗몸이 묵직하게 숙었다 펴진다
+      T.p[1] -= s * 0.11 * g;
+      T.s[1] += s * 0.06 * g;
+      T.c[1] += s * 0.15 * g; // 더 돌면 늘어뜨린 무기가 배 앞을 쓸고 간다
+      T.h[1] -= s * 0.1 * g;
+      T.L[2] -= (1 - sin(ph * PI - 0.8)) * 0.2 * g; // 팔꿈치는 어깨보다 늦게 굽는다
+      T.R[2] -= (1 + sin(ph * PI - 0.8)) * 0.07 * g;
+      T.s[0] += br * 0.025 + g * (0.05 + 0.04 * cos(ph * 2 * PI + 0.6));
       T.c[0] += br * 0.03;
       T.L[1] += br * 0.03;
       T.R[1] += br * 0.03;
@@ -251,11 +257,16 @@ export async function bossRig(k) {
         for (const n of KEYS) for (let i = 0; i < T[n].length; i++) T[n][i] = lerp(T[n][i], lerp(a[n][i], z[n][i], hit), e);
         k = hit > 0 && m.at < m.w + 0.3 ? 26 : 10;
       }
-      const f = 1 - Math.exp(-k * dt);
-      for (const n of KEYS) for (let i = 0; i < T[n].length; i++) cur[n][i] += (T[n][i] - cur[n][i]) * f;
-      J.pelvis.rotation.set(cur.p[0], cur.p[1], 0);
-      J.spine.rotation.set(cur.s[0], cur.s[1], 0);
-      J.chest.rotation.set(cur.c[0], cur.c[1], 0);
+      const late = k > 20 ? 1 : 0.7; // 팔과 고개는 몸통보다 늦게 따라온다. 내려치는 순간에는 함께 나간다
+      for (const n of KEYS) {
+        const f = 1 - Math.exp(-k * (/[hLR]/.test(n) ? late : 1) * dt);
+        for (let i = 0; i < T[n].length; i++) cur[n][i] += (T[n][i] - cur[n][i]) * f;
+      }
+      // 디딘 쪽 골반이 올라가고 몸이 그 발 위로 옮겨 간다. 어깨는 반대로 기운다
+      sway = damp(sway, -c * 0.09 * g, 9, dt);
+      J.pelvis.rotation.set(cur.p[0], cur.p[1], sway);
+      J.spine.rotation.set(cur.s[0], cur.s[1], -sway * 0.75);
+      J.chest.rotation.set(cur.c[0], cur.c[1], -sway * 0.7);
       J.neck.rotation.set(cur.h[0] * 0.4, cur.h[1] * 0.4, 0);
       J.head.rotation.set(cur.h[0] * 0.6, cur.h[1] * 0.6, 0);
       for (const X of ['L', 'R']) {
@@ -263,9 +274,9 @@ export async function bossRig(k) {
           a = cur[X],
           l = cur[X.toLowerCase()];
         J['sh' + X].rotation.set(a[0], 0, e * a[1]);
-        J['cl' + X].rotation.set(0, 0, e * clamp((a[1] - 0.8) * 0.4 + Math.max(0, -a[0] - 1.6) * 0.3, -0.1, 0.45));
+        J['cl' + X].rotation.set(0, sway * 0.6, e * clamp((a[1] - 0.8) * 0.4 + Math.max(0, -a[0] - 1.6) * 0.3, -0.1, 0.45));
         J['el' + X].rotation.set(Math.min(-0.03, a[2]), 0, 0);
-        J['hip' + X].rotation.set(l[0], e * 0.08, e * l[1]);
+        J['hip' + X].rotation.set(l[0], e * 0.08, e * l[1] - sway * 1.5);
         J['kn' + X].rotation.set(Math.max(0.03, l[2]), 0, 0);
         J['an' + X].rotation.set(clamp(-(l[0] + l[2] + cur.p[0]), -0.8, 0.7), 0, -e * l[1] * 0.7);
         for (let i = 0; i < 8; i++) b.fingers[X][i].rotation.z = (X === 'L' ? -1 : 1) * (X === 'L' && /raise|gather|point/.test(act) ? 0.35 : 0.85);
@@ -279,6 +290,8 @@ export async function bossRig(k) {
       heart?.scale.setScalar(1 + 0.13 * Math.max(0, sin(clock * (m.hurt > 0.6 ? 11 : 7))) ** 4);
       for (const [o, r0] of spin) o.quaternion.copy(r0).multiply(_q.setFromAxisAngle(_z.set(0, 0, 1), clock * (/B/.test(o.name) ? -0.9 : 0.55)));
       root.position.copy(m.p);
+      root.position.x += cos(m.yaw) * sway * 0.45 * root.scale.x;
+      root.position.z -= sin(m.yaw) * sway * 0.45 * root.scale.x;
       root.rotation.set(0, m.yaw, 0);
       root.updateMatrixWorld(true);
       // 가장 낮은 발이 땅에 닿게 한다

@@ -463,7 +463,7 @@ function visorOf(o, prep) {
 /* 머리 재질(살갗, 눈, 이)의 빛: 플라스틱처럼 매끈하게 빛나지 않게 한다.
    눈구멍, 콧방울, 입술 사이 같은 좁은 틈에는 곧은 빛도 덜 들고(구운 차폐 그림을 곧은 빛에도 쓴다), 빛과 그늘의 경계에는 살 속에서 번진 붉은 빛이 돈다.
    윤곽에 얹는 달빛(rig.js 의 scorch)은 살에서는 줄이고, 눈(거칠기 그림에서 아주 매끈한 곳)에는 반사광을 하나 찍는다 */
-function skinLook(m) {
+export function skinLook(m) {
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     base(s, r);
@@ -494,7 +494,7 @@ if (roughnessFactor < 0.12) reflectedLight.directSpecular += vec3(1.0, 0.96, 0.9
 }
 /* 머리카락의 빛: 띠마다 가장자리가 하얗게 뜨던 윤곽 달빛은 줄이고, 매끈한 반사 대신 올을 가로질러 흐르는 윤기 두 줄을 얹는다
    (흰 줄 하나, 머리 색을 띤 넓은 줄 하나. 올마다 자리가 조금씩 어긋난다). 올 방향은 결 그림의 좌표가 세로로 흐르는 쪽이다(tools/char/hair.py 의 card) */
-function hairLook(m) {
+export function hairLook(m) {
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     base(s, r);

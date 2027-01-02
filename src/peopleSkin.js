@@ -2,12 +2,12 @@
 // 사람마다 뼈 행렬, 체형, 색표를 그림(float 텍스처) 한 칸에 적고 정점 셰이더가 제 칸을 읽어 몸을 굽힌다
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { G, clamp } from './core.js';
+import { G, clamp, lerp } from './core.js';
 import { camera, renderer, scene } from './view.js';
 import { bytes, faceOf } from './models.js';
 import { nearFade, surf } from './surface.js';
 
-const PX = 96, // 한 사람이 쓰는 텍셀: 뼈 25 × 3줄, 체형 1, 입은 부품 1, 색 16
+const PX = 97, // 한 사람이 쓰는 텍셀: 뼈 25 × 3줄, 체형 1, 입은 부품 1, 색 16, 얼굴 3, 손가락 1
   PER = 16, // 텍스처 한 줄에 들어가는 사람. 줄 단위로만 부분 전송이 되므로 나란히 채운다
   CAP = 240;
 const NEAR = 14,
@@ -46,8 +46,18 @@ int pw=int((pn<16?pM.x:pn<32?pM.y:pn<48?pM.z:pM.w)+.5);
 if(((pw>>(pn%16))&1)==1){
 for(int i=0;i<4;i++){float w=aWgt[i];if(w>0.){int b=int(aBone[i]+.5)*3;k0+=w*pp(b);k1+=w*pp(b+1);k2+=w*pp(b+2);}}
 float ws=1./dot(aWgt,vec4(1.));k0*=ws;k1*=ws;k2*=ws;}
+#ifdef FACES
+// 가까이 잡는 사람의 손가락: 손마디 줄(높이 -0.15)과 가운데 마디(-0.198)를 축으로 손바닥 쪽으로 굽힌다. 엄지는 그대로 둔다. pp(96): 왼손 검지, 나머지, 오른손 검지, 나머지
+vec4 hP=vec4(0.,0.,0.,1.),hQ=hP;
+if(pn+1==HAND&&position.y<-.15){vec4 g=pp(96);float s=sign(position.x),a=position.z>.052?(s>0.?g.x:g.z):(s>0.?g.y:g.w),w=-s*(1.-smoothstep(.08,.092,position.z)),
+b=1.2*a*w*(1.-smoothstep(-.185,-.15,position.y)),c=1.3*max(a,0.)*w*(1.-smoothstep(-.215,-.185,position.y));
+hP=vec4(s*.305,-.15,sin(b),cos(b));hQ=vec4(s*.3,-.198,sin(c),cos(c));}
+#endif
 `;
 const POS = /* glsl */ `
+#ifdef FACES
+if(hP.z!=0.){vec2 q=transformed.xy-hQ.xy;q=hQ.xy+vec2(hQ.w*q.x-hQ.z*q.y,hQ.z*q.x+hQ.w*q.y)-hP.xy;transformed.xy=hP.xy+vec2(hP.w*q.x-hP.z*q.y,hP.z*q.x+hP.w*q.y);}
+#endif
 transformed+=aFem*(.125*pS.x)+aFat*(.04*pS.y);
 #ifdef FACE
 transformed+=aGasp*(.04*max(pS.w,0.))+aOld*(.04*pS.z);
@@ -59,6 +69,9 @@ for(int i=0;i<12;i++){float w=f[i/4][i%4];if(w!=0.)transformed+=w*texelFetch(tFa
 {vec4 q=vec4(transformed,1.);transformed=vec3(dot(k0,q),dot(k1,q),dot(k2,q));}
 `;
 const NORMAL = /* glsl */ `
+#ifdef FACES
+if(hP.z!=0.){vec2 q=objectNormal.xy;q=vec2(hQ.w*q.x-hQ.z*q.y,hQ.z*q.x+hQ.w*q.y);objectNormal.xy=vec2(hP.w*q.x-hP.z*q.y,hP.z*q.x+hP.w*q.y);}
+#endif
 {vec3 q=normalize(objectNormal+aNFem*(2.*pS.x));objectNormal=vec3(dot(k0.xyz,q),dot(k1.xyz,q),dot(k2.xyz,q));}
 {int ab=int(aSlot.x+.5);vA=pp(77+ab%16);vB=pp(77+ab/16);vC=pp(77+int(aSlot.y+.5));vAO=aSlot.w/255.;}
 #ifdef FACES
@@ -86,7 +99,7 @@ float t=clamp((p.y-452.)/105.,0.,1.);
 h-=(.16+.84*a)*5.2*gv((p.x-50.-66.*pow(t,.8))*.82,9.)*band(444.,472.,520.,566.,p.y);
 h-=a*2.2*gv(p.x-98.-.2*(p.y-525.)-5.*sin((p.y-525.)*.05),10.)*band(516.,536.,548.,592.,p.y);
 h-=a*2.6*band(668.,690.,850.,900.,p.y)*pow(.5+.5*cos((p.y+12.*sin(p.x*.012))*.137),8.);
-return h+(a*.9+.25)*(n3(vec3(p*.085,2.))-.5)+.35*n3(vec3(p*.55,6.));}
+return h+(a*.9+.25)*(n3(vec3(p*.085,2.))-.5)+.2*n3(vec3(p*.55,6.));}
 #endif
 `;
 const swap = (s, a, b) => {
@@ -120,7 +133,7 @@ float jaw=max(band(478.,530.,640.,700.,fp.y)*(1.-smoothstep(270.,390.,fp.x)),gv(
 k*=1.-vec3(.3,.27,.23)*(1.-.65*a)*(1.-vFace.y)*step(0.,vFace.x)*jaw*(.45+.55*smoothstep(.3,.7,n3(vec3(fp*.7,5.)))); // 깎은 수염 자국
 diffuseColor.rgb*=mix(vec3(1.),k,bare)*(1.-vFace.z*(1.-smoothstep(255.,450.,fp.y)));}
 else if(fp.y>249.&&fp.y<376.&&fp.x>796.){
-if(fp.x<922.)diffuseColor.rgb*=1.-.72*vFace.z; // 눈은 챙 그늘만큼 어둡다
+if(fp.x<922.)diffuseColor.rgb*=(1.-.72*vFace.z)*vec3(.82,.78,.76); // 눈은 챙 그늘만큼 어둡다. 흰자는 살결보다 밝게 뜨지 않는다
 else if(fp.x<953.)diffuseColor.rgb=vec3(.05,.013,.013); // 입속
 else{float x=abs(vO.x);diffuseColor.rgb=vec3(.68,.58,.45)*(.16+.4*smoothstep(.05,.7,vFace.w))*(1.-.8*smoothstep(.008,.034,x))*(1.-.45*(1.-smoothstep(.0003,.001,abs(fract(x/.0078+.5)-.5)*.0078)));}} // 이는 입을 벌린 만큼 빛을 받고 옆으로 갈수록 입속에 묻힌다
 #endif`);
@@ -164,7 +177,7 @@ function prepare(g) {
     }
     const m = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // 치마나 깃은 안쪽도 보인다
     if (face) m.defines.FACE = 1;
-    if (face > 1) m.defines.FACES = 1;
+    if (face > 1) Object.assign(m.defines, { FACES: 1, HAND: g.parser.json.extras.parts.indexOf('hand') + 1 });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uni);
       s.vertexShader = skinVertex(s.vertexShader, true);
@@ -360,7 +373,7 @@ export function put(p, L, wide, dt) {
       h[10] = z[13];
       h[11] = z[14];
     } else {
-      const m = p.J[b.joint].matrixWorld.elements;
+      const m = (p.J[b.n] || p.J[b.joint]).matrixWorld.elements; // 손목(wr)은 이야기의 배우(cast.js)만 따로 돌린다. 나머지는 팔꿈치를 따라간다
       for (let k = 0; k < 4; k++) for (let i = 0; i < 3; i++) h[k * 3 + i] = m[k * 4 + i];
     }
     const v = b.inv;
@@ -382,7 +395,9 @@ export function put(p, L, wide, dt) {
   D.set(L.C, o + 4);
   if (L.f) {
     D.set(L.f.subarray(0, 12), o + 68); // 모양키 열둘의 세기(셰이더의 pp(93~95))
-    for (let i = 0; i < 2; i++) D[o + 68 + i] = Math.max(0, (L.f[i] - 0.14) / 0.86); // 영웅은 쉬는 눈꺼풀이 눈동자 위를 살짝 덮지만(faceOf 의 idle), 시민의 눈은 처음부터 그만큼 좁게 만들어져 있다
+    if (L.rest) for (const i in L.rest) D[o + 68 + +i] += L.rest[i]; // 가만있을 때의 얼굴(cast.js 의 mood)
+    for (let i = 0; i < 2; i++) D[o + 68 + i] = lerp(L.lid || 0, 1, clamp((L.f[i] - 0.14) / 0.86, 0, 1)); // 영웅은 쉬는 눈꺼풀이 눈동자 위를 살짝 덮지만(faceOf 의 idle), 시민의 눈은 처음부터 그만큼 좁게 만들어져 있다
+    for (let i = 0; i < 4; i++) D[o + 80 + i] = L.fingers ? Math.max(-0.2, (L.fingers[i < 2 ? 'L' : 'R'][i % 2] - 0.42) * 0.95) : 0; // 쉬는 손은 처음부터 조금 굽어 있다
     if (L.mute) D.fill(0, o + 76, o + 80);
     else D[o + 78] += 0.8 * L.f[12]; // 이를 악문 입(grit)은 옆으로 당긴 입(wide)으로 대신한다
   }

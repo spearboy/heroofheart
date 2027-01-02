@@ -347,8 +347,9 @@ export function movePose(R, dt, K) {
   R.phi = clamp((PI * lerp(0.9, 0.84, run) * R.ch.scale) / (R.cyc || 2), 0.4, 1.75); // 발이 땅에 붙어 있는 위상 반폭
   R.pm = PI + R.phi * 0.12 * run;
   // 골반 높이: 걸을 때는 디딤 한가운데서, 달릴 때는 떠 있을 때 가장 높다
-  R.hh = S.ground && !(S.land > 0) ? R.ch.scale * (lerp(-0.04, -0.09, run) + cos(S.phase * 2) * lerp(0.014, -0.03 - RUN[R.ci].bounce * 0.12, clamp(run * 1.6, 0, 1))) : null;
+  R.hh = S.ground && !(S.land > 0) ? R.ch.scale * (lerp(-0.028, -0.09, run) + cos(S.phase * 2) * lerp(0.016, -0.03 - RUN[R.ci].bounce * 0.12, clamp(run * 1.6, 0, 1))) : null;
   body(R, dt, K, hs);
+  if (S.ground && R.runW > 0.05) R.in.shift = -cos(S.phase) * 0.042 * R.runW * (1 - run * 0.6); // 디딘 발 위로 무게가 옮겨 간다
   R.dip = 0;
   charge(R, dt, K, hs);
   skid(R, dt, K);
@@ -546,7 +547,7 @@ const sp0 = () => ({ x: 0, v: 0 }),
 function body(R, dt, K, hs) {
   const { S } = R,
     v = S.v,
-    I = (R.in ??= { p: sp0(), r: sp0(), y: sp0(), x: sp0(), ax: sp0(), az: sp0(), ay: sp0(), pv: V().copy(v), yaw: S.yaw, idle: 0, py: R.root.position.y, hop: sp0(), scan: 0, pump: 0, fling: 0, vy: 0, was: false }),
+    I = (R.in ??= { p: sp0(), r: sp0(), lx: sp0(), lz: sp0(), cv: sp0(), nod: sp0(), y: sp0(), x: sp0(), ax: sp0(), az: sp0(), ay: sp0(), pv: V().copy(v), yaw: S.yaw, idle: 0, py: R.root.position.y, hop: sp0(), scan: 0, pump: 0, fling: 0, vy: 0, was: false }),
     fx = sin(S.yaw),
     fz = cos(S.yaw),
     h = Math.max(dt, 0.004);
@@ -561,10 +562,16 @@ function body(R, dt, K, hs) {
     aL = I.ax.x * fz - I.az.x * fx, // 왼쪽이 양수
     k = ST[R.ci],
     calm = S.ground && !(S.roll > 0) && !(S.down > 0) && !(S.gasp > 0) && !S.tug && !S.atk && !S.cast && !S.bound;
-  // 출발은 앞으로, 제동은 뒤로, 방향 전환은 안쪽으로 눕는다
-  spring(I.p, calm ? clamp(aF * 0.0085 * k, -0.3, 0.26) : 0, 10, dt);
-  spring(I.r, calm ? clamp(-aL * 0.0095 * k - S.yawRate * hs * 0.006, -0.42, 0.42) : 0, 10, dt);
+  // 출발은 앞으로, 제동은 뒤로, 방향 전환은 안쪽으로 눕는다. 세상 기준으로 쌓아야 반 바퀴 도는 동안에도 새로 갈 쪽으로 계속 누워 있다
+  const ln = calm ? 0.0088 * k : 0;
+  spring(I.lx, clamp(I.ax.x * ln, -0.36, 0.36), 13, dt);
+  spring(I.lz, clamp(I.az.x * ln, -0.36, 0.36), 13, dt);
+  spring(I.cv, calm ? S.yawRate * hs * 0.006 : 0, 10, dt);
+  I.p.x = clamp(I.lx.x * fx + I.lz.x * fz, -0.2, 0.26);
+  I.r.x = clamp(I.lz.x * fx - I.lx.x * fz - I.cv.x, -0.42, 0.42);
   if (S.ground) K.roll = 0;
+  // 멈출 때는 발이 먼저 서고 윗몸은 앞으로 쏠렸다가 돌아온다
+  spring(I.nod, calm ? clamp(-aF * 0.009, 0, 0.42) : 0, 8, dt, 0.5);
   // 연석을 오르내릴 때 몸이 순간 이동하지 않게
   const dy = R.root.position.y - I.py;
   I.py = R.root.position.y;
@@ -588,12 +595,22 @@ function body(R, dt, K, hs) {
       T.spine[0] += 0.22 * b;
       T.head[0] += 0.1 * b;
     }
-    T.spine[0] += go * 0.16;
-    T.head[0] -= go * 0.14;
+    const n = I.nod.x,
+      y = clamp(S.yawRate * 0.075, -0.75, 0.75); // 돌 때는 고개, 가슴, 골반, 발 순서로 따라온다
+    T.pelvis[0] += n * 0.25;
+    T.spine[0] += go * 0.16 + n * 0.5;
+    T.chest[0] += n * 0.4;
+    T.neck[0] -= n * 0.35;
+    T.head[0] -= go * 0.14 + n * 0.4;
+    T.pelvis[1] -= y;
+    T.spine[1] += y * 0.22;
+    T.chest[1] += y * 0.28;
+    T.neck[1] += y * 0.25;
+    T.head[1] += y * 0.35;
     T.spine[2] -= I.r.x * 0.35; // 머리는 수평을 지킨다
     T.head[2] -= I.r.x * 0.45;
   }
-  I.drop = clamp(Math.abs(aL) / 45, 0, 1) * 0.07 + clamp(-aF / 40, 0, 1) * 0.07;
+  I.drop = clamp(Math.abs(aL) / 45, 0, 1) * 0.07 + clamp(-aF / 40, 0, 1) * 0.07 + Math.max(0, I.nod.x) * 0.16;
   I.hab = 0;
   if (!calm || hs > 0.6 || S.fight || S.jc > 0 || S.land > 0) I.idle = 0;
   else idle(R, (I.idle = G.cine ? Math.min(I.idle + dt, 3) : I.idle + dt), dt); // 연출 카메라가 도는 동안에는 버릇(기지개, 팔 벌리기)이 나오지 않는다: 3.5초 뒤부터 나온다
@@ -653,6 +670,7 @@ function idle(R, t, dt) {
     T['kn' + X][0] += f * 0.3;
     T['hip' + X][0] -= f * 0.14;
     T['hip' + X][1] += e * f * 0.22;
+    T['hip' + X][2] -= s * 0.15; // 골반이 기울고 옮겨 가도 발은 그 자리를 디딘다
     T['cl' + X][2] -= e * s * e * 0.05; // 어깨선은 골반과 반대로 기운다
     T['sh' + X][0] += sin(c * 0.9 + e) * 0.03 * a;
     T['sh' + X][2] += e * sin(c * 0.61 + e * 2) * 0.02 * a;
@@ -965,8 +983,9 @@ function gaze(R, dt, I, hs) {
     pit = clamp(cam.pitch - 0.18, -0.3, 0.4) * 0.6;
   }
   let d = yaw === null ? 0 : wrap(yaw - S.yaw);
-  if (Math.abs(d) > 2.2) d = 0; // 등 뒤까지 돌아보지는 않는다
-  spring(I.y, on ? clamp(d, -1.15, 1.15) : 0, 9, dt);
+  const go = !at && S.wish?.lengthSq() && hs > 0.5; // 나아갈 쪽이 등 뒤면 고개부터 돌리고 몸이 따라 돈다
+  if (Math.abs(d) > 2.2 && !go) d = 0; // 등 뒤까지 돌아보지는 않는다
+  spring(I.y, on ? clamp(d, -1.15, 1.15) : 0, go ? 16 : 9, dt);
   spring(I.x, on ? pit : 0, 9, dt);
   T.chest[1] += I.y.x * 0.16;
   T.neck[1] += I.y.x * 0.3;
@@ -1026,7 +1045,7 @@ export function footOn(R, dt) {
     act = S.atk || S.cast || (S.hook?.on && !S.hold),
     on = (R.fon =
       S.ground && !S.roof && R.lift == null && (Math.abs(sin(R.turn.y / 2)) < 0.1 || R.sp || S.tossT > 0) && !(S.roll > 0) && !(S.down > 0) && !S.slide && !S.tug && !S.quake && !(S.dash > 0) && !(S.land > 0 && hs > 2.5) && !(act && hs > 1.5));
-  R.fw = damp(R.fw || 0, on ? 1 : 0, on ? 16 : 26, dt);
+  R.fw = damp(R.fw || 0, on ? 1 : 0, on ? (S.land > 0 ? 28 : 16) : 26, dt);
   return on ? ease(R.fw) : R.fw;
 }
 export function footLock(R, dt) {
@@ -1126,15 +1145,20 @@ export function footLock(R, dt) {
         pit = (1 - u) ** 1.3 * (0.55 + run * 0.7) - 0.22 * u * (1 - run * 0.7);
       }
       lock = 1;
-    } else if (ay - base + (R.sag || 0) > (FOOT + (o.s === 'free' ? 0.12 : 0.2)) * sc && !S.jcOn) {
-      kind = 'free'; // 일부러 든 발(학 자세, 발차기). 뒤꿈치만 든 뒷발이 경계에서 떴다 붙었다 하지 않게 드는 기준이 내리는 기준보다 높다
+    } else if (ay - base + (R.sag || 0) > (FOOT + (o.s === 'free' ? 0.12 : 0.2)) * sc && !S.jcOn && !(S.land > 0 && X === 'L')) {
+      kind = 'free'; // 일부러 든 발(학 자세, 발차기, 내려설 때 발끝으로 받치는 뒷발). 뒤꿈치만 든 뒷발이 경계에서 떴다 붙었다 하지 않게 드는 기준이 내리는 기준보다 높다
       _t2.set(ax, ay - FOOT * sc, az);
     } else {
       // 서 있을 때: 어긋난 발만 한 발씩 옮긴다
-      const far = o.s === 'plant' ? Math.hypot(o.p.x - ax, o.p.z - az) : 9,
+      const hit = S.land > 0; // 내려선 발은 닿은 자리에 그대로 디딘다
+      if (hit && !o.s) {
+        o.p.set(ax, floorAt(ax, az, base), az);
+        o.yaw = S.yaw;
+      }
+      const far = o.s === 'plant' ? Math.hypot(o.p.x - ax, o.p.z - az) : hit && !o.s ? 0 : 9,
         turn = Math.abs(wrap(o.yaw - S.yaw));
       kind = o.s === 'step' ? 'step' : 'plant';
-      if (o.s !== 'step' && (far > ((R.in?.idle || 0) < 0.7 ? 0.1 : 0.22) || turn > 0.5) && !(other.s === 'step' && far < 0.55)) {
+      if (o.s !== 'step' && (far > (hit ? 0.3 : (R.in?.idle || 0) < 0.7 ? 0.1 : 0.22) || turn > 0.5) && !(other.s === 'step' && far < 0.55)) {
         kind = 'step';
         o.u = 0;
         o.from.copy(o.s ? _b2.copy(o.out).setY(o.out.y - FOOT * sc) : _b2.set(ax, base, az));

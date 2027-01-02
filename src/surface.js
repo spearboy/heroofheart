@@ -13,13 +13,16 @@ Object.assign(grid, { format: THREE.RedFormat, minFilter: THREE.LinearFilter, ma
 // uLamp: 가로등이 켜진 정도, uLit: 시각에 따라 불 켜진 창의 비율에 곱하는 값
 const dark = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 dark.needsUpdate = true;
-export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uShop: { value: 0.3 }, uDay: { value: 1 }, uCob: { value: null }, uCobN: { value: null }, uLay: { value: null }, uLayN: { value: null }, uZone: { value: dark }, uBay: { value: dark }, uLamp: { value: 0 }, uLit: { value: 1 }, uNear: { value: 0 } };
+export const U = { uN: { value: grid }, uSnow: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uPd: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uShop: { value: 0.3 }, uDay: { value: 1 }, uCob: { value: null }, uCobN: { value: null }, uLay: { value: null }, uLayN: { value: null }, uZone: { value: dark }, uBay: { value: dark }, uLamp: { value: 0 }, uLit: { value: 1 }, uNear: { value: 0 } };
 /* 어깨 너머로 볼 때(uNear 1, 전투 모드 1.5: loop.js 가 켠다) 카메라에 바짝 붙은 몸은 체 무늬로 비운다: 벽에 몰려 카메라가 당겨졌을 때 내 등이, 카메라와 나 사이에 선 사람의 등이 화면을 덮지 않게.
    카메라에서 lo 미터 안쪽은 다 비우고 hi 미터에서 다 찬다. 다른 사람은 거기에 uNear 를 곱한다: 싸울 때는 등 뒤의 적이 2.4m 에서부터 비워져 나와 기술이 비쳐 보인다. 그림자는 그대로 진다(깊이 재질은 건드리지 않는다). 반투명으로 섞지 않으므로 그리는 순서와 깊이 그림이 그대로다 */
 export const nearFade = (f, lo = '.8*uNear', hi = '1.6*uNear') =>
   f
     .replace('#include <common>', '#include <common>\nuniform float uNear;')
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif(uNear>0.){float nd=length(vViewPosition);if(nd<${hi}&&smoothstep(${lo},${hi},nd)<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;}`);
+/* 실내 무대(rooms.js) 바닥의 웅덩이 여섯 [x, z, 반지름]. 첫째의 반지름이 0 이면 쓰지 않는다. 방의 셰이더와 후처리의 비침(post.js)이 같은 식을 써야 물 고인 자리에 비친다 */
+export const PUD = `
+uniform vec3 uPd[6];float pudAt(vec2 p){float m=9.;for(int i=0;i<6;i++)if(uPd[i].z>0.)m=min(m,length((p-uPd[i].xy)*vec2(1.,1.25))/uPd[i].z);return m+.5*(n3(vec3(p*1.9,4.))-.5)+.14*(n3(vec3(p*7.,8.))-.5);}`;
 export const NOISE = `
 uniform highp sampler3D uN;
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}

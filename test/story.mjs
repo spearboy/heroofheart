@@ -22,7 +22,7 @@ function solve(e, lim = 90) {
     else if (q.do === 'tail') { const t = K.evCar().b.translation(); put({ x: t.x + 12, y: 34, z: t.z + 20 }); }
     else if (q.do === 'chase' && e.st === 'run') { const t = K.evCar().b.translation(); put({ x: t.x + 5, y: 0, z: t.z }); S.tug = 1; if (i % 7 === 0) V.yank(); }
     else if (q.do === 'run') { if (i < 540) { put({ x: e.p.x + 42, y: 70, z: e.p.z }); far = Math.max(far, e.p.distanceTo(e.pts[0])); in_ += inside(e.p); } else put(e.p.clone().setX(e.p.x + 1.5)); if (i === 540) ok(`  옥상 ${e.pts.length}곳을 뛰어 ${far.toFixed(0)}m 달아남, 건물 속 ${in_}번`, far > 12 /* 옥상 자리는 서로 14m 넘게 떨어져 있고(mission.js roofs 의 gap) 첫 뜀은 늦어도 8.1초(처음 쉼 2.5초 + 78m / 초속 14m)에 끝나므로, 움직이기만 하면 14m 는 멀어진다. 그보다 큰 기준은 우연에 기댄다: 가까운 옥상부터 잇는 길이라 첫 옥상 둘레를 맴돌면 19m 쯤에 그친다 */ && !in_ && e.pts.length > 3); }
-    else if (q.do === 'escape') put({ x: e.p.x + 60, y: 0, z: e.p.z });
+    else if (q.do === 'escape') i > 30 && put({ x: e.p.x + 60, y: 0, z: e.p.z }); // 사람은 반 초 안에 벗어나지 못한다: 시작하자마자 나오는 말을 듣는다
     else if (i % 15 === 0) for (const f of F.foes) if (f.ev === e.id && F.alive(f) && (q.do !== 'guard' || i > 120)) F.harm(f, 9999, 1, 3, 1, 1, 0.3);
   });
 }
@@ -142,8 +142,8 @@ if (on('shot')) {
     N++; if (Math.abs(Math.hypot(S.p.x - at.x, S.p.z - at.z) - 1.7) < 0.05) moved++; else bad.push(w + ' 제자리 ' + Math.hypot(S.p.x - at.x, S.p.z - at.z).toFixed(2));
     if (inside(S.p)) bad.push(w + ' 영웅이 건물 속');
     { const [up, down] = awn(n.p, 6.9); kept += up; furl += down; }
-    step(30, (i) => { if (!film()) return false; if (i % 12) return; const h = new P(S.p.x, S.p.y + 0.66, S.p.z), m = new P(n.p.x, n.y + 1.55 * n.r.h, n.p.z);
-      if (UN.value) { if (i < 60) bad.push(w + ' 대화 장면에서 가까운 몸을 비움'); return false; } // 장면이 끝나고 안내 글이 바뀌기까지 몇 프레임은 이미 뒤따르는 카메라다
+    step(60, (i) => { if (!film()) return false; if (i % 12) return; const h = new P(S.p.x, S.p.y + 0.66, S.p.z), m = new P(n.p.x, n.y + 1.55 * n.r.h, n.p.z);
+      if (UN.value) { if (i < 60) return bad.push(w + ' 대화 장면에서 가까운 몸을 비움'), false; return; } // 장면이 끝나고 안내 글이 바뀌기까지 몇 프레임은 이미 뒤따르는 카메라다
       if (inside(C.position) || cut(C.position, h) || cut(C.position, m)) { bad.push(w + ' 가림'); return false; } });
     if (!film()) { step(0.4); ends++; const a = G.cam.yaw; if (Math.hypot(C.position.x - S.p.x, C.position.z - S.p.z) < 2.5) tight.push(w); if (RY.cast({ x: S.p.x, y: S.p.y + 0.85, z: S.p.z }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 8, null, 0.5) < 8) blind.push(w); }
   }

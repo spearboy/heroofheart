@@ -354,7 +354,7 @@ function brush(g, text, cx, cy, h, col) {
   g.globalAlpha = 1;
 }
 const NAME = '달무리 서커스';
-// 위 절반은 간판, 아래 절반은 사진 열 장과 포스터와 쪽지
+// 위 절반은 간판, 아래 절반은 사진 열 장과 포스터와 쪽지와 이름표
 function paperTex(burnt) {
   sd = 90210;
   const oval = (g, c, x, y, w, h) => {
@@ -415,7 +415,7 @@ function paperTex(burnt) {
             X = x + 64 + o,
             Y = y + (kid ? 66 : 54),
             sk = ['#c79a7c', '#d8b093', '#a87a5c'][(i + (o > 0)) % 3];
-          oval(g, ['#3b2f3a', '#6b2f2a', '#2f3f4b', '#5a4a30'][(i + (o > 0) * 2) % 4], X, Y + 62 * s, 36 * s, 40 * s);
+          oval(g, i === ASHER ? '#16151a' : ['#3b2f3a', '#6b2f2a', '#2f3f4b', '#5a4a30'][(i + (o > 0) * 2) % 4], X, Y + 62 * s, 36 * s, 40 * s);
           g.fillStyle = sk;
           g.fillRect(X - 7 * s, Y + 12 * s, 14 * s, 16 * s);
           oval(g, '#2a1f1a', X, Y - 4 * s, 20 * s, (i & 1 ? 25 : 21) * s);
@@ -424,7 +424,8 @@ function paperTex(burnt) {
           g.strokeStyle = '#6b3a30';
           g.lineWidth = 1.6;
           g.beginPath();
-          g.arc(X, Y + 6 * s, 6 * s, 0.5, 2.6);
+          if (i === ASHER) g.moveTo(X - 5, Y + 11), g.lineTo(X + 5, Y + 10.5);
+          else g.arc(X, Y + 6 * s, 6 * s, 0.5, 2.6);
           g.stroke();
           if (i % 4 === 0) oval(g, RED, X, Y + 5, 4.6, 4.6); // 광대의 빨간 코
         }
@@ -436,23 +437,28 @@ function paperTex(burnt) {
     g.lineWidth = 4;
     g.strokeRect(649, 265, 174, 238);
     g.beginPath();
-    g.arc(736, 402, 54, 0, 7);
+    g.arc(736, 376, 43, 0, 7);
     g.stroke();
-    oval(g, '#efd9a0', 736, 402, 38, 38);
-    oval(g, '#7c1d17', 752, 394, 34, 34);
-    brush(g, '달무리', 736, 312, 44, '#f6e6c0');
-    brush(g, '매일 밤', 736, 480, 22, '#f6e6c0');
+    oval(g, '#efd9a0', 736, 376, 30, 30);
+    oval(g, '#7c1d17', 749, 369, 27, 27);
+    brush(g, '달무리', 736, 302, 42, '#f6e6c0');
+    brush(g, '하루 더', 736, 444, 32, '#ffd98a');
+    brush(g, '1월 31일 무료', 736, 481, 17, '#f6e6c0');
     g.fillStyle = '#e4d8bd';
-    g.fillRect(832, 256, 192, 256);
+    g.fillRect(832, 256, 192, 160);
     g.fillStyle = 'rgba(40,46,80,.8)';
-    for (let j = 0; j < 9; j++) for (let q = 0; q < 9; q++) if (rnd() < 0.85) g.fillRect(850 + q * 17, 282 + j * 23, rr(7, 14), rr(1.6, 3));
+    for (let j = 0; j < 6; j++) for (let q = 0; q < 9; q++) if (rnd() < 0.85) g.fillRect(850 + q * 17, 276 + j * 21, rr(7, 14), rr(1.6, 3));
+    g.fillStyle = '#efe6d2';
+    g.fillRect(832, 416, 192, 96);
+    brush(g, '애셔', 928, 464, 62, '#1c1a20');
   });
 }
-// 그림에서 오려 낸 한 장. i 0~9 사진, 10 포스터, 11 쪽지
+// 그림에서 오려 낸 한 장. i 0~9 사진(ASHER 는 애셔), 10 포스터, 11 쪽지, 12 애셔의 이름표
+const ASHER = 3;
 const card = (i, w, h) => {
   const g = new THREE.PlaneGeometry(w, h),
     t = g.attributes.uv,
-    [x, l, v, m] = i < 10 ? [(i % 5) / 8, 1 / 8, i < 5 ? 0.25 : 0, 0.25] : [i > 10 ? 0.8125 : 0.625, 0.1875, 0, 0.5];
+    [x, l, v, m] = i < 10 ? [(i % 5) / 8, 1 / 8, i < 5 ? 0.25 : 0, 0.25] : i > 10 ? [0.8125, 0.1875, ...(i > 11 ? [0, 0.1875] : [0.1875, 0.3125])] : [0.625, 0.1875, 0, 0.5];
   for (let k = 0; k < 4; k++) t.setXY(k, x + t.getX(k) * l, v + t.getY(k) * m);
   return g;
 };
@@ -553,6 +559,7 @@ function ruin() {
   const H = [],
     soft = [],
     papers = [],
+    memo = { H: [], papers: [], soft: [] }, // 불이 난 뒤에 사람들이 두고 간 것과 그 뒤에 돋은 풀. 그 새벽(ash)에는 없다
     L = [];
   // 바닥: 재 더미와 파인 자리
   const g = new THREE.PlaneGeometry(33.4, 33.4, 28, 28).rotateX(-PI / 2),
@@ -651,14 +658,17 @@ function ruin() {
   for (const x of [-1.9, 1.1]) H.push(pole(CHAR, [SX + x, 0.12, SZ - 1], [SX + x + 0.1, 1.55, SZ - 0.38], 0.06, 0.05, 5));
 
   // ── 추모 자리: 사진판(가운데 4.7, 12.35), 촛불, 꽃, 두고 간 물건
+  {
+  const { H, papers } = memo;
   const B = [],
     photo = (i, w, h, x, y, z, yaw = 0, pitch = 0, roll = 0) => papers.push(put(put(card(i, w, h), x, y, z, yaw, pitch, roll), 4.7, 0, 12.3, -0.16));
   B.push(cbox(WOOD2, 2.5, 1.18, 0.05, 0.015, 0, 1.12, -0.04), cbox(WOOD, 2.62, 0.08, 0.1, 0.015, 0, 1.74, -0.03), cbox(WOOD, 2.62, 0.08, 0.12, 0.015, 0, 0.52, -0.02));
   for (const x of [-1.12, 1.12]) B.push(pole(WOOD, [x, 0.12, 0.05], [x, 1.78, -0.1], 0.045, 0.045, 5), pole(WOOD2, [x, 0.12, -0.55], [x, 1.3, -0.1], 0.03, 0.03, 4));
   photo(10, 0.44, 0.58, 0, 1.16, 0.002, 0, 0, 0.02);
   [[-0.98, 1.42, 0.24], [-0.68, 1.38, 0.26], [-0.94, 1.02, 0.28], [-0.55, 0.98, 0.25], [0.5, 1.4, 0.27], [0.83, 1.44, 0.22], [0.52, 1.0, 0.24], [0.88, 1.05, 0.3], [1.08, 0.74, 0.2], [-1.06, 0.72, 0.2]].forEach(([x, y, s], i) => photo(i, s, s, x, y, 0, 0, 0, rr(-0.12, 0.12)));
-  photo(11, 0.19, 0.27, -0.33, 0.76, 0, 0, 0, 0.1);
-  photo(11, 0.19, 0.27, 0.3, 0.78, 0, 0, 0, -0.07);
+  photo(12, 0.26, 0.13, -0.55, 0.775, 0.003, 0, 0, -0.04);
+  photo(11, 0.24, 0.2, -0.25, 0.72, 0, 0, 0, 0.1);
+  photo(11, 0.24, 0.2, 0.3, 0.74, 0, 0, 0, -0.07);
   for (const [x, z, i, s] of [[-1.35, 0.55, 1, 0.34], [1.3, 0.5, 6, 0.36], [-0.5, 0.42, 4, 0.3], [0.62, 0.46, 3, 0.32]]) {
     B.push(put(join(cbox(GOLD, s + 0.05, s + 0.05, 0.03, 0.008), box(CHAR, 0.03, s * 0.9, 0.02, 0, -0.02, -0.1).rotateX(0.35)), x, 0.13 + s / 2, z, 0, -0.24));
     photo(i, s, s, x, 0.135 + s / 2, z + 0.018, 0, -0.24);
@@ -700,6 +710,7 @@ function ruin() {
   const bear = (c) => join(orb(c, 0.1, 0, 0.1, 0, 1, 1.1, 0.9, 7, 5), orb(c, 0.075, 0, 0.255, 0.01, 1, 0.95, 0.95, 7, 5), [-1, 1].flatMap((s) => [orb(c, 0.028, s * 0.06, 0.318, 0, 1, 1, 0.6, 5, 3), orb(c, 0.036, s * 0.1, 0.15, 0.05, 1, 1.7, 1, 5, 3), orb(c, 0.044, s * 0.07, 0.04, 0.1, 1, 0.9, 1.7, 5, 3)]), orb('#d8c9a4', 0.03, 0, 0.24, 0.07, 1, 0.8, 0.8, 5, 3), orb(CHAR, 0.01, 0, 0.25, 0.095, 1, 1, 1, 4, 3));
   H.push(put(bear(WOOD), 4.55, 0.13, 12.85, 0.05, -0.12), put(bear('#a8875f').scale(0.75, 0.75, 0.75), 4.86, 0.13, 12.87, -0.4, -0.1));
   for (const s of [-1, 1]) H.push(put(orb(OX, 0.05, 0, 0.03, 0, 0.7, 0.75, 1.7, 7, 5), -1.4 + s * 0.05, 0.12, 13.45, 0.3 + s * 0.1));
+  }
 
   // ── 바람에 흔들리는 것: 천 조각, 풀, 외줄만 남은 그네, 풍선
   // 갈비 사이에 걸린 천
@@ -741,19 +752,19 @@ function ruin() {
   // 꼭대기의 해진 깃발
   soft.push(sheet(8, 3, (u, v) => [0.45 + u * 1.5, 14.5 - v * 0.6 * (1 - u * 0.75) - u * 0.12, -0.42 + 0.12 * sin(u * 6)], (u, v) => [0.5 + u * 0.4, v, 0.12 + 0.5 * u * u, 0.18 * u]));
   // 단단한 모양을 흔들림 묶음에 섞는다. f 는 높이마다 흔들리는 정도
-  const wave = (g, c, f) => {
+  const wave = (g, c, f, to = soft) => {
     const q = paint(g, c),
       y = q.attributes.position,
       n = y.count;
     q.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
     q.setAttribute('aB', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => [0, f(y.getY(i)), 2]).flat(), 3));
-    soft.push(q.setIndex([...Array(n).keys()]));
+    to.push(q.setIndex([...Array(n).keys()]));
   };
   wave(new THREE.TubeGeometry(new THREE.LineCurve3(V(-0.42, 13, -0.2), V(-0.42, 7.1, -0.2)), 8, 0.014, 3), '#6b5a48', (y) => (13 - y) * 0.022);
   wave(new THREE.CylinderGeometry(0.024, 0.024, 0.95, 6).rotateZ(0.95).translate(-0.15, 6.72, -0.2), '#5a3a2a', () => 0.135);
   wave(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(0.12, 6.34, -0.2), V(0.23, 5.9, -0.15), V(0.14, 5.4, -0.21)), 5, 0.013, 3), '#6b5a48', () => 0.14);
-  wave(new THREE.SphereGeometry(0.17, 9, 7).scale(1, 1.16, 1).translate(5.98, 2.72, 12.55), RED, () => 0.07);
-  wave(new THREE.TubeGeometry(new THREE.LineCurve3(V(5.8, 1.72, 12.5), V(5.98, 2.54, 12.55)), 3, 0.004, 3), '#d8c9a4', (y) => (y - 1.72) * 0.085);
+  wave(new THREE.SphereGeometry(0.17, 9, 7).scale(1, 1.16, 1).translate(5.98, 2.72, 12.55), RED, () => 0.07, memo.soft);
+  wave(new THREE.TubeGeometry(new THREE.LineCurve3(V(5.8, 1.72, 12.5), V(5.98, 2.54, 12.55)), 3, 0.004, 3), '#d8c9a4', (y) => (y - 1.72) * 0.085, memo.soft);
   // 잿더미에서 돋은 풀과 들꽃
   const bp = [],
     bc = [],
@@ -784,8 +795,13 @@ function ruin() {
   const gr = new THREE.BufferGeometry(),
     gn = bp.length / 3;
   for (const [k, a, n] of [['position', bp, 3], ['normal', bp.map((_, i) => +(i % 3 === 1)), 3], ['uv', new Array(gn * 2).fill(0), 2], ['aB', bw, 3], ['color', bc, 3]]) gr.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-  soft.push(gr.setIndex([...Array(gn).keys()]));
-  return group([g, groundMat(floorTex(true))], [finish(join(H), MATS, { ao: 0.75, floor: false, cell: 0.12 }), hard(), 1], [mergeGeometries(soft), clothMat(0)], [mergeGeometries(papers), paperMat(paperTex(true), 0)], L);
+  memo.soft.push(gr.setIndex([...Array(gn).keys()]));
+  const hm = hard(),
+    cm = clothMat(0),
+    pm = paperMat(paperTex(true), 0),
+    fin = (l) => finish(join(l), MATS, { ao: 0.75, floor: false, cell: 0.12 });
+  sets.altar = group([fin(memo.H), hm, 1], [mergeGeometries(memo.soft), cm], [mergeGeometries(memo.papers), pm], L);
+  return group([g, groundMat(floorTex(true))], [fin(H), hm, 1], [mergeGeometries(soft), cm], [mergeGeometries(papers), pm]);
 }
 // [모양, 재질, 그림자] 들과 빛나는 점 목록을 묶는다
 function group(...L) {
@@ -1110,19 +1126,20 @@ function gate() {
 let root = null,
   now = 'ruin',
   age = 0, // 지금 상태가 된 뒤 흐른 시간
-  owe = [0, 0, 0]; // 다음에 뿜을 불, 연기, 불티의 나머지
+  owe = [0, 0, 0], // 다음에 뿜을 불, 연기, 불티의 나머지
+  hot = 0; // 잿더미에서 다음에 타오를 불씨
 const sets = {},
-  SHOW = { ruin: ['ruin'], lit: ['tent', 'lit'], burn: ['tent', 'burn', 'gate'] },
+  SHOW = { ruin: ['ruin', 'altar'], ash: ['ruin'], lit: ['tent', 'lit'], burn: ['tent', 'burn', 'gate'] },
   MAKE = { tent: frame, lit, burn, gate };
 export const ablaze = () => now === 'burn'; // 둘레 소리(ambience.js)가 불길 소리를 깐다
 export function initCircus() {
   root = new THREE.Group();
   root.position.set(LOT.x, 0, LOT.z);
-  root.add((sets.ruin = ruin()));
+  root.add((sets.ruin = ruin()), sets.altar);
   scene.add(root);
   circus(now);
 }
-// 'ruin' 불탄 터, 'lit' 그날 밤의 천막, 'burn' 타오르는 천막. 천막은 처음 부를 때 만든다
+// 'ruin' 일 년 뒤의 불탄 터, 'ash' 불이 꺼진 그 새벽의 터(연기와 잿불), 'lit' 그날 밤의 천막, 'burn' 타오르는 천막. 천막은 처음 부를 때 만든다
 export function circus(state, t) {
   if (state !== now) age = 0;
   if (t) age = t; // 이미 t 초 동안 그 상태였던 것으로 한다(두 시간째 타는 천막)
@@ -1134,20 +1151,21 @@ export function circus(state, t) {
       warm(sets[k]);
     }
   for (const k in sets) sets[k].visible = SHOW[now].includes(k);
-  F.uSoot.value = now === 'burn' ? 0.8 : 0;
-  F.uGrit.value = { ruin: 1, lit: 0.12, burn: 0.5 }[now];
+  F.uSoot.value = { burn: 0.8, ash: 0.35 }[now] || 0;
+  F.uGrit.value = { ruin: 1, ash: 1, lit: 0.12, burn: 0.5 }[now];
 
-  now === 'ruin' ? F.uRim.value.set(0.06, 0.08, 0.12) : F.uRim.value.set(0, 0, 0);
+  SHOW[now][0] === 'ruin' ? F.uRim.value.set(0.06, 0.08, 0.12) : F.uRim.value.set(0, 0, 0);
 }
 // 그날 밤의 문: 막이 오르면 두 문을 닫고 쇠사슬을 건다(on 이 false 면 뜯겨 나간 문). 상태를 바꾸면 'lit' 은 열리고 'burn' 은 닫힌다
 export function shut(on = true) {
-  if (!root || now === 'ruin') return;
+  if (!root || SHOW[now][0] === 'ruin') return;
   if (on && !sets.gate) {
     root.add((sets.gate = gate()));
     warm(sets.gate);
   }
   if (sets.gate) sets.gate.visible = !!on;
 }
+const EMBER = [[-3.2, 8.6], [2.6, 6.4], [5.8, 8.2], [-6.4, 3.5], [0.5, -3], [7.5, 1.5], [-1.5, -6.5], [3.6, 10.2]]; // 불이 꺼진 새벽에 아직 타는 자리
 const at = (x, y, z) => _p.set(LOT.x + x, y, LOT.z + z),
   _p = V(),
   _v = V();
@@ -1166,7 +1184,20 @@ export function updateCircus(dt) {
     light(0, 1.8, 0.75, 13.6, 0.24, 1.9 * f, 0.9 * f, 0.3 * f);
     light(1, -16, 32, -26, 0.0004, 0.2, 0.28, 0.43); // 달빛
     F.uFc.value[2].setScalar(0);
-    if (d < 45) flash(at(1.8, 0.7, 12.9), 0xffa050, 0.24 * f * (1 - U.uWet.value)); // 앞에 선 사람도 촛불빛을 받는다. 젖은 길에는 점으로 비쳐 끈다
+    if (d < 45) flash(at(1.8, 0.7, 12.9), 0xffa050, (G.rimAt ? 0.1 : 0.24) * f * (1 - U.uWet.value)); // 앞에 선 사람도 촛불빛을 받는다. 젖은 길에는 점으로 비쳐 끈다
+    return;
+  }
+  if (now === 'ash') {
+    light(0, 2.6, 0.7, 6.4, 0.07, 1.5 * f, 0.42 * f, 0.07 * f);
+    light(1, -16, 32, -26, 0.0004, 0.2, 0.28, 0.43);
+    light(2, -3.2, 0.7, 8.6, 0.09, 1.3 * f, 0.36 * f, 0.06 * f);
+    for (owe[0] += dt * 14; owe[0] > 1; owe[0]--) {
+      const [x, z] = EMBER[++hot % EMBER.length],
+        p = at(x + rr(-0.5, 0.5), 0.25, z + rr(-0.4, 0.4));
+      if (hot % 2) fire(p, 1, 0.12, rr(0.2, 0.42), 1.2); // 아직 꺼지지 않은 불
+      if (hot % 3 === 0) emit(p, _v.set(rr(0.2, 0.8), rr(0.9, 1.7), rr(-0.3, 0.3)), { k: 0, c: 0x8d847c, size: 1.1, life: 6.5, grow: 2.2, drag: 0.1, a: 0.5, swirl: 0.5 });
+      emit(p, _v.set(rr(-0.3, 0.6), rr(0.8, 2.2), rr(-0.3, 0.3)), { k: 1, c: 0xff7a22, size: 0.05, life: 2.4, drag: 0.5, g: -0.6, a: 1, swirl: 4 });
+    }
     return;
   }
   // 사람과 둘레 건물까지 밝히는 진짜 빛은 하나뿐이라 카메라 쪽으로 옮긴다
@@ -1176,7 +1207,7 @@ export function updateCircus(dt) {
     light(0, 0, 7.6, 0, 0.05, 0.78, 0.52, 0.28);
     light(1, 0, 3.8, 16, 0.06, 0.85, 0.56, 0.28);
     light(2, 0, 2.6, 0, 0.09, 0.8, 0.52, 0.28);
-    flash(inside ? at(x * 0.2, 4.8, z * k) : at(x * k - z * k * 0.25, 5.4, z * k + x * k * 0.25), 0xffc98a, inside ? 0.95 : 1.5);
+    if (!G.rimAt && d < 45) flash(inside ? at(x * 0.2, 4.8, z * k) : at(x * k - z * k * 0.25, 5.4, z * k + x * k * 0.25), 0xffc98a, inside ? 0.95 : 1.5); // 얼굴을 잡는 동안이나 한 블록 떨어진 골목에서는 그곳의 얼굴 조명에 자리를 내준다
     applaud(t);
     trapeze.rotation.x = trapeze.u ?? 0.05 * sin(t * 1.4); // 이야기 장면이 u 로 흔든다
     sky.forEach((m, i) => m.quaternion.setFromUnitVectors(_a.set(0, -1, 0), _b.set((i ? 0.16 : -0.16) + 0.14 * sin(t * 0.23 + i * 2), 1, -0.1 + 0.16 * sin(t * 0.17 + i * 4)).normalize()));
@@ -1195,7 +1226,8 @@ export function updateCircus(dt) {
   });
   let j = 0;
   const spot = () => _p.copy(FIRES[(j = (Math.random() * FIRES.length) | 0)]).add(root.position);
-  for (let i = 0; i < n[0]; i++) fire(spot(), 2, 0.8, j % 3 === 2 ? rr(0.6, 1.05) : rr(0.34, 0.68), 3);
+  const big = lerp(1, 2.4, clamp((d - 14) / 12, 0, 1)); // 멀리서 천막 전체를 볼 때는 불길을 키운다
+  for (let i = 0; i < n[0]; i++) fire(spot(), 2, 0.8, (j % 3 === 2 ? rr(0.6, 1.05) : rr(0.34, 0.68)) * big, 2.4 + 0.9 * big);
   // 연기는 불빛을 받는 밑동만 붉게 보이고 위로 갈수록 밤하늘에 묻힌다
   for (let i = 0; i < n[1]; i++) emit(at(rr(-2, 6), rr(7, 11), rr(-8, 1)), _v.set(rr(-0.4, 2), rr(6, 9), rr(-0.8, 0.8)), { k: 0, c: 0x6e5e52, size: 4.2, life: 7, grow: 1.1, drag: 0.1, a: 0.85, swirl: 0.5 });
   for (let i = 0; i < n[2]; i++) emit(spot(), _v.set(rr(-1.5, 2.5), rr(4, 10), rr(-1.5, 1.5)), { k: 1, c: 0xff8a2a, size: 0.07, life: 2.6, drag: 0.5, g: -1, a: 1, swirl: 4 });

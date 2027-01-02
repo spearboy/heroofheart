@@ -6,7 +6,7 @@ const { S, net, crowd, mods: { foes: F, combat: C, peopleMod: P, events: V, stat
 G.pause(true);
 const ok = (n, c, d = '') => { console.log(c ? '통과' : '실패', ROLE ? `[${role}]` : '', n, d); if (!c) process.exitCode = 1; }, on = (n) => !role || role === n;
 const run = (n, f) => { for (let i = 0; i < n; i++) { G.frame(1 / 60); f?.(i); } }, click = (b) => H['el:mousedown'].forEach((f) => f({ button: b })), up = (b) => H.mouseup.forEach((f) => f({ button: b })), tap = (c) => { key(c); key(c, false); }, flick = () => { click(2); up(2); }; // flick: 오른쪽 버튼을 톡 눌러 던진다
-localStorage.heartTale = 'open hero0 hero1 hero2 hero3 hero4'; // 이야기 장면은 이미 본 것으로
+localStorage.heartTale2 = 'open hero0 hero1 hero2 hero3 hero4'; // 이야기 장면은 이미 본 것으로
 const X0 = 22, put = (x = X0, z = 0, y = 0.98) => { S.p.set(x, y, z); S.prev.copy(S.p); S.v.set(0, 0, 0); S.ground = y < 2; S.air = S.ground ? 0 : 1; S.yaw = G.cam.yaw = 0; G.cam.pitch = 0.18; };
 const mode = (m) => { while ((S.swing ? 0 : S.fight ? 1 : 2) !== m) tap('KeyT'); };
 const home = (m = 1) => { F.clearFoes(); for (const k in G.keys) G.keys[k] = false; Object.assign(S, { atk: null, cast: null, down: 0, gasp: 0, sink: 0, hp: S.hpMax, iv: 1e9, energy: 100, trick: null, wall: null }); C.loose(S); G.releaseAll(); mode(m); put(); run(2); };

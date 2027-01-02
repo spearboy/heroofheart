@@ -1,6 +1,6 @@
 # HEART OF HERO (하트오브히어로)
 
-일 년 전 밤 아홉 시, 달무리 서커스의 마지막 공연이 이백열두 명과 함께 불탔다. 문은 밖에서 잠겨 있었다. 그 불에서 살아 나온 다섯 사람이 누가 불을 붙였고, 누가 입을 막았고, 왜 그 천막이었는지를 쫓아 마피아 조직 헬의 간부 열 명 앞에 선다. 줄을 타거나 하늘을 날며 어두운 도심을 누비는 웹 액션 게임입니다.
+일 년 전 밤 아홉 시, 무료 공연으로 가득 찬 달무리 서커스가 불탔다. 문은 밖에서 잠겨 있었고 이백열두 명이 죽었다. 사람을 구하러 불 속으로 들어갔던 다섯 사람이 살아남아, 마피아 조직 헬이 그날 밤 왜 그랬는지, 다가오는 추모제에서 또 무엇을 하려는지 쫓는다. 줄을 타거나 하늘을 날며 어두운 도심을 누비는 웹 액션 게임입니다.
 
 `네온하르트시티.html` 을 더블클릭하면 바로 실행됩니다. (멀티플레이만 인터넷 필요)
 웹 서버에 올릴 때는 `web` 폴더를 통째로 올립니다. 캐릭터 파일이 따로 있어 코드만 바뀌면 다시 받지 않습니다.
@@ -23,7 +23,8 @@
 | moves, input, game, hud | 이동과 줄 물리, 조작, 진행, 화면 표시와 창 |
 | flyer | 카르돈의 비행과 과열, 기관포, 유도탄 |
 | audio, ambience | 효과음(거리, 방향, 울림), 날씨와 구역에 따른 둘레 소리 |
-| story, tale | 이야기의 정본과 글(장, 단서 문서, 대사), 장면 연출과 상영, 이야기 진행 |
+| story, scenes, tale | 이야기의 정본과 글(장, 단서 문서, 대사), 장면 각본, 상영(카메라)과 이야기 진행 |
+| cast, acting, rooms | 장면 배우의 사람 모습과 얼굴, 몸짓과 걸음과 손, 실내 무대 다섯(서재, 얼음 창고, 구덩이, 청장실, 아지트) |
 | jobs, mission, storyProps | 직접 겪는 이야기 임무: 대본(단계와 대사), 진행과 대화 장면, 임무 소품 |
 | circus | 이야기의 무대인 서커스 터(불탄 뒤, 공연하던 밤, 불타는 순간) |
 | ui, ui.css, letters | 제목, 메뉴, 이야기 다시 보기, 직접 그린 한글 글자 |
@@ -44,7 +45,7 @@
 
 - `tools/ui/forge.py [이름] [--fast]`: 로고, 심장, 틀, 단추를 `assets/ui` 에 다시 그립니다.
 - `tools/ui/portrait.py <영웅> [--fast]`: 영웅이나 빌런 모델을 고친 뒤 초상을 다시 그립니다. (예: asher)
-- 이야기의 글은 `src/story.js`, 장면은 `src/tale.js` 의 `SCENE`, 영웅의 과거는 `src/rig.js` 의 `past` 를 고칩니다. 주소 끝에 `#story` 를 붙이면 모든 장면과 레이드가 열려 확인하기 쉽습니다.
+- 이야기의 글은 `src/story.js`, 장면 각본은 `src/scenes.js` 의 `SCENE`, 임무 대사는 `src/jobs.js` 의 `PLAY`, 영웅의 과거는 `src/rig.js` 의 `past` 를 고칩니다. 주소 끝에 `#story` 를 붙이면 모든 장면과 레이드가 열려 확인하기 쉽습니다.
 
 캐릭터 만드는 법, 외부 자료의 출처와 라이선스, 되돌리는 법은 `tools/char/README.md` 에 있습니다.
 
@@ -54,6 +55,15 @@
 - `tools/.venv/Scripts/python.exe -X utf8 -I tools/props/build.py bake [이름]`: 고친 물건을 굽습니다. 4분이 지나면 멈추니 다시 부르면 이어서 굽습니다. 파일 앞쪽의 공용 색을 고쳤으면 이름을 적어 부릅니다.
 - `… build.py pack`: 모두 모아 `assets/props.glb` 로 냅니다. 녹과 때만 고쳤으면 이것만 부릅니다.
 - 크기와 무게, 부딪히는 상자는 `src/props.js` 의 `TYPES` 가 정하고 모델은 겉모습만 바꿉니다. `props.glb` 가 없으면 예전 도형으로 그립니다.
+
+실내 무대 다섯과 이야기 소품도 `tools/props` 에서 만듭니다.
+
+- `tools/.venv/Scripts/python.exe -X utf8 -I tools/props/rooms.py <이름>`: 무대(cellar, pit, study, office, den)를 구워 `assets/room_<이름>.glb` 로 냅니다. 이름 자리에 `tex` 를 쓰면 무대들이 함께 쓰는 재질을 `assets/rooms.glb` 로 냅니다. 무대마다 놓인 가구와 등은 `roomset.py` 의 `SETS`, 자리와 밝기와 안개는 `src/rooms.js` 에서 고칩니다.
+- `… roomprops.py bake [이름]`: 서류철, 사진, 배지, 초대권, 찻잔, 망원경을 `assets/story2.glb` 로 냅니다.
+
+이야기 장면에 나오는 배우 열아홉의 얼굴과 머리카락은 `tools/char/cast.py` 로 만들어 `assets/cast/<이름>.glb` 에 한 사람씩 담습니다. 게임은 그 장면에 나오는 사람 것만 읽고, 읽지 못하면 시민의 얼굴로 찍습니다(`src/castHead.js`).
+
+- `tools/.venv/Scripts/python.exe -X utf8 -I tools/char/cast.py <이름>`: 한 사람을 다시 굽습니다. `--fast` 를 붙이면 거칠게 빨리 봅니다. 얼굴과 머리 모양의 값은 `tools/char/castlook.py` 의 표에 있습니다.
 
 차 여섯 종과 오토바이는 `tools/vehicle` 의 블렌더 스크립트로 만들어 `assets/vehicle.glb` 하나에 담습니다. 그림 없이 꼭짓점마다 재질 번호와 그늘만 넣고, 24m 안에서는 자세한 모델과 구르는 바퀴, 그 밖에서는 한 덩어리로 그립니다.
 

@@ -80,16 +80,16 @@ G.mods.game.boot(); ok('예전 저장 옮기기', T.slots('solo').map((h) => h.c
   document.fullscreenElement = root; go(); ok('이미 전체 화면이면 묻지 않음', d.shown === 1); document.fullscreenElement = null;
   const page = (await import('fs')).readFileSync(process.env.HTML === 'web' ? 'web/index.html' : process.env.OUT ? `test/out/${process.env.OUT}/index.html` : '네온하르트시티.html', 'utf8'); ok('첫 화면에 버전 표시', page.includes('버전 ' + JSON.parse((await import('fs')).readFileSync('package.json', 'utf8')).version)); }
 { // 이야기: 처음 한 번만, 어느 때 끊어도 게임 상태가 돌아온다
-  const A = G.mods.tale, wait = (ms) => new Promise((r) => setTimeout(r, ms)); E('q[name=gm]:checked').value = 'city'; G.toMenu(); G.setChar(1); delete localStorage.heartTale; G.start(); await A.prep('hero1'); await wait(20); for (let i = 0; i < 60; i++) G.frame(1 / 30);
+  const A = G.mods.tale, wait = (ms) => new Promise((r) => setTimeout(r, ms)); E('q[name=gm]:checked').value = 'city'; G.toMenu(); G.setChar(1); delete localStorage.heartTale2; G.start(); await A.prep('hero1'); await wait(20); for (let i = 0; i < 60; i++) G.frame(1 / 30);
   ok('처음 나서는 영웅은 과거 장면을 본다', A.at()?.[0] === 0); const y = S.p.y; key('KeyW'); run(20); ok('보는 동안 몸은 멈춤', S.p.y === y && !G.keys?.KeyW); tap('Enter'); run(2); ok('건너뛰면 바로 놀이로', !A.at() && S.mode === 'play'); key('KeyW', false);
   G.toMenu(); G.start(); run(2); ok('두 번째에는 틀지 않음', !A.at()); A.play('c0'); await A.prep('c0'); await wait(20); run(60); G.toMenu(); ok('메뉴로 나가면 장면도 끝', !A.at());
   for (const [n, L] of Object.entries(A.SCENE)) for (const c of L) if (!(c.t > 0) || (c.say || []).some(([t, w, x]) => t >= c.t || !x) || (c.fx || []).some(([t, f]) => t >= c.t || typeof f !== 'function') || (!c.cam && !c.black)) ok('장면표 오류 ' + n, false);
-  localStorage.heartTale = 'open hero0 hero1 hero2 hero3 hero4'; }
+  localStorage.heartTale2 = 'open hero0 hero1 hero2 hero3 hero4'; }
 { // 회상 속 간부는 조각을 받기 전의 사람 모습(src/cast.js): 시민과 같은 목록으로 그려지고, 장면이 끝나면 치워지며, 샷에 now 를 주면 지금 모습으로 나온다. 장면표가 바뀌어도 되게 간부가 나오는 첫 장면을 찾아 쓴다
-  const A = G.mods.tale, K = G.mods.peopleMod.skinKit(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), seen = (a) => { const D = K.tex.image.data, C = a.boss.p.look.C; let n = 0; for (let r = 0; r < K.live; r++) if (C.every((v, i) => D[r * 384 + 308 + i] === v)) n++; return n; };
+  const A = G.mods.tale, K = G.mods.peopleMod.skinKit(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), seen = (a) => { const D = K.tex.image.data, C = a.boss.p.look.C; let n = 0; for (let r = 0; r < K.live; r++) if (C.every((v, i) => D[r * 388 + 308 + i] === v)) n++; return n; };
   const n = Object.keys(A.SCENE).find((k) => A.SCENE[k].some((s) => !s.now && (s.cast || []).some((c) => c.w > 9))), keep = A.SCENE[n].map((s) => s.now);
-  G.start(); run(2); A.play(n); const c = await A.prep(n), [w, a] = [...c].find(([, x]) => x?.man) || []; await wait(20); for (let i = 0; i < 4000 && !a?.boss.root.visible; i++) run(1); run(5);
-  const y = a ? a.boss.J.head.getWorldPosition(new G.camera.position.constructor()).y - a.boss.root.position.y : 0; ok('회상의 간부는 사람 모습으로 그려짐', !!K && !!a && a.boss.root.visible && seen(a) === 1 && y > 1.3 && y < 1.95);
+  G.start(); run(2); A.play(n); const c = await A.prep(n), [w, a] = [...c].find(([k, x]) => k < 20 && x?.man) || []; await wait(20); for (let i = 0; i < 4000 && !a?.boss.root.visible; i++) run(1); run(5);
+  const y = a ? a.boss.J.head.getWorldPosition(new G.camera.position.constructor()).y - a.boss.root.position.y : 0; ok(`회상의 간부는 사람 모습으로 그려짐(머리 높이 ${y.toFixed(2)}m)`, !!K && !!a && a.boss.root.visible && seen(a) === 1 && y > 0.9 && y < 1.95); // 의자에 앉아 있는 사람도 있다
   G.toMenu(); await wait(5); run(2); ok('장면이 끝나면 사람 모습도 치워짐', !!a && !a.boss.root.parent && !seen(a));
   for (const s of A.SCENE[n]) s.now = 1; A.play(n); const d = await A.prep(n); ok('샷에 now 를 주면 지금 모습', !d.has(w) && d.has(-w) && !d.get(-w)?.man); A.stopTale(); A.SCENE[n].forEach((s, i) => (keep[i] === undefined ? delete s.now : (s.now = keep[i]))); }
 { // 새 칸의 첫 걸음(hud.js firstSteps): 하나씩 알려 주고 해 보면 넘어간다. 그동안 거리의 사건은 미뤄지고, 맡은 임무가 없으면 가까운 기지에 빛기둥과 거리가 붙는다

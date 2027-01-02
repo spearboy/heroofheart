@@ -17,8 +17,9 @@ const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script'),
   page = fs.readFileSync('index.template.html', 'utf8').replace('/*CSS*/', () => css).replace('/*VERSION*/', ver),
   fx = fs.existsSync('assets/fx') ? fs.readdirSync('assets/fx').filter((f) => f.endsWith('.webp')) : [], // 효과 플립북. src/fx.js 가 이름으로 읽는다
   mat = fs.existsSync('assets/mat') ? fs.readdirSync('assets/mat').filter((f) => f.endsWith('.webp')) : [], // 벽과 길의 구운 재질. src/textures.js 가 이름으로 읽는다
+  cast = fs.existsSync('assets/cast') ? fs.readdirSync('assets/cast').filter((f) => f.endsWith('.glb')) : [], // 이야기 배우의 머리. src/castHead.js 가 장면마다 나오는 사람 것만 읽는다
   glb = fs.existsSync('assets') ? fs.readdirSync('assets').filter((f) => /\.(glb|bin)$/.test(f)) : [];
-const inline = `globalThis.__ASSETS={${glb.map((f) => `${JSON.stringify(f.slice(0, -4))}:"${fs.readFileSync('assets/' + f).toString('base64')}"`).concat(fx.map((f) => `"fx/${f.slice(0, -5)}":"${fs.readFileSync('assets/fx/' + f).toString('base64')}"`), mat.map((f) => `"mat/${f.slice(0, -5)}":"${fs.readFileSync('assets/mat/' + f).toString('base64')}"`)).join()}};`;
+const inline = `globalThis.__ASSETS={${glb.map((f) => `${JSON.stringify(f.slice(0, -4))}:"${fs.readFileSync('assets/' + f).toString('base64')}"`).concat(cast.map((f) => `"cast/${f.slice(0, -4)}":"${fs.readFileSync('assets/cast/' + f).toString('base64')}"`), fx.map((f) => `"fx/${f.slice(0, -5)}":"${fs.readFileSync('assets/fx/' + f).toString('base64')}"`), mat.map((f) => `"mat/${f.slice(0, -5)}":"${fs.readFileSync('assets/mat/' + f).toString('base64')}"`)).join()}};`;
 fs.writeFileSync(one, page.replace(/assets\/ui\/([\w-]+\.webp)/g, (_, f) => 'data:image/webp;base64,' + fs.readFileSync('assets/ui/' + f).toString('base64')).replace('/*BUNDLE*/', () => inline + js));
 if (!O) {
   fs.writeFileSync(dir + '/game.js', js);
@@ -29,6 +30,8 @@ if (!O) {
   for (const f of fx) fs.copyFileSync('assets/fx/' + f, `${dir}/assets/fx/${f}`);
   fs.mkdirSync(dir + '/assets/mat', { recursive: true });
   for (const f of mat) fs.copyFileSync('assets/mat/' + f, `${dir}/assets/mat/${f}`);
+  fs.mkdirSync(dir + '/assets/cast', { recursive: true });
+  for (const f of cast) fs.copyFileSync('assets/cast/' + f, `${dir}/assets/cast/${f}`);
   for (const f of glb) fs.copyFileSync('assets/' + f, `${dir}/assets/${f}`);
 }
 await build({ entryPoints: ['src/main.js'], bundle: true, define, format: 'esm', target: 'es2022', external: ['three', 'three/*'], outfile: O ? `${dir}/game.mjs` : 'test/game.mjs', charset: 'utf8' });

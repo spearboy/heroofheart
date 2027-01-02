@@ -89,6 +89,7 @@ scene.add(snowP);
 const m1 = (x) => x - Math.floor(x),
   off = V();
 function fall(dt) {
+  if (G.room) return void (rainL.m.visible = snowP.visible = false); // 실내 무대(rooms.js)에는 비와 눈이 내리지 않는다
   off.x += T.wind * 5 * dt;
   off.z += T.wind * 3 * dt;
   const c = camera.position;
@@ -222,6 +223,7 @@ function look(dt, w) {
     baked = T.h;
     bakeEnv();
   }
+  G.room?.light(dt, T); // 실내 무대에서는 방의 등이 해와 하늘빛을 대신한다
 }
 // 봄 여름 가을 겨울(눈 덮인 가지) 5월
 const PAL = [
