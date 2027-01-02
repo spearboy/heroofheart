@@ -155,8 +155,8 @@ function enter() {
 }
 // 참가자는 교차로 네 갈래 길에 모인다. 싸움 도중에 참가한 사람도 이때 옮겨진다
 function join() {
+  if (G.tale) return stopTale(); // 이야기 장면이 도는 프레임에는 S.p 가 무대 자리로 바뀌어 있어(loop.js) 옮겨도 제자리였다. 장면을 끄고 다음 프레임에 옮긴다
   B.in = true;
-  stopTale();
   const i = [...RAID.who].sort().indexOf(net.id),
     a = (i % 4) * (PI / 2);
   releaseAll();
@@ -339,6 +339,15 @@ function lines() {
     if (s.b) voice(G.me.ci, s.b, s.U);
   }
 }
+// 싸우다 시작하는 컷(폭주, 처치)의 기준 방향: 간부가 선 찻길을 따라 내 영웅에 가까운 쪽(교차로에서는 네 갈래 가운데).
+// 영웅 쪽을 그대로 쓰면 길 건너편에 섰을 때 카메라가 벽 앞 인도에 놓여 상가 차양 천이나 가로수가 화면을 덮었다
+function roadSide() {
+  const a0 = Math.atan2(S.p.x - B.p.x, S.p.z - B.p.z),
+    [x, z] = [B.p.x, B.p.z].map((v) => Math.abs(v - Math.round(v / PITCH) * PITCH)), // 구역 가운데에서 떨어진 거리. 17 밖이 찻길
+    q = x > 17 && z > 17 ? PI / 2 : PI,
+    o = q < PI || x > z ? 0 : PI / 2; // 남북 길(x 가 크다)은 0 과 π, 동서 길은 ±π/2
+  return o + Math.round((a0 - o) / q) * q;
+}
 function cine(c, dt) {
   const q = BOSS[RAID.k],
     t = RAID.t,
@@ -354,6 +363,7 @@ function cine(c, dt) {
     // 가까운 화면: o 에서 비낀 각 a, 거리 d, 눈높이 y 인 자리에서 머리를 잡는다. 뒤에서 윤곽 빛이 몸을 떼어 낸다
     tight = (a, d, y, fv, sk, rl, o = P, hold = 0.6, drop = 0.3) => {
       c.position.set(o.x + sin(a) * d, y, o.z + cos(a) * d);
+      if (shot > 2) road(c.position, 19); // 싸우다 시작한 컷: 비껴 선 카메라가 인도(차양 밑, 가로수와 가로등 뒤)에 놓이면 찻길 가운데 띠로 당긴다
       if (rig) rig.J.head.getWorldPosition(_l);
       else _l.set(P.x, q.tall * 0.88, P.z);
       _l.y -= Math.tan((fv * PI) / 360) * d * drop; // 목을 화면 가운데보다 조금 위에 둔다: 얼굴과 가슴이 함께 든다
@@ -783,10 +793,9 @@ export const lane = (x, z, o, w, len, r) => {
 };
 
 /* ───── 판단 (방장) ───── */
-export const road = (p) => {
-  // 건물 구역을 피해 차도 위로 옮긴다
-  const h = 14.7 + B.rad,
-    x = p.x - Math.round(p.x / PITCH) * PITCH,
+export const road = (p, h = 14.7 + B.rad) => {
+  // 건물 구역을 피해 차도 위로 옮긴다. h 는 구역 가운데에서 비킬 거리(인도 끝이 17)
+  const x = p.x - Math.round(p.x / PITCH) * PITCH,
     z = p.z - Math.round(p.z / PITCH) * PITCH,
     L = (N - 0.6) * PITCH;
   if (Math.abs(x) < h && Math.abs(z) < h) {
@@ -972,7 +981,7 @@ function finale(ok) {
   const q = BOSS[RAID.k];
   if (ok) {
     // 처치 연출: 젖혀졌다가 무릎을 꿇고(ending), 마지막 말을 남긴 뒤 무너진다. 알림과 재료는 화면이 돌아올 때 보여 준다
-    Object.assign(B, { down: 0, act: 'reel', at: 0, w: 0.5, air: null, mid: 0, cut: 0, fall: 0, lastW: 0, won: `${q.ko} 격파!`, side: Math.atan2(S.p.x - B.p.x, S.p.z - B.p.z) });
+    Object.assign(B, { down: 0, act: 'reel', at: 0, w: 0.5, air: null, mid: 0, cut: 0, fall: 0, lastW: 0, won: `${q.ko} 격파!`, side: roadSide() });
     B.p.y = 0;
     if (mine()) {
       if (RAID.k === next()) B.tale = 'c' + RAID.k; // 이야기 순서대로 처음 쓰러뜨렸다. 마무리가 끝나면 장면을 튼다
@@ -1309,6 +1318,7 @@ export function updateRaid(dt) {
     if (RAID.st === 'off') return;
     if (RAID.st === 'lobby' && RAID.t > LOBBY) begin();
     if (RAID.st === 'intro' && RAID.t > INTRO) fight();
+    if (RAID.st === 'intro' && RAID.t > 1 && RAID.t - dt <= 1) share(); // 참가자는 간부를 불러오느라 첫 프레임이 길어 시계가 0.1~0.3초 뒤처진다. 연출이 시작되기(1.2초) 전에 한 번 더 맞춘다
   }
   if (RAID.st === 'lobby') return;
   const film = mine() && S.mode === 'play' && (RAID.st === 'end' ? RAID.ok : /intro|fight/.test(RAID.st) && RAID.t > CINE);
@@ -1392,7 +1402,7 @@ export function rage() {
   B.p.y = 0;
   if (mine() && S.mode === 'play') {
     // 폭주 컷: 내 화면에서만 간부를 가까이 잡는다. 그동안 나는 다치지 않는다
-    Object.assign(B, { mid: RAID.t, cut: RAID.t + HALF, side: Math.atan2(S.p.x - B.p.x, S.p.z - B.p.z) });
+    Object.assign(B, { mid: RAID.t, cut: RAID.t + HALF, side: roadSide() });
     S.iv = Math.max(S.iv, HALF + OUT);
   }
   voice(RAID.k + 10, LINE[RAID.k].half, 3.4);

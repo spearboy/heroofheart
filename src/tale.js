@@ -432,6 +432,23 @@ export const ACTING = {
   c8: { '우리 안의 조각은': ['firm'], '그러니 하나씩 찾아올': ['firm'], '용서한 거 아니야': ['firm', 'guilt'], '안다.': ['guilt'], '리오는 내 손을': ['sad', 'guilt'], '끝나면 내 발로': ['firm'], '끝나고 말해': ['firm'] },
   c9: { '남을 위해 뛰는 심장은': ['firm'], '그 자리에는 이제': ['firm'], '막을 내릴게': ['sad'], '둘째 장, 셋째 줄': ['sad'], '보고서를 새로': ['firm'], '제 이름은 산 사람': ['warm'], '약속대로다': ['guilt'], '옥상. 이 도시에는': ['warm', 'shock'] },
 };
+/* 사람 모습의 간부(cast.js)도 얼굴이 움직인다(peopleSkin.js 의 liveFace). 간부가 말하는 줄의 감정은 여기에 따로 적어 위 표에 합친다: [말하는 얼굴, 듣는 얼굴].
+   위 표에 이미 적힌 자리는 그대로 둔다. 거인 모습으로 나오는 샷(now)에는 얼굴이 없어 아무 일도 없다 */
+const ACTING_MEN = {
+  open: { '휴전 문서다': ['firm'], '그 전에 하나만': ['firm'], '그래야 다음 십 년이': ['wry'], '빈 창고라고 하지': ['firm'], '서커스입니다. 그 창고': ['firm'], '오늘이 마지막 공연이랍니다': ['wry'], '보스는 형님이 그 말을': ['wry'], '형님 심장도 셈에': ['wry'] },
+  hero1: { '잘 썼군': ['warm'], '가스 사고였네': ['firm'], '그 문장은 지우게': ['firm'], '그래서 하는 말이야': ['wry'] },
+  hero3: { '얼음 창고다': ['firm'], '빈 창고.': ['firm'], '네가 신경 쓸 위는': ['anger'] },
+  c0: { '스물아홉. 서른': ['firm'], '얼음 서른 상자': ['wry'], '마지막 밤에는 손님이': ['wry', 'firm'], '손님이 몇이나': ['firm'], '객석이 가득 찰 만큼': ['wry', 'guilt'], '나는 실어 나르기만': ['guilt'], '그래서 자네를 쓰는': ['wry'] },
+  c1: { '초대권은 모두 나갔습니다': ['warm'], '단원 명부도 주게': ['firm'], '무슨 명단 말씀': ['shock'], '자네는 문만 잠그면': ['firm', 'guilt'] },
+  c2: { '아홉 시 정각': ['firm'], '배선공과 운반책에게는': ['firm'], '빈 창고라고 해 두었습니다': ['wry'], '좋아. 객석이 가득': ['firm'] },
+  c3: { '신사 숙녀 여러분': ['warm'], '막이 내릴 때까지는': ['wry'] },
+  c4: { '413번': ['firm'], '이레 뒤다': ['firm'], '유죄를 받지': ['wry'] },
+  c5: { '천막 자리와 내 사람': ['firm'], '땅 위의 것은': ['firm'], '밑에 뭐가 있는데': ['firm'], '네가 알 필요 없는': ['wry'], '넘긴 내 사람들은': ['guilt'], '아무도 모르게 된다': ['firm', 'guilt'], '그럼 됐어': ['guilt'] },
+  c6: { '보스는 형님이 그 말을': ['wry'] },
+  c7: { '이백 명이 넘게 죽었소': ['anger'], '버티는 데까지 버텨라': ['firm'], '그때는 비상 치안령을': ['firm'], '돌이 뛰기 시작했다': ['wry'] },
+  c8: { '그것은 곁에서 심장이': ['warm'], '깨우려면': ['firm'], '이백. 한꺼번에': ['wry'], '내 심장은 석 달': ['wry'], '객석이 모자라면': ['warm'] },
+};
+for (const n in ACTING_MEN) for (const k in ACTING_MEN[n]) for (const i of [0, 1]) ((ACTING[n] ??= {})[k] ??= [])[i] ??= ACTING_MEN[n][k][i];
 for (const n in ACTING) for (const k in ACTING[n]) for (const s of SCENE[n]) for (const L of s.say || []) if (L[2].startsWith(k)) L[5] = ACTING[n][k];
 
 /* ───── 상영 ───── */
@@ -550,11 +567,13 @@ const _p = V(),
    배우가 둘 이상이면 듣는 사람의 어깨 너머로, 혼자면 비스듬히 정면에서 잡는다. 카메라는 처음 잡은 쪽을 넘지 않는다(이야기하는 두 사람의 좌우가 바뀌지 않게).
    초점은 말하는 얼굴에 맞추고 배경을 흐리며, 얼굴 앞쪽에 따뜻한 빛, 등 뒤에 찬 윤곽 빛을 둔다. 샷에 cu: false 를 주면 끄고 넓게만 찍는다 */
 const joint = (x, n) => (x[0].boss ? x[0].boss.J[n] : x[0].R[n]),
+  faceR = (a) => a.R || a.boss?.face, // 얼굴이 읽는 값(say, look, feel)을 둘 곳: 영웅은 제 모델, 사람 모습의 간부는 cast.js 의 살아 있는 얼굴. 거인 간부는 없다
   headOf = (x, o) => joint(x, 'head').getWorldPosition(o),
   wrap = (a) => a - Math.round(a / (2 * PI)) * 2 * PI,
   yawOf = (x) => x[0].s?.yaw ?? x[1].y; // 샷 안에서 몸을 돌렸으면 돌린 방향
 // i 번째 줄을 말할 사람에게 카메라가 간다. 듣는 사람은 바로 앞에 말한 사람, 없으면 가장 가까운 사람
 const STRICT = /^(open|c[5-9])$/, // 이 장면들은 어깨 너머 컷을 더 가려서 쓴다(그렇게 찍어 확인한 장면들)
+  HOOD = [0.4, -0.2], // 두건 쓴 얼굴을 혼자 잡을 때: 카메라가 옆으로 비켜서는 거리와 눈높이에서 내려가는 높이(m)
   LEAD = 0.28, // 말하는 사람이 바뀔 때 카메라는 이만큼 먼저 간다(입을 떼기 전의 얼굴)
   OPEN = 2.3; // 샷의 처음 이만큼은 넓은 화면으로 자리를 보여 준다
 function cue(r, s, i) {
@@ -604,14 +623,17 @@ function close(eye, r, s, e) {
     _s.set(-_d.z, 0, _d.x);
     sg = side(r, sp, ls, L);
     eye.position.copy(L).addScaledVector(_d, [0.95, -0.25, -clamp(L.distanceTo(H) - 1.8, 0.7, 1.1)][big]).addScaledVector(_s, sg * [0.55, 0.55, 0.75][big]); // 간부 곁에서는 틈이 넉넉한 만큼 그 몸에서 더 떨어진다(가시와 무기가 화면에 걸리지 않게)
-    eye.position.y = big ? H.y + 0.04 + clamp((L.y - H.y) * 0.5, -0.45, 0.35) : Math.max(L.y, H.y - 0.25) + 0.1; // 곁에서 잡을 때는 듣는 사람의 눈높이 쪽으로: 큰 사람은 올려다보고 작은 사람은 내려다본다
+    eye.position.y = big ? H.y + 0.04 + clamp((L.y - H.y) * 0.5, -0.45, 0.35) - (big > 1 && sp[1].w === 0 ? 0.3 : 0) : Math.max(L.y, H.y - 0.25) + 0.1; // 곁에서 잡을 때는 듣는 사람의 눈높이 쪽으로: 큰 사람은 올려다보고 작은 사람은 내려다본다. 두건을 쓴 애셔가 간부 곁에서 잡힐 때는 옆으로 많이 비껴서므로 더 낮은 데서 올려 잡는다(챙 밑의 눈이 보이게)
     _q.copy(H).addScaledVector(_s, -sg * 0.12);
   } else {
-    // 혼자 말할 때는 얼굴 앞에서 비스듬히
+    // 혼자 말할 때는 얼굴 앞에서 비스듬히. 두건을 쓴 애셔는 챙과 입가리개 사이로 눈만 보인다: 몸이 아니라 고개가 돌아갈 쪽(gaze 의 목표)의 앞에서, 덜 비스듬히, 눈높이 아래에서 잡아야 눈이 두건 그늘에 묻히지 않는다
+    const hood = sp[1].w === 0,
+      gy = hood && ls ? wrap(Math.atan2(_d.x, _d.z) - y) : 0;
+    if (gy && Math.abs(gy) < 1.9) _f.set(sin(y + clamp(gy, -1.15, 1.15) * 0.85), 0, Math.cos(y + clamp(gy, -1.15, 1.15) * 0.85));
     _s.set(_f.z, 0, -_f.x);
     sg = side(r, sp, null, H);
-    eye.position.copy(H).addScaledVector(_f, 1.75).addScaledVector(_s, sg * 0.75);
-    eye.position.y = H.y + 0.03;
+    eye.position.copy(H).addScaledVector(_f, 1.75).addScaledVector(_s, sg * (hood ? HOOD[0] : 0.75));
+    eye.position.y = H.y + (hood ? HOOD[1] : 0.03);
     _q.copy(H);
   }
   _q.y = H.y + (sp[0].boss ? 0.02 : -0.04); // 간부는 머리 위에 솟은 것(굴뚝, 왕관)이 잘리지 않게 위를 더 둔다
@@ -651,7 +673,7 @@ function gaze(x, r, q, dt) {
     ut = q - r.spT;
   a.gy = (a.gy || 0) + (gy - (a.gy || 0)) * k;
   a.gp = (a.gp || 0) + (gp - (a.gp || 0)) * k;
-  if (a.R) a.R.look = to && to !== x ? [gy - a.gy * 0.85, gp - a.gp * 0.8] : null; // 고개가 돌고 남은 각도는 눈이 마저 본다(models.js 의 faceOf)
+  if (faceR(a)) faceR(a).look = to && to !== x ? [gy - a.gy * 0.85, gp - a.gp * 0.8] : null; // 고개가 돌고 남은 각도는 눈이 마저 본다(models.js 의 faceOf)
   if (to && to !== x) head.rotation.y *= 0.25; // 마주 선 사람이 있으면 서 있을 때의 두리번거림을 줄인다
   joint(x, 'neck')?.rotateY(a.gy * 0.35);
   head.rotateY(a.gy * 0.5);
@@ -696,11 +718,12 @@ function mood(r, s, i) {
 // 말하는 동안은 온전히, 말이 끝나면 천천히 풀려 옅게 남는다(같은 자리의 대화가 이어지는 동안). 고개도 감정만큼 숙이거나 든다
 function mien(x, q, dt) {
   const [a, c] = x,
-    f = a.fe;
-  if (!a.R) return;
-  a.R.feel = f ? feel((a.ff ??= {}), f[0], f[2] * (1 - 0.6 * clamp((q - f[1]) / 1.6, 0, 1)), c.w) : null;
+    f = a.fe,
+    R = faceR(a);
+  if (!R) return;
+  R.feel = f ? feel((a.ff ??= {}), f[0], f[2] * (1 - 0.6 * clamp((q - f[1]) / 1.6, 0, 1)), c.w) : null;
   a.nod += ((f ? a.ff.nod : 0) - a.nod) * (1 - Math.exp(-4 * dt));
-  if (!c.swing && !(a.s?.down > 0)) a.R.head.rotateX(a.nod);
+  if (!c.swing && !(a.s?.down > 0)) joint(x, 'head').rotateX(a.nod);
 }
 function film(eye, dt) {
   const r = run,
@@ -774,7 +797,7 @@ function film(eye, dt) {
       nx = s.say[r.say];
     talk(w, text, Math.min((nx ? nx[0] - (nx[1] !== w ? LEAD : 0) : s.t - 0.35) - t0, talkT(text) + 0.35)); // 다 읽을 만큼만 띄운다. 말이 없는 동안은 자막도 없다
     const who = typeof w === 'number' ? r.acts.find((x) => x[1].w === w && !x[1].swing) : null;
-    if (who?.[0].R) who[0].R.say = [text, talkT(text)]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf). 카메라는 먼저 가도 입은 자막과 함께 뗀다
+    if (who && faceR(who[0])) faceR(who[0]).say = [text, talkT(text)]; // 말하는 배우의 얼굴이 읽는 값(models.js 의 faceOf). 카메라는 먼저 가도 입은 자막과 함께 뗀다
   }
   while (s.say && r.cue < s.say.length && q >= s.say[r.cue][0] - (r.cue && s.say[r.cue][1] !== s.say[r.cue - 1][1] ? LEAD : 0)) cue(r, s, r.cue), mood(r, s, r.cue++); // 카메라는 말보다 한 박자 먼저 간다. 표정도 입을 떼기 전에 잡힌다
   for (const [w, a] of r.cast) {

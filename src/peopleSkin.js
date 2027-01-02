@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { G, clamp } from './core.js';
 import { camera, renderer, scene } from './view.js';
-import { bytes } from './models.js';
+import { bytes, faceOf } from './models.js';
 import { surf } from './surface.js';
 
 const PX = 96, // 한 사람이 쓰는 텍셀: 뼈 25 × 3줄, 체형 1, 입은 부품 1, 색 16
@@ -32,6 +32,9 @@ attribute vec4 aBone,aWgt,aSlot;attribute vec3 aFem,aFat,aNFem;attribute float $
 #ifdef FACE
 attribute vec3 aGasp,aOld;
 #endif
+#ifdef FACES
+uniform highp sampler2D tFace;
+#endif
 uniform highp sampler2D tPeople;
 vec4 pp(int k){int r=int(${row}+.5);return texelFetch(tPeople,ivec2((r%${PER})*${PX}+k,r/${PER}),0);}
 `;
@@ -48,6 +51,10 @@ const POS = /* glsl */ `
 transformed+=aFem*(.125*pS.x)+aFat*(.04*pS.y);
 #ifdef FACE
 transformed+=aGasp*(.04*pS.w)+aOld*(.04*pS.z);
+#endif
+#ifdef FACES
+{vec4 f[3]=vec4[3](pp(93),pp(94),pp(95));ivec2 fs=textureSize(tFace,0);int fx=gl_VertexID%fs.x,fy=gl_VertexID/fs.x,fh=fs.y/12; // 얼굴 모양키 열둘: 사람마다 세기 열두 개, 점마다 이동량(tFace)
+for(int i=0;i<12;i++){float w=f[i/4][i%4];if(w!=0.)transformed+=w*texelFetch(tFace,ivec2(fx,fy+i*fh),0).xyz;}}
 #endif
 {vec4 q=vec4(transformed,1.);transformed=vec3(dot(k0,q),dot(k1,q),dot(k2,q));}
 `;
@@ -90,14 +97,16 @@ function prepare(g) {
   tex.needsUpdate = true;
   const src = maps.filter((t) => t?.isTexture),
     by = (n) => src.find((t) => t.name === n) || src[0];
+  const own = g.scene.getObjectByName('c_body')?.material; // 가까이 잡는 머리는 얼굴이 두 배로 촘촘한 제 그림을 쓴다
   const material = (face) => {
-    const [map, normalMap] = [by('people_a'), by('people_b')];
+    const [map, normalMap] = face > 1 && own?.map ? [own.map, own.normalMap] : [by('people_a'), by('people_b')];
     for (const t of [map, normalMap]) {
       t.colorSpace = THREE.NoColorSpace; // 색이 아니라 밝기와 자리 표시라서 그대로 읽는다
       t.anisotropy = Math.min(4, renderer.capabilities?.getMaxAnisotropy?.() || 1);
     }
     const m = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // 치마나 깃은 안쪽도 보인다
     if (face) m.defines.FACE = 1;
+    if (face > 1) m.defines.FACES = 1;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uni);
       s.vertexShader = skinVertex(s.vertexShader, true);
@@ -114,26 +123,27 @@ function prepare(g) {
     d.customProgramCacheKey = () => 'peopleDepth';
     return [m, d];
   };
-  const mats = [material(false), material(true)],
+  const mats = [material(0), material(1), material(2)], // 보통 옷, 얼굴(놀람·노인 이동량), 가까이 잡는 얼굴(모양키)
     M = {},
     at = [[], [], []]; // 거리 단계마다 부품이 들어 있는 메시
   g.scene.traverse((o) => {
     if (!o.isMesh) return;
     const a = o.geometry.attributes,
       geo = new THREE.InstancedBufferGeometry(),
-      face = !!a._gasp,
+      close = o.name[0] === 'c', // 가장 가까이 잡는 머리. 살아 있는 얼굴(liveFace)을 가진 사람만 쓴다
+      face = close ? 2 : +!!a._gasp,
       row = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1).setUsage(THREE.DynamicDrawUsage);
     geo.setIndex(o.geometry.index);
     for (const [k, n] of Object.entries({ position: 'position', normal: 'normal', uv: 'uv', aBone: '_bone', aWgt: '_wgt', aSlot: '_slot', aFem: '_fem', aNFem: '_nfem', aFat: '_fat', aGasp: '_gasp', aOld: '_old' })) if (a[n]) geo.setAttribute(k, a[n]);
     geo.setAttribute('aRow', row);
     geo.instanceCount = 0;
-    const m = new THREE.Mesh(geo, mats[+face][0]);
-    m.customDepthMaterial = mats[+face][1];
+    const m = new THREE.Mesh(geo, mats[face][0]);
+    m.customDepthMaterial = mats[face][1];
     m.name = 'people_' + o.name;
     m.frustumCulled = false; // 어디에 서 있는지는 텍스처에만 있다
     m.receiveShadow = true;
     m.visible = false;
-    const lv = 'nmf'.indexOf(o.name[0]),
+    const lv = close ? 0 : 'nmf'.indexOf(o.name[0]),
       q = { m, geo, row, live: 0, s: null };
     if (lv && !o.name.endsWith('_prop')) {
       // 안경, 넥타이 같은 작은 것은 그림자를 만들지 않는다
@@ -144,12 +154,26 @@ function prepare(g) {
       m.onAfterShadow = () => (geo.instanceCount = q.live);
     }
     M[o.name] = q;
-    for (let i = 0; i < a._slot.count; i++) (at[lv][a._slot.getZ(i) - 1] = o.name);
+    if (!close) for (let i = 0; i < a._slot.count; i++) (at[lv][a._slot.getZ(i) - 1] = o.name);
+    else {
+      // 모양키의 이동량을 그림 한 장에 담는다: 가로는 점 번호, 세로는 모양키마다 h 줄
+      const n = a.position.count,
+        w = Math.min(n, 2048),
+        h = Math.ceil(n / w),
+        d = new Float32Array(w * h * 12 * 4);
+      X.face.keys.forEach((_, t) => {
+        const e = a['_e' + t],
+          s = X.face.scale[t];
+        for (let i = 0; i < n; i++) d.set([e.getX(i) * s, e.getY(i) * s, e.getZ(i) * s], ((t * h + ((i / w) | 0)) * w + (i % w)) * 4);
+      });
+      uni.tFace = { value: new THREE.DataTexture(d, w, h * 12, THREE.RGBAFormat, THREE.FloatType) };
+      uni.tFace.value.needsUpdate = true;
+    }
   });
   // 뼈는 묶을 때의 역행렬(회전과 이동만 있다)
   const bind = X.bind.map((e) => new THREE.Matrix4().fromArray(e).invert().elements.slice());
   const bones = X.bones.map((n, i) => ({ i, n, half: X.half[n], inv: bind[i], thin: /^(head|neck|wr|an)/.test(n), side: /^(sh|el|wr)/.test(n) ? (n.endsWith('L') ? 1 : -1) : 0, joint: n.replace(/^wr/, 'el') }));
-  return { M, at, tex, bones, part: Object.fromEntries(X.parts.map((n, i) => [n, i])), shx: X.shx, live: 0, D: tex.image.data };
+  return { M, at, tex, bones, part: Object.fromEntries(X.parts.map((n, i) => [n, i])), shx: X.shx, live: 0, D: tex.image.data, close: M.c_body, fk: X.face && Object.fromEntries([...X.face.keys, 'grit'].map((k, i) => [k, i])) };
 }
 // 장면에 넣는다. 예전 방식과 바꿔 가며 볼 수 있게 둘 다 넣고 개수로 켜고 끈다
 export const stagePeople = () => kit && Object.values(kit.M).forEach((q) => scene.add(q.m));
@@ -227,7 +251,22 @@ export function look(r) {
     fat: clamp((r.w - 1) * 3.5, -0.4, 1),
     w: 1 + (r.w - 1) * 0.62, // 나머지는 살집(fat)이 맡는다
     gasp: 0,
+    mute: on.has('mask'), // 입가리개를 쓴 얼굴은 입을 움직이지 않는다(턱이 천을 뚫는다)
   };
+}
+/* 살아 있는 얼굴: 영웅과 같은 faceOf(models.js)가 모양키 열둘을 움직인다(눈 깜빡임, 눈길, 표정, 말하는 입).
+   돌려주는 R 에 장면이 say, look, feel 을 넣고(뜻은 models.js 의 faceOf 설명과 같다) 프레임마다 R.tick(dt) 를 부른다.
+   이 얼굴을 가진 사람은 가까이에서 모양키가 있는 머리(c_body)로 그려진다. 거리의 무리는 갖지 않는다 */
+export function liveFace(L) {
+  if (!kit?.close || !L) return null;
+  if (!L.iris) {
+    L.iris = 1; // 가까이 잡히는 얼굴은 눈동자 빛깔이 보이게 밝힌다(무리의 눈은 점으로 보여서 그대로 둔다). 한 사람에 한 번만
+    for (let i = 0; i < 3; i++) L.C[COL.IRIS * 4 + i] *= 3;
+  }
+  const I = (L.f = new Float32Array(13)),
+    tick = faceOf({ morphTargetDictionary: kit.fk, morphTargetInfluences: I }),
+    R = { S: { hp: 1, hpMax: 1 }, say: null, look: null, feel: null, tick: (dt) => tick(R, true, dt) };
+  return R;
 }
 
 /* ───── 한 사람을 그릴 목록에 넣는다 ───── */
@@ -283,9 +322,15 @@ export function put(p, L, wide, dt) {
   D[o++] = L.gasp;
   D.set(L.bit, o);
   D.set(L.C, o + 4);
+  if (L.f) {
+    D.set(L.f.subarray(0, 12), o + 68); // 모양키 열둘의 세기(셰이더의 pp(93~95))
+    for (let i = 0; i < 2; i++) D[o + 68 + i] = Math.max(0, (L.f[i] - 0.14) / 0.86); // 영웅은 쉬는 눈꺼풀이 눈동자 위를 살짝 덮지만(faceOf 의 idle), 시민의 눈은 처음부터 그만큼 좁게 만들어져 있다
+    if (L.mute) D.fill(0, o + 76, o + 80);
+    else D[o + 78] += 0.8 * L.f[12]; // 이를 악문 입(grit)은 옆으로 당긴 입(wide)으로 대신한다
+  }
   const at = camera.position,
     d = Math.hypot(p.p.x - at.x, p.p.y + 1 - at.y, p.p.z - at.z);
-  for (const q of L.mesh[d < NEAR ? 0 : d < MID ? 1 : 2]) q.row.array[q.live++] = row;
+  for (const q of d < NEAR ? (L.f ? (L.cm ??= L.mesh[0].map((q) => (q === kit.M.n_body ? kit.close : q))) : L.mesh[0]) : L.mesh[d < MID ? 1 : 2]) q.row.array[q.live++] = row;
   for (const { s } of L.mesh[d < NEAR ? 1 : 2]) if (s) s.row.array[s.live++] = row;
 }
 export function beginPeople() {

@@ -82,6 +82,22 @@ function undent(dt) {
   });
 }
 
+/* 대화 장면이 도는 동안 p 둘레 r 안의 차양을 걷어 둔다: 보도에 선 사람을 가게 쪽으로 찍으면 차양의 어두운 밑면이 화면 위쪽을 덮는데,
+   차양에는 충돌체가 없어 카메라 자리를 고를 때(mission.js 의 stage) 보이지도 않는다. p 없이 부르면 도로 편다. 대화는 컷으로 들어가고 나오므로 걷히는 순간은 보이지 않는다 */
+let furled = []; // [자리 번호, 원래 행렬]
+export function furl(p, r = 7) {
+  const s = detailTypes.awning.slots,
+    A = s.src;
+  undent(9); // 눌려서 출렁이던 차양은 먼저 제 모양으로
+  for (const [n, m] of furled) if (s.used.has(n) && Math.abs(A[n * 16 + 12] - m.elements[12]) + Math.abs(A[n * 16 + 14] - m.elements[14]) < 0.01) s.set(n, m); // 그 사이 다른 차양이 쓰는 자리가 됐으면 둔다
+  furled = [];
+  if (p)
+    for (const n of s.used) {
+      if (Math.hypot(A[n * 16 + 12] - p.x, A[n * 16 + 14] - p.z) > r) continue;
+      furled.push([n, new THREE.Matrix4().fromArray(A, n * 16)]);
+      s.set(n, _m.makeScale(0, 0, 0).setPosition(A[n * 16 + 12], A[n * 16 + 13], A[n * 16 + 14])); // 크기 0 인 자리는 그리지 않는다(pool.js 의 cullSlots)
+    }
+}
 /* ───── 부서진 소화전의 물기둥: 밟으면 떠받친다 ───── */
 function geysers(dt) {
   for (const j of jetList()) {

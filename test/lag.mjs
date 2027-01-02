@@ -24,4 +24,5 @@ function run(name, { lat, jit, loss, ordered }) {
 const wifi = run('국내 와이파이(30ms, 흔들림 15ms, 손실 1%)', { lat: 0.03, jit: 0.015, loss: 0.01, ordered: process.env.OLD });
 const bad = run('나쁜 회선(90ms, 흔들림 50ms, 손실 5%)', { lat: 0.09, jit: 0.05, loss: 0.05, ordered: process.env.OLD });
 if (!process.env.OLD) { const ok = (n, c) => { console.log(c ? '통과' : '실패', n); if (!c) process.exitCode = 1; }; ok('국내 회선에서 매끄럽게 보임', wifi.jerk < 2.5 && wifi.err < 0.25 && wifi.late < 0.16); ok('나쁜 회선에서도 끊기지 않음', bad.jerk < 5 && bad.err < 0.8 && bad.late < 0.32); }
+{ /* 다른 사람의 평타가 내 화면에서 오류 없이 터진다: 방향 없이 이펙트를 불러 그 프레임이 통째로 버려졌었다(4.2.0~4.5.2) */ const o = G.net.players.get(3), a = o.R.S.atk = { n: 0, mv: 'R', t: 0.2, dur: 0.3, mul: 1, reach: 2, fin: 1, hit: false }; let e = ''; try { up(o, 1 / 60); } catch (x) { e = x.message; } console.log(!e && a.hit ? '통과' : '실패', '다른 사람의 평타 이펙트가 내 화면에서 오류 없이 터짐', e); if (e || !a.hit) process.exitCode = 1; }
 process.exit();

@@ -308,7 +308,7 @@ const MOOD = {
   },
   KEYS = ['frown', 'up', 'grit', 'sad', 'squint', 'smile', 'open', 'wide', 'round'],
   TALK = { open: 0, wide: 1, round: 2 }; // 말할 때 움직이는 키 → 시간표의 칸
-function faceOf(m) {
+export function faceOf(m) {
   const D = m?.morphTargetDictionary,
     I = m?.morphTargetInfluences;
   if (!D) return () => {};
@@ -380,6 +380,84 @@ function faceOf(m) {
       else if (k === 'frown') v = Math.max(v, -sp[3]);
       put(k, (now[k] = damp(now[k] || 0, clamp(v, 0, 1), k in TALK ? 34 : 10, dt)));
     }
+  };
+}
+/* 카르돈의 얼굴가리개: 투구 속 얼굴은 보이지 않으니 가리개의 빛이 표정을 맡는다. 장면이 시킨 표정(R.feel, 위의 FEEL 과 같은 값)과 몸 상태를 읽어
+   빛의 모양(눈꺼풀처럼 위아래에서 닫히고, 화나면 위 가운데가 내려앉고, 슬프면 양 끝이 처지고, 웃으면 아래 가운데가 솟는다), 빛깔, 밝기, 떨림으로 옮긴다.
+   투구(m_hood)에서 빛나는 곳은 가리개뿐이어서 그 메시의 재질만 따로 떼어 발광을 다시 칠한다. 좌표는 rig.js scorch 의 vDmg(관절 기준 자리 × 11): 가리개는 x ±0.089, y 0.620~0.665.
+   겹칠 때의 순서: 쓰러짐(꺼진다) > 장면의 표정 > 과열(주황 경고) > 싸움(좁고 밝게) > 평소. 크게 다쳤을 때의 깜빡임은 어느 것 위에나 얹힌다 */
+function visorOf(o, prep) {
+  const m = (o.material = o.userData.mat = o.material.clone()),
+    A = new THREE.Vector4(-1.4, 1.4, 0, 0), // 아래 끝, 위 끝(가리개 높이의 절반이 1. ±1.4 면 다 열린 것), 기울기, 아래 가운데가 솟는 만큼
+    B = new THREE.Vector4(0, 0, 1, 0), // 위 가운데가 내려앉는 만큼, 위 양 끝이 처지는 만큼, 밝기, 물드는 정도
+    C = new THREE.Vector3(1, 1, 1), // 물드는 빛깔
+    now = [-1.4, 1.4, 0, 0, 0, 0, 1, 0, 1, 1, 1],
+    to = now.slice();
+  prep(m);
+  const base = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    base(s, r);
+    Object.assign(s.uniforms, { visA: { value: A }, visB: { value: B }, visC: { value: C } });
+    s.fragmentShader = s.fragmentShader.replace('uniform float dmg, uDay;', 'uniform float dmg, uDay;\nuniform vec4 visA, visB;\nuniform vec3 visC;').replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+{
+  vec2 vp = vec2(vDmg.x / 0.979, (vDmg.y - 7.0675) / 0.2475);
+  float vx = vp.x * vp.x, vy = vp.y - visA.z * vp.x;
+  float vm = smoothstep(-0.16, 0.16, vy - visA.x - visA.w * (1.0 - vx)) * (1.0 - smoothstep(-0.16, 0.16, vy - visA.y + visB.x * (1.0 - vx) + visB.y * vx));
+  float vl = max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b));
+  totalEmissiveRadiance = mix(totalEmissiveRadiance, visC * vl, visB.w) * visB.z * vm;
+}`,
+    );
+  };
+  m.customProgramCacheKey = () => 'dmg-visor';
+  m.userData.visor = { A, B, C };
+  let t = Math.random() * 9,
+    fl = 1,
+    flT = 0;
+  return (R, on, dt) => {
+    if (!on) return;
+    const S = R.S,
+      F = R.feel,
+      hurt = S.hp / (S.hpMax || 1) < 0.3 || S.gasp > 0 || S.flin > 0;
+    let bk = 0;
+    t += dt;
+    to.splice(0, 11, -1.4, 1.4, 0, 0, 0, 0, 1, 0, 1, 1, 1);
+    if (S.down > 0) (to[1] = -0.9), (to[6] = 0.12); // 눈을 감듯 위에서 닫히며 꺼진다
+    else if (F) {
+      const sad = F.sad || 0,
+        grit = F.grit || 0,
+        sq = F.squint || 0,
+        an = clamp((F.frown || 0) + grit * 0.8 - sad * 0.6, 0, 1), // 화
+        sd = clamp(sad * 1.1 + (F.lid || 0) * 0.8, 0, 1), // 슬픔과 죄책
+        sh = clamp((F.up || 0) * 1.2 - sad, 0, 1), // 놀람
+        wm = clamp(((F.smile || 0) - (F.frown || 0)) * 2, 0, 1), // 다정함
+        w = an + sd + sh + wm || 1;
+      bk = clamp(sad * grit * 8, 0, 1); // 무너짐: 슬픔에 힘이 들어가면 빛이 끊긴다
+      to[0] = -1.16 + 0.55 * sq + 0.35 * wm; // ±1.16 이 가리개의 끝(그 밖은 다 열린 것과 같다). 얼굴의 하나뿐인 표정이라 크게 움직인다
+      to[1] = 1.16 - 0.6 * an - 0.5 * sq - 0.5 * sd + 1.2 * (F.look || 0) + (an > 0.5 ? sin(t * 31) * 0.12 * grit : 0); // 이를 악문 화는 가늘게 떤다
+      to[2] = (F.lidR || 0) * 2.4; // 한쪽 눈이 더 감기는 쓴웃음은 비스듬히
+      to[3] = 1.05 * wm;
+      to[4] = 0.8 * an; // 화는 가늘게 감기보다 가운데가 깊이 내려앉은 모양으로 읽힌다(가늘기만 하면 멀리서 꺼진 것처럼 보였다)
+      to[5] = 0.85 * sd;
+      to[6] = 1 + 0.9 * an + 0.9 * sh - 0.42 * sd + 0.1 * wm + sin(t * 1.6) * 0.07 * sd; // 슬픔은 어둡게 숨 쉬듯 오르내린다
+      to[7] = clamp(0.85 * an + 0.5 * sd + 0.6 * sh + 0.3 * wm, 0, 0.88);
+      // 빛깔: 화는 달아오른 호박빛, 슬픔은 식은 푸른빛, 놀람은 흰빛, 다정함은 따뜻한 연둣빛
+      to[8] = (an + sd * 0.32 + sh + wm * 0.8) / w;
+      to[9] = (an * 0.7 + sd * 0.6 + sh + wm) / w;
+      to[10] = (an * 0.28 + sd + sh + wm * 0.62) / w;
+    } else if (S.hot > 0 || S.heat > 0.75) {
+      // 과열: 식는 동안에는 주황빛이 천천히 오르내리고, 뜬 채로 한계가 가까우면 빠르게 깜빡인다
+      to.splice(6, 5, S.hot > 0 ? 0.8 + 0.3 * sin(t * 5) : sin(t * 19) > 0 ? 1.3 : 0.5, 0.9, 1, 0.5, 0.12);
+      to[1] = 0.8;
+    } else if (S.atk || S.cast || S.fight) (to[1] = 0.75), (to[4] = 0.3), (to[6] = 1.2); // 싸울 때는 눈에 힘을 준다
+    // 깜빡임: 크게 다쳤거나 무너진 얼굴은 빛이 불규칙하게 끊긴다
+    const k = Math.max(hurt && !(S.down > 0) ? 0.7 : 0, bk * 0.6);
+    if ((flT -= dt) < 0) (flT = 0.04 + Math.random() * 0.09), (fl = !k ? 1 : Math.random() < k * 0.5 ? 0.25 + Math.random() * 0.3 : 1 - Math.random() * 0.2 * k);
+    for (let i = 0; i < 11; i++) now[i] = damp(now[i], to[i], i === 6 ? 14 : i > 6 ? 6 : 9, dt);
+    A.set(now[0], now[1], now[2], now[3]);
+    B.set(now[4], now[5], now[6] * fl, now[7]);
+    C.set(now[8], now[9], now[10]);
   };
 }
 /* 머리 재질(살갗, 눈, 이)의 빛: 플라스틱처럼 매끈하게 빛나지 않게 한다.
@@ -493,7 +571,8 @@ export function modelBody(ci, scorch, glow) {
     tails.push({ g: b[0], side: Math.abs(p.x) < 0.11 ? (p.z > 0 ? 2 : 0) : Math.sign(p.x) });
     lag.push({ b, x: [0, 0], z: [0, 0], vx: [0, 0], vz: [0, 0], px: 0, pz: 0 });
   }
-  const face = faceOf(mesh.head);
+  const face = faceOf(mesh.head),
+    visor = ci === 1 && mesh.hood ? visorOf(mesh.hood, (m) => scorch(m, dmg, glow)) : null; // 카르돈
   let lamp = 0,
     lampV = 0;
   // 위팔과 허벅지: 뼈 축을 도는 비틀림을 빼고 일부만 남긴다. 어깨와 엉덩이 살이 꼬이지 않는다
@@ -552,6 +631,7 @@ export function modelBody(ci, scorch, glow) {
       d = camera.position.distanceTo(root.position) / Math.max(1, root.scale.x * 0.8), // 큰 빌런은 멀리서도 자세한 모델로
       near = fp || d < (mesh.far.visible ? 13 : 15);
     face(R, near && !fp, dt);
+    visor?.(R, near && !fp, dt);
     for (const n in mesh) {
       const o = mesh[n],
         f = n === 'far' || n === 'headfar';

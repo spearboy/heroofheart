@@ -47,12 +47,15 @@ let tick = 0,
 export const eye = new THREE.Vector3();
 export let last = performance.now();
 export function frame(dt) {
-  const root = G.me.root;
-  if (G.fin > 0) (G.fin -= dt), (dt *= G.finK); // 마지막 일격의 느린 화면(combat.js 의 finish)
+  const root = G.me.root,
+    real = dt; // 화면의 시간
+  let live = 1;
+  if (G.fin > 0) (G.fin -= dt), (dt *= G.finK + (1 - G.finK) * (1 - clamp(G.fin / 0.12, 0, 1)) ** 2); // 마지막 일격의 느린 화면(combat.js 의 finish). 끝의 0.12초에 걸쳐 제 빠르기로 풀린다: 한 프레임에 세 배로 뛰면 날아가던 적이 튀어 보인다
   if (G.stop > 0) {
     G.stop -= dt;
     dt *= 0.05;
-  } // 타격 순간 멈칫
+    live = 20;
+  } // 타격 순간 멈칫. 이펙트는 굳지 않는다(아래 updateParticles)
   if (G.slow > 0) dt *= 1 - 0.75 * Math.min(1, (G.slow -= dt) / 0.35); // 레이드의 마지막 일격: 느려졌다가 끝에서 제 빠르기로 풀린다
   G.clock += dt;
   for (const q of net.players.values()) updateRemote(q, dt);
@@ -94,7 +97,7 @@ export function frame(dt) {
   updateRope(G.me, dt);
   updateScarf(G.me, dt);
   updateFx(G.me, dt);
-  updateParticles(dt);
+  updateParticles(dt * live); // 멈칫하는 동안에도 섬광, 고리, 불똥은 제 빠르기로 터진다. 몸과 함께 굳히면 막 태어난 크기로 멎어 있다가 풀린 뒤에야 번쩍여, 가장 힘줘 보여 주는 프레임에 타격 이펙트가 없다
   // 카메라. 관전 중이면 보는 사람을 따라간다
   const spy = watched(),
     H = spy ? spy.S : S,
@@ -158,7 +161,7 @@ export function frame(dt) {
   G.cine?.(camera, dt); // 레이드 등장 장면
   G.camRoll = damp(G.camRoll, menu || CALM || H.hold?.spin ? 0 : H.ride ? H.ride.lean * (first ? 0.4 : 0.2) : H.ground ? 0 : clamp(H.yawRate * 0.035, -0.13, 0.13), 4, dt);
   camera.rotateZ(G.camRoll);
-  G.shake = Math.max(0, G.shake - dt * 2.6);
+  G.shake = Math.max(0, G.shake - (G.fin > 0 ? real : dt) * 2.6); // 마지막 일격의 느린 화면에서는 제 시간으로 잦아든다: 느려진 시간으로 세면 0.4초 내내 화면이 떨려 날아가는 적이 읽히지 않는다
   if (!CALM && !menu) {
     const k = G.shake * G.shake * 0.5 + (S.boost ? 0.018 : 0),
       w = first && !cam.dist ? 0.03 : 0.5; // 1인칭에서는 눈앞의 손이 널뛰지 않게 자리 대신 고개만 떤다

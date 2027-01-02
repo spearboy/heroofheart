@@ -16,7 +16,8 @@ import { walkers, cars } from './cars.js';
 import { greenLeft } from './traffic.js';
 import { dust, rv } from './fx.js';
 import { sfx } from './audio.js';
-import { RIGID, armShift, beginPeople, endPeople, look, people, put, stagePeople } from './peopleSkin.js';
+import { RIGID, armShift, beginPeople, endPeople, liveFace, look, people, put, stagePeople } from './peopleSkin.js';
+const AHEAD = [0, 0]; // 얼굴의 눈길: 고개가 향한 곳을 그대로 본다
 
 export const COUNT = 200; // 100종이 두 명씩
 const { TH, SH, UA } = DIM,
@@ -1453,8 +1454,16 @@ function act(p, dt, hero) {
       T[0] = 0.1;
       if (p.t > p.stay) home(p);
       break;
-    case 'cast':
+    case 'cast': {
       p.v.set(0, 0, 0);
+      // 얼굴: 눈을 깜빡이고, 제 대사에 입을 움직이고, 말의 결에 맞는 표정을 짓는다(peopleSkin.js 의 liveFace). 말하는 줄(word)과 표정(mien)은 mission.js 가 넣는다
+      const F = (p.face ??= liveFace(p.look));
+      if (F) {
+        if (p.word !== F.word) (F.word = p.word), (F.say = p.word ? [Array.isArray(p.word[3]) ? p.word[3][G.me.ci] : p.word[3], p.word[1] - p.word[0]] : null); // 영웅마다 글이 다른 줄은 내 영웅의 글
+        F.feel = p.mien;
+        F.look = hero ? AHEAD : null; // 마주 선 영웅의 얼굴을 본다(고개는 아래에서 돌린다)
+        F.tick(dt);
+      }
       if (p.run) {
         // 옥상을 뛰어넘으며 달아난다: 오를 때는 무릎을 당기고 내릴 때는 다리를 뻗는다
         const up = clamp(p.air / 9, -1, 1);
@@ -1484,6 +1493,7 @@ function act(p, dt, hero) {
         }
       }
       break;
+    }
     case 'getup': {
       p.v.set(0, 0, 0);
       const u = clamp(p.t / 1.5, 0, 1),
@@ -1614,6 +1624,7 @@ function draw(p, dt, dist = 0) {
   ball.center.set(p.p.x, p.p.y + 1, p.p.z);
   const see = dist < 16 || frus.intersectsSphere(ball); // 가까운 사람은 화면 밖이어도 그림자가 보인다
   const skin = people() && p.look; // 몸, 머리, 옷은 스킨 메시로, 손에 든 물건과 느낌표만 아래 방식으로
+  if (p.face && p.st !== 'cast') p.face = p.word = p.mien = skin.f = null; // 임무의 인물이 거리로 돌아가면 얼굴 연기도 끝난다(가까이 잡는 머리를 더 쓰지 않는다)
   if (skin && see) put(p, skin, wide, dt);
   for (const s of p.slots) {
     const [q, , o, k, c] = s;

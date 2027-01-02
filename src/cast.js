@@ -7,7 +7,7 @@ import { scene } from './view.js';
 import { BOSS } from './boss.js';
 import { PARTS } from './peopleParts.js';
 import { gait, person, pose } from './people.js';
-import { armShift, look, people, put } from './peopleSkin.js';
+import { armShift, liveFace, look, people, put } from './peopleSkin.js';
 import { box, cyl, join, orb, rbox, ringG, turn } from './geo.js';
 import { finish, surf, tube } from './surface.js';
 
@@ -22,7 +22,7 @@ const GOLD = '#c8a95a',
   INK = '#16161b',
   PAPER = '#f7f4ee',
   // 색마다 [거칠기, 종류(1 쇠, 2 나무)]. surface.js 의 finish 가 꼭짓점 색의 알파에 담는다
-  MATS = { [GOLD]: [0.3, 1], [STEEL]: [0.26, 1], [IRON]: [0.42, 1], [WOOD]: [0.55, 2], [INK]: [0.5], [PAPER]: [0.85], '#b39b6b': [0.92], '#9c8557': [0.92], '#ff8a2a': [0.08], '#9fd84a': [0.1], '#b3122a': [0.55], '#8f0e22': [0.6], '#7d0c1c': [0.6], '#2f6b3a': [0.7], '#d9557c': [0.5], '#1b2a4a': [0.8], '#1c2836': [0.8], '#4a2e1f': [0.6], '#1d1b22': [0.7], '#24181a': [0.7], '#e9e6de': [0.7], '#cfccc2': [0.85] };
+  MATS = { [GOLD]: [0.3, 1], [STEEL]: [0.26, 1], [IRON]: [0.42, 1], [WOOD]: [0.55, 2], [INK]: [0.5], [PAPER]: [0.85], '#b39b6b': [0.92], '#9c8557': [0.92], '#ff8a2a': [0.08], '#9fd84a': [0.1], '#b3122a': [0.55], '#8f0e22': [0.6], '#7d0c1c': [0.6], '#2f6b3a': [0.7], '#d9557c': [0.5], '#1b2a4a': [0.8], '#1c2836': [0.8], '#4a2e1f': [0.6], '#1d1b22': [0.7], '#24181a': [0.7], '#e9e6de': [0.7], '#cfccc2': [0.85], '#111014': [0.92], '#33283f': [0.6] };
 const made = (...g) => finish(join(...g), MATS, { floor: false, ao: 0.5 });
 // 앞(+z)을 보는 원기둥
 const lens = (c, r, h, x, y, z, n = 14) => cyl(c, r, r, h, 0, 0, 0, n).rotateX(PI / 2).translate(x, y, z);
@@ -147,10 +147,11 @@ const MEN = [
   },
   {
     // 네크로스, 헬의 주인: 심장이 석 달 남은 노인. 은빛 해골 손잡이의 지팡이가 뒷날의 낫이 되고, 보랏빛 목도리는 검은 심장의 빛이다
-    h: 1.0, w: 0.86, old: 1, skin: '#d9c7ba', hair: ['side', '#cfcac4'], top: ['coat', '#141217'], shirt: '#3a3440', scarf: '#5b2a86', leg: '#121015', shoe: ['boot', '#0c0b0d'], hat: ['fedora', '#111014'], armR: 'down',
+    h: 1.0, w: 0.86, old: 1, skin: '#d9c7ba', hair: ['buzz', '#cfcac4'], top: ['coat', '#141217'], shirt: '#3a3440', scarf: '#5b2a86', leg: '#121015', shoe: ['boot', '#0c0b0d'], armR: 'down',
     stand: { 0: 0.17, 1: -0.1, 9: -0.06, 10: -0.06, 11: 0.12, 12: 0.12, 4: -0.05, 5: -0.25 },
     talk: { 3: [-0.3, 0.05, 1.5], 4: [-0.28, 0, 0], 5: [-1.75, 0.06, 1.9] },
-    gear: () => [['handR', made(cane(INK, join(orb(STEEL, 0.024, 0, -0.282, 0.045, 0.9, 1, 1.05, 10, 8), box(STEEL, 0.026, 0.014, 0.024, 0, -0.302, 0.052), [-1, 1].map((s) => orb(INK, 0.0065, s * 0.009, -0.28, 0.066, 1, 1, 0.5, 6, 4)))))]],
+    // 중절모: 넓은 챙이 끝에서 살짝 처지고, 위로 갈수록 좁아지는 춤의 꼭대기 가운데가 눌려 있다. 시민 부품의 모자는 둥글어서 따로 깎는다
+    gear: () => [['head', made(don([HAT('#111014', [[0.176, 0.1], [0.167, 0.178], [0.174, 0.175], [0.185, 0.106], [0.262, 0.095], [0.281, 0.083], [0.277, 0.06], [0.259, 0.03], [0.256, 0]]), HAT('#33283f', [[0.187, 0.1079], [0.212, 0.1048]])], 0.06, 0))], ['handR', made(cane(INK, join(orb(STEEL, 0.024, 0, -0.282, 0.045, 0.9, 1, 1.05, 10, 8), box(STEEL, 0.026, 0.014, 0.024, 0, -0.302, 0.052), [-1, 1].map((s) => orb(INK, 0.0065, s * 0.009, -0.28, 0.066, 1, 1, 0.5, 6, 4)))))]],
   },
 ];
 // 시민 부품 목록(peopleSkin.js 의 look 이 읽는 모양). 치마를 입었거나 bare 면 종아리는 맨살
@@ -204,6 +205,7 @@ export function manRig(k) {
     r = { id: k, h: m.h, w: m.w, big: 1, fem: !!m.fem, gait: m.gait || 'walk', parts: wear(m), items: [] },
     p = person({ ...r, parts: [] }, 300 + k),
     L = (p.look = look(r)),
+    face = liveFace(L), // 눈 깜빡임, 눈길, 표정, 말하는 입(영웅과 같은 얼굴 연기). 장면 엔진이 face.say, look, feel 을 넣는다
     { J, root } = p,
     eye = new THREE.Object3D(),
     hand = {},
@@ -238,6 +240,7 @@ export function manRig(k) {
     say = 0;
   const me = {
     man: 1.1, // 얼굴을 잡을 때 화각을 넓히는 배율(tale.js 의 close). 시민의 얼굴은 영웅보다 단순해서 조금 넓게 잡는다
+    face,
     root,
     J: { head: eye },
     p,
@@ -262,7 +265,8 @@ export function manRig(k) {
       for (const [g, when] of shown) g.visible = o.act === when;
       if (jump) p.C.set(T); // 컷이 바뀌어 자리를 옮겼으면 자세도 바로 맞춘다
       pose(p, dt);
-      L.gasp = say * clamp(0.1 + 0.1 * sin(t * 11.3) + 0.07 * sin(t * 17.9 + 1), 0, 0.26); // 말하는 입
+      if (face) face.tick(dt);
+      else L.gasp = say * clamp(0.1 + 0.1 * sin(t * 11.3) + 0.07 * sin(t * 17.9 + 1), 0, 0.26); // 모양키가 없는 옛 모델 파일: 놀란 얼굴로 입만 여닫는다
     },
     draw() {
       for (const s of 'LR') {

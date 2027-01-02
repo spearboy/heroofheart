@@ -15,7 +15,7 @@ import { carry, crowd, holder, lead, leash, limp, sway, tie, toss } from './peop
 import { walkers } from './cars.js';
 import { GROUP, RAPIER, before, world } from './physics.js';
 import { SEA, SIDE, cellOf, cells, shore } from './city.js';
-import { jackCar, nearestBase, startTug } from './events.js';
+import { aside, jackCar, nearestBase, startTug } from './events.js';
 import { skillAt } from './craft.js';
 import { clearFlyer, initFlyer, updateFlyer } from './flyer.js';
 
@@ -136,6 +136,7 @@ function finCam(camera) {
   const u = 1 - G.fin / FIN,
     k = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75, // 멈칫하는 0.1초에 다가서고 느린 화면 동안 천천히 물러난다
     e = k * k * (3 - 2 * k);
+  if (cam.fp) return void camera.rotateX(-0.05 * e); // 1인칭: 비켜설 몸이 없다. 연출 시야각(loop.js)으로 화면이 밀고 들어가는 동안 고개가 타격 쪽으로 끄덕인다
   // 발이 화면 아래 끝을 넘지 않는 만큼만 다가선다: 영웅의 키, 올려다보는 시점, 가까운 일반 모드 카메라, 떠 있는 높이에 따라 다가설 수 있는 거리가 다르다.
   // 좁아지는 시야 때문에 이미 넘어가 있으면 그만큼 물러난다(뒤가 비어 있을 때만)
   camera.updateMatrixWorld();
@@ -150,7 +151,8 @@ function finish() {
   G.stop = 0.08 * G.finK; // 멈칫도 느려진 시간으로 센다(loop.js)
   G.shake = Math.max(G.shake, 0.6);
   sfx('slam', null, 0.7, 0.8);
-  if (G.cine || cam.fp) return; // 대화나 레이드의 연출 카메라가 있으면 건드리지 않는다
+  if (G.cine) return; // 대화나 레이드의 연출 카메라가 있으면 건드리지 않는다
+  if (cam.fp) return void (G.cine = finCam); // 1인칭은 느린 화면뿐이라 가장 무거운 한 방이 평타와 똑같이 보였다
   // 날아가는 적이 영웅의 몸에 가리지 않게 어깨 너머로 비켜서며 다가선다. 벽이 있는 쪽으로는 비켜서지 않는다
   const r = _w.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(),
     s = r.x * sin(S.face) + r.z * cos(S.face) < 0 ? -1 : 1,
@@ -168,7 +170,7 @@ function land(a) {
     w = a.fin ? 1 : clamp(a.mul - 0.75, 0, 0.8), // 타격의 무게: 잽 0, 강타 0.4~0.75, 마무리 1
     n = strike(S.p, d, a.reach, a.fin ? 2.6 : 1.7, D.dmg * a.mul, { kb: a.fin ? 9 : 2.2 + w * 3.2, up: a.fin ? 4.5 : 0, down: a.fin, stun: 0.35, jab: 1 });
   const p = V().copy(S.p).addScaledVector(d, 1.25);
-  p.y += /kick|spinK/.test(a.mv) ? 0.25 : a.mv === 'slam' ? -HH + 0.15 : 0.5;
+  p.y += a.mv === 'spinK' ? -0.3 : /kick/.test(a.mv) ? 0.25 : a.mv === 'slam' ? -HH + 0.15 : 0.5; // 닿는 자리에서 터진다: 앞차기의 발은 가슴 높이(1.3m), 돌려차기의 발은 허벅지 높이(0.65m)다
   if (n || a.fin) hitFx(G.me.ci, p, d, a.fin ? 2 : 1);
   if (a.mv === 'slam') shock(p, UP, 0.5);
   else if (n) shock(p, d, 0.14, false);
@@ -697,7 +699,7 @@ export function updateCombat(dt) {
   if (S.down > 0 && (S.down -= dt) <= 0) {
     S.down = 0;
     const b = nearestBase(S.p);
-    S.p.set(b.x, HH + 0.12, b.z + 11.5);
+    S.p.set(b.x + aside(), HH + 0.12, b.z + 11.5); // 함께 쓰러진 사람들이 기지 앞 한 자리에 겹쳐 섰다
     S.prev.copy(S.p);
     S.v.set(0, 0, 0);
     S.ground = true;

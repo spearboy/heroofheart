@@ -5,7 +5,7 @@ import { EDGE, N, PITCH, drivable, land, shore } from './city.js';
 import { T as W, night } from './time.js';
 import { RAPIER, world, GROUP, owners, before, bodyMatrix } from './physics.js';
 import { listeners, clang, glass } from './impact.js';
-import { emit, rv } from './fx.js';
+import { emit, rv, spray } from './fx.js';
 import { sfx } from './audio.js';
 import { light } from './traffic.js';
 import { rayBox } from './rays.js';
@@ -730,11 +730,9 @@ export function updateCars(dt) {
       c.toot = c.wait * 2 + 3 + Math.random() * 3; // 처음에는 성급하게, 갈수록 드물게
       sfx('horn', c.b.translation(), 0.5, 0.94 + (c.at % 5) * 0.04);
     }
-    // 젖은 길에서는 뒷바퀴가 물을 뿌린다
-    if (far < 55 && c.now > 6 && Math.max(W.rain, W.wet * 0.5) > 0.3 && Math.random() < dt * c.now * 1.1) {
-      const v = c.b.linvel();
-      emit(_p.set(rv() * k.wx, 0.22, k.wz[1] - 0.6).applyMatrix4(c.m), _v.set(v.x * 0.3 + rv() * 0.7, 0.8 + Math.random() * 0.9, v.z * 0.3 + rv() * 0.7), { c: 0xb4bec6, size: 0.5, life: 0.75, grow: 2.4, drag: 1.5, a: 0.18 });
-    }
+    // 젖은 길에서는 뒷바퀴 둘이 물안개를 끌고 간다. 빠를수록 짙고, 먼 차와 선 차에서는 나지 않는다
+    const wk = Math.max(W.rain, W.wet * 0.5);
+    if (far < 60 && c.now > 5 && wk > 0.3) spray(_p.set((Math.random() < 0.5 ? 1 : -1) * k.wx, 0.06, k.wz[1] - 0.45).applyMatrix4(c.m), c.b.linvel(), clamp((c.now - 4) / 9, 0, 1) * (1 - ss(28, 60, far)) * clamp(wk * 1.6, 0, 1), dt);
     if (c.smoke > 0 && Math.random() < 0.4)
       emit(_p.set(0, 0.95, k.len / 2 - 0.7).applyMatrix4(c.m), _v.set(rv() * 0.3, 1.5 + Math.random(), rv() * 0.3), {
         c: 0x3c3a42,

@@ -19,6 +19,7 @@ import { talk } from './tale.js';
 import { RAID } from './raid.js';
 import { burst, flash, ring, smokeUp } from './fx.js';
 import { storyProp } from './storyProps.js';
+import { furl } from './toys.js';
 
 const steps = (e) => PLAY[e.cl[0]]?.[e.cl[1]],
   stepOf = (e) => e.k === 'story' && e.cl && steps(e)?.[e.n],
@@ -369,12 +370,14 @@ function setChat(e, on) {
     G.me.look = [0, 0];
     S.atk = S.cast = null;
     G.cine = film;
+    furl(npc.p); // 둘레의 차양이 화면 위쪽을 덮지 않게 걷어 둔다
     G.chat = () => (net.up ? (skip = now.key) : (e.t = 999)); // 참가자는 자기 화면만 건너뛴다
   } else {
     cam.fp = chat.fp;
     cam.pitch = chat.pit0;
     if (G.me.in) G.me.in.idle = 0; // 이야기가 끝나자마자 버릇 몸짓이 나오지 않게 처음부터 센다
     [S.swing, S.fight] = chat.md;
+    furl();
     chat = G.cine = G.chat = G.dof = G.rimAt = G.me.look = G.me.feel = null;
   }
 }
@@ -440,7 +443,7 @@ export function showMission(dt) {
     i = L.findIndex(([a, b]) => t >= a && t < b);
   if (i >= 0 && i !== line) say(L[i][2], L[i][3], ((q.do === 'talk' && !q.who) || q.do === 'tail') && typeof L[i][2] === 'string' && L[i][2] !== 'me');
   line = i;
-  if (npc) (npc.say = i >= 0 && L[i][2] === q.who), (npc.nod = i >= 0 && L[i][2] === 'me' ? t - L[i][1] + 1.1 : 0); // nod: 내 말이 끝나기 1.1초 전부터 센다. 듣던 사람이 한 번 끄덕인다(people.js 의 cast)
+  if (npc) (npc.say = i >= 0 && L[i][2] === q.who), (npc.word = npc.say ? L[i] : null), (npc.mien = npc.say ? feel(Array.isArray(L[i][3]) ? L[i][3][G.me.ci] : L[i][3]) : null), (npc.nod = i >= 0 && L[i][2] === 'me' ? t - L[i][1] + 1.1 : 0); // word, mien: 말하는 줄과 그 결에 맞는 표정(people.js 의 cast 가 얼굴에 싣는다). nod: 내 말이 끝나기 1.1초 전부터 센다. 듣던 사람이 한 번 끄덕인다(people.js 의 cast)
   // 혼자 증거를 들여다보며 하는 말도 장면으로 찍는다. 무전으로 먼저 걸려 온 말은 움직이면서 듣는다
   if (!npc && q.do === 'talk' && !q.who && e.c && e.t < 1 && L[0] && (L[0][2] === 'me' || L[0][2] === null) && skip !== key && S.ground && S.v.lengthSq() < 9)
     npc = { solo: true, p: S.p.clone(), y: S.p.y - HH - 0.55, r: { h: ((HH + 0.66) * G.me.ch.scale) / 1.55 } };

@@ -88,6 +88,7 @@ export function start(keep) {
   G.curZone = G.nextZone = -1;
   for (const k in keys) keys[k] = false;
   reset();
+  if (keep === true) S.prev.copy(S.p.setX(S.p.x - 1.6 * net.id)); // 참가자는 방장의 왼쪽으로 한 걸음씩 비켜 선다: 모두 같은 자리에서 시작해 몸이 겹쳐 보였다
   if (!(S.hp > 0)) S.hp = S.hpMax;
   S.mode = 'play';
   go('');

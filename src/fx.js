@@ -345,7 +345,7 @@ export function emit(p, v, o) {
   else if (k === 6) q.x.set(rv() * 0.5, 1.4, rv() * 0.5);
   q.fl = o.fl ?? 0; // 연기가 스러지는 바닥 높이
   if (k > 10) q.size = o.size * 2 * (0.88 + Math.random() * 0.24);
-  else if (k === 0 && have[2]) {
+  else if (k === 0 && have[2] && !o.raw) {
     q.k = K.puff;
     q.size *= 1.55;
     q.a = Math.min(1, q.a * 1.3);
@@ -710,6 +710,14 @@ export function smokeUp(p, n, c = 0x4a4650, size = 0.8) {
     m = s ? Math.ceil(n * (soft.length > 45 ? 0.22 : 0.34)) : n; // 구운 연기는 한 장이 진해 셋에 하나면 된다
   for (let i = 0; i < m; i++) emit(p, _e.set(rv() * 0.8 * (s ? size : 1), 1 + Math.random() * 1.4, rv() * 0.8 * (s ? size : 1)), { k: 0, c, size: size * (s ? 1.5 : 1.2), life: s ? 2.1 : 1.8, grow: s ? 1.1 : 2.2, drag: 1, a: s ? 0.78 : 0.5, swirl: 0.9, fl });
 }
+/* 젖은 길에서 바퀴가 끌고 가는 물안개와 튀는 물방울. p 바퀴 뒤의 길바닥, v 탈것의 속도, k 세기(0~1).
+   바퀴가 던진 물은 탈것을 잠깐 따라가다 길 위에 남으므로 바퀴 바로 뒤가 짙고 뒤로 길게 끌린다. 안개는 길바닥에서 스러지지 않게 바닥 높이를 길 아래로 둔다 */
+export function spray(p, v, k, dt) {
+  const sp = Math.hypot(v.x, v.z); // 빠를수록 자주 낸다(같은 거리마다 하나쯤): 그러지 않으면 빠른 오토바이 뒤에서는 드문드문 흩어져 보이지 않는다
+  if (Math.random() < dt * (6 + sp * 0.9) * k) emit(_b.copy(p).setY(p.y + 0.2), _e.set(v.x * 0.45 + rv() * 0.4, 0.6 + k * Math.random(), v.z * 0.45 + rv() * 0.4), { k: 0, raw: 1, c: 0xe2eaef, size: 0.43 + 0.25 * k, life: 0.7, grow: 1.2, drag: 2.2, a: 0.4, swirl: 0.4, fl: p.y - 0.3 }); // 잘고 옅게 자주: 크고 짙으면 차가 연기를 뿜는 것처럼, 드물면 연기 뭉치가 줄지어 놓인 것처럼 보였다. 구운 연기 그림(raw 없이)은 누런 흙먼지처럼 보여 쓰지 않는다
+  for (let n = dt * (14 + sp * 2.4) * k; Math.random() < n; n--) emit(p, _e.set(v.x * 0.4 + rv() * 0.7, 1 + Math.random() * 2.8 * k, v.z * 0.4 + rv() * 0.7), { k: 5, c: 0xdfeaf0, size: 0.06, life: 0.4, g: 11, drag: 0.5, a: 0.8 }); // 물방울은 잘고 많게(크고 드물면 나뭇잎이 날리는 것처럼 보였다)
+}
+export const drops = () => pt.filter((q) => q.t < q.life && q.k === 5).length; // 점검용: 살아 있는 물방울 수
 /* 물보라. p 수면, R 퍼지는 반지름 */
 export function splash(p, R, c = 0xcbe4ee) {
   p = _b.copy(p);

@@ -425,7 +425,10 @@ export function updateRemote(q, dt) {
     o.hit = true; // 피해는 보낸 쪽이 계산하고 여기서는 보이기만 한다
     sfx(k === 'cast' ? ELEM[R.ci] : 'swing', s.p, 0.8);
     if (k === 'cast') skillFx(R);
-    else hitFx(R.ci, _a.set(s.p.x + Math.sin(s.face) * 1.25, s.p.y + 0.4, s.p.z + Math.cos(s.face) * 1.25).clone(), null, o.fin ? 1.6 : 0.6);
+    else {
+      const d = V(Math.sin(s.face), 0, Math.cos(s.face)); // 때린 쪽. 이것 없이 부르면 이펙트가 방향을 못 잡아 오류가 나고 그 프레임이 통째로 버려졌다(4.2.0~4.5.2)
+      hitFx(R.ci, V(s.p.x + d.x * 1.25, s.p.y + 0.4, s.p.z + d.z * 1.25), d, o.fin ? 1.6 : 0.6);
+    }
   }
   R.root.position.copy(s.p);
   pose(R, dt);
@@ -434,6 +437,7 @@ export function updateRemote(q, dt) {
   updateFx(R, dt);
   q.tag.position.copy(s.p);
   q.tag.position.y += 1.35;
+  q.tag.visible = !(G.tale || G.cine); // 연출 카메라가 도는 동안에는 이름표를 그리지 않는다: 깊이를 보지 않는 글자라 간부의 얼굴 위에 떴다
 }
 export const setOrb = (i, p) => {
   if (int(i, 0, orbs.length - 1) && vec(p)) {

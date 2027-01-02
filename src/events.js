@@ -50,6 +50,8 @@ let id = 1,
   small = 40; // 작은 사건까지 남은 시간
 export const conf = { crime: true }; // 점검에서 무작위 사건을 끌 수 있다
 export const nearestBase = (p) => BASES.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a));
+// 함께 하는 사람끼리 같은 자리에 겹쳐 서지 않게 참가 번호마다 옆으로 비키는 거리(혼자와 방장은 0)
+export const aside = () => ((net.id + 1) >> 1) * (net.id & 1 ? 1.4 : -1.4);
 // 기지마다 날마다 바뀌는 임무 세 가지
 export const offers = (z) =>
   [0, 1, 2].map((i) => {
@@ -197,7 +199,7 @@ export function note(w, e, ok) {
     sfx('win');
     save();
   } else {
-    alarm(`${evName(e)} 실패${e.k === 'story' ? '  기지에서 다시 맡으면 이 대목부터 이어집니다' : e.quest ? '' : '  치안이 떨어졌습니다'}`, 0xff4a3a);
+    alarm(`${evName(e)} 실패${e.k === 'story' ? (net.up ? '  방장이 다시 맡으면 이 대목부터 이어집니다' : '  기지에서 다시 맡으면 이 대목부터 이어집니다') : e.quest ? '' : '  치안이 떨어졌습니다'}`, 0xff4a3a);
     sfx('fail');
   }
 }

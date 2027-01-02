@@ -12,13 +12,13 @@ import { busy, hurt } from './combat.js';
 import { strike } from './foes.js';
 import { cars } from './cars.js';
 import { collide, newTrick, releaseAll } from './moves.js';
-import { dust, emit, rv, spark, splash } from './fx.js';
+import { dust, emit, rv, spark, splash, spray } from './fx.js';
 import { sfx } from './audio.js';
 import { msg } from './hud.js';
 import { keyName } from './input.js';
 import { net } from './net.js';
 import { floorBelow } from './rays.js';
-import { night } from './time.js';
+import { T as WX, night } from './time.js';
 import { scene } from './view.js';
 import { acc } from './loop.js';
 import { Slots } from './pool.js';
@@ -498,6 +498,7 @@ function trail(b, s, dt) {
       if ((b.skT = (b.skT || 0) - l) < 0) (b.skT = 5), sfx('scrape', s === S ? null : s.p, 0.35, 1.3);
     } else b.last ??= _p.clone();
   } else b.last = null;
+  if (s.ground && sp > 5 && Math.max(WX.rain, WX.wet * 0.5) > 0.3) spray(_a.set(0, 0.05, AXLE[1] - 0.3).applyMatrix4(b.m), s.v, clamp((sp - 4) / 12, 0, 1), dt); // 젖은 길에서는 뒷바퀴가 물안개를 끌고 간다(cars.js 와 같다)
   if ((b.puff = (b.puff || 0) - dt) < 0) {
     b.puff = s.boost ? 0.03 : 0.11;
     _a.set(-0.2, 0.3, -0.95).applyMatrix4(b.m);

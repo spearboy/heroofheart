@@ -144,6 +144,7 @@ if (on('flow')) {
 if (on('show')) {
   // 등장 연출: 등장 → 빌런의 첫마디(가까운 화면과 몸짓) → 내 영웅의 대답(어깨 너머)까지 이어지고, 그동안 빌런은 공격하지 않는다. 싸움이 시작된 뒤에는 아무 키나 누르면 곧 조작 화면으로 돌아온다
   const cm = G.camera, b = R.B, away = () => Math.hypot(cm.position.x - S.p.x, cm.position.z - S.p.z), till = (t) => run(30, () => { S.hp = 1e6; return R.RAID.t >= t; }), open = async (k, c) => { R.stopRaid(); G.setChar(c); G.start(); run(0.2); S.hpMax = S.hp = 1e6; R.request(0, 'now', k); await R.ready(); run(0.1); };
+  { /* 이야기 장면을 보던 중에 레이드가 시작돼도 교차로로 옮겨진다: 장면이 도는 프레임에는 S.p 가 무대 자리라 제자리에 남았었다 */ R.stopRaid(); G.setChar(0); G.start(); run(0.2); G.mods.tale.play('c0'); run(0.5); const on0 = !!G.G.tale; R.request(0, 'now', 0); await R.ready(); run(0.3); const d = Math.hypot(S.p.x - R.RAID.p.x, S.p.z - R.RAID.p.z); ok('연출: 이야기 장면 도중에 시작해도 교차로로 옮겨짐', on0 && !G.G.tale && Math.abs(d - 25) < 1.5, `장면 ${on0}, 간부에게서 ${d.toFixed(1)}m`); }
   await open(0, 0); const sh = b.show; till(3); const s0 = [b.bars, b.shot, away() > 6]; till(5.4); const s1 = [b.bars, b.shot, b.said, b.act]; till(sh.end - 0.6); const s2 = [b.bars, b.shot, b.said, R.RAID.st, cm.fov < 40];
   ok('연출: 등장, 첫마디, 대답으로 이어짐', s0.join() === 'true,0,true' && s1.join() === 'true,1,1,point' && s2.join() === 'true,2,2,fight,true' && sh.a.length > 5 && sh.b.length > 5 && b.cut > sh.end, [s0, s1, s2].join(' / ') + ` 끝 ${b.cut.toFixed(1)}초`);
   const q0 = b.seq; till(b.hold - 0.1); const q1 = b.seq; till(b.cut + 0.8); const back = [b.bars, away() < 7, cm.fov > 55]; run(8, () => { S.hp = 1e6; return b.seq > q1; });
@@ -183,6 +184,13 @@ if (on('fin') || on('half')) {
     await open(2); R.kneel(2); b.hp = b.max * 0.4; run(1); const d0 = [b.ph, b.down > 0]; run(1.3); const d1 = [b.ph, b.mid > 0]; ok('폭주 컷: 무릎 꿇은 동안에는 미뤘다가 일어나면 시작함', d0.join() === '1,true' && d1.join() === '2,true', `${d0} / ${d1}`);
     await open(3); b.hp = b.max * 0.4; run(0.5); tapX(); const e0 = b.cut > R.RAID.t + 1; till(b.mid + 1.3); tapX(); const e1 = Math.abs(b.cut - R.RAID.t) < 0.05; run(0.8); ok('폭주 컷: 처음 잠깐은 건너뛰지 않고, 그 뒤에는 키를 누르면 곧 돌아옴', e0 && e1 && !b.bars && away() < 7, `${e0} ${e1} ${b.bars}`);
     await open(4); Gm.startGim(0); b.hp = b.max * 0.4; run(1); const g0 = [b.ph, M.s > 0]; run(120, () => { S.hp = 1e6; return b.ph === 2; }); ok('폭주 컷: 기믹을 푸는 동안에는 미뤘다가 끝나면 시작함', g0.join() === '1,true' && b.ph === 2 && !M.s && !(b.down > 0), `${g0} → ${b.ph} ${M.s}`);
+  }
+  if (on('half')) { /* 벽 쪽에 서 있어도 폭주 컷의 카메라가 상가 차양 밑(벽 앞)에 서지 않는다: 손님 화면이 차양 천으로 덮였었다 */
+    await open(4); const near = G.mods.cityMod.near, D = b.tall * 1.25, inBox = (x, z, m = 0) => near(x, z, x, z).some((o) => o.y1 > 3 && x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m);
+    const wall = (x, z) => { for (let i = 0; i < 63; i++) if (inBox(x + Math.sin(i / 10) * D, z + Math.cos(i / 10) * D)) return i / 10; return -1; }, at = [[20, 0], [-20, 0], [0, 20], [0, -20]].map(([x, z]) => [b.p.x + x, b.p.z + z]).find(([x, z]) => !inBox(x, z, 2.3) && wall(x, z) >= 0) || [b.p.x, b.p.z]; /* 교차로에서 길 안쪽으로 옮겨 벽을 곁에 둔다 */
+    b.p.set(at[0], 0, at[1]); const a = wall(...at);
+    S.p.set(b.p.x + Math.sin(a), 0.98, b.p.z + Math.cos(a)); S.prev.copy(S.p); b.poise = 1e9; R.takeHit(b.hp - b.max * 0.49); run(0.1); till(b.mid + 1.2);
+    const off = (v) => Math.abs(v - Math.round(v / 44) * 44); ok('폭주 컷: 벽 쪽에 서 있어도 카메라가 인도(차양 밑, 가로수 뒤)가 아니라 찻길 가운데 띠에 섬', a >= 0 && b.shot === 3 && Math.max(off(cm.position.x), off(cm.position.z)) > 18.99 && Math.hypot(cm.position.x - b.p.x, cm.position.z - b.p.z) > b.tall * 0.8, `벽 쪽 각 ${a}, 카메라 ${cm.position.x.toFixed(1)},${cm.position.z.toFixed(1)}`);
   }
   R.stopRaid(); G.start();
 }

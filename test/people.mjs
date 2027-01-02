@@ -18,4 +18,10 @@ const pick = () => { const L = G.crowd.filter(p => !p.r.gentle && p.st === 'walk
   run(200, () => { hold(t.p.x + 12, 30, t.p.z); if (t.st === 'getup') up++; }); /* 오래 구르면(최대 6초) 뒤늦게 일어난다 */ ok(`래그돌 ${seen}프레임, 관절 벌어짐 ${(maxE * 100).toFixed(1)}cm, 일어남 ${up}프레임, 이후 ${t.st}`, seen > 40 && maxE < .06 && up > 10 && !folded); ok('래그돌 정리', G.dollCount() === 0 && G.physStats().joints === 0); }
 // 최악 상황: 군중 한가운데 강타
 { const t = pick(); hold(t.p.x, 30, t.p.z); S.ground = false; run(1); S.v.y = -46; S.slam = true; const tm = []; let dolls = 0; for (let i = 0; i < 240; i++) { const a = performance.now(); G.frame(1 / 60); tm.push(performance.now() - a); dolls = Math.max(dolls, G.dollCount()); } tm.sort((a, b) => a - b); console.log('군중 강타 프레임 중앙', tm[120].toFixed(2), '99%', tm[237].toFixed(2), '최대', tm[239].toFixed(2), '동시에 쓰러진 사람 최대', dolls); ok('옆에 강타하면 쓰러짐', dolls > 0); }
+// 임무의 인물(배역 시민)의 얼굴: 제 대사에 입을 움직이고, 눈을 깜빡이고, 표정을 짓는다. 가까이에서는 모양키가 있는 머리(c_body)로 그려지고, 거리로 돌아가면 얼굴 연기가 끝난다
+{ run(300, () => hold(22, 120, 22)); const K = G.mods.peopleMod.skinKit(), t = pick(), at = t.p.clone(), near2 = () => { hold(at.x, 1.12, at.z - 2.5); t.p.copy(at); };
+  Object.assign(t, { st: 'cast', t: 0, y: 0.12, todo: null, cross: null, umb: false, from: null, say: true, fear: false, word: [0, 4, 'x', '기다리고 있었습니다. 어서 오십시오.'], mien: { sad: 0.6 } }); t.v.set(0, 0, 0);
+  let lid = 0, lip = 0, sad = 0, close = 0; run(300, () => { near2(); const f = t.look.f; if (f) { lid = Math.max(lid, f[0]); lip = Math.max(lip, f[9], f[10], f[11]); sad = Math.max(sad, f[6]); } close = Math.max(close, K.close.geo.instanceCount); });
+  G.mods.peopleMod.home(t); run(3, near2);
+  ok(`배역 시민의 얼굴: 감은 눈 ${lid.toFixed(2)}, 말하는 입 ${lip.toFixed(2)}, 표정 ${sad.toFixed(2)}, 가까운 머리 ${close}개, 돌아간 뒤 ${t.look.f || t.face ? '남음' : '끝남'}`, lid > 0.8 && lip > 0.15 && sad > 0.3 && close === 1 && !t.look.f && !t.face); }
 process.exit();
